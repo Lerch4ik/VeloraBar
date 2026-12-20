@@ -38,6 +38,8 @@ internal sealed partial class Aura {
   a.PreviewChecks(b);
   a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
  }
+ static string dispatch;
+ static void TestDispatch(string id){dispatch=id;}
  void PreviewChecks(Bar b){
   var tile=b.Btn("Start");var item=new Item{id="check",name="Test",path=""};
   var wins=Enumerable.Range(0,20).Select(i=>new Window{Title="Test window "+i,Width=480,Height=300,ShowActivated=false}).ToList();
@@ -66,6 +68,14 @@ internal sealed partial class Aura {
    CloseCard();
   }
   foreach(var w in wins)w.Close();
+  foreach(var pair in new[]{"Bluetooth|ms-settings:bluetooth","Экран|ms-settings:display","Диспетчер задач|taskmgr.exe","Показать рабочий стол|ToggleDesktop"}){
+   dispatch=null;
+   var spec=pair.Split('|');
+   Hub(tile);Pump(150);
+   Inspect<Button>(card).Single(t=>Equals(t.ToolTip,spec[0])).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Pump(150);if(card!=null||dispatch!=spec[1])throw new Exception("Dispatch "+pair);
+   LogPerf("PASS dispatch "+pair);
+  }
   foreach(var name in new[]{"Звук","Сеть","Редактор панели"}){
    Hub(tile);Pump(150);var old=card;
    var button=Inspect<Button>(card).Single(t=>Equals(t.ToolTip,name));

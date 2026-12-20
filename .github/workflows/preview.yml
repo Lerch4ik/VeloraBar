@@ -15,6 +15,10 @@ jobs:
         run: |
           Copy-Item Tools/Perf.cs Source/Tests/
           (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          $path='Source/App/Actions.cs'
+          $src=Get-Content $path -Raw
+          $src=$src.Replace('Open("ms-settings:bluetooth")','TestDispatch("ms-settings:bluetooth")').Replace('Open("ms-settings:display")','TestDispatch("ms-settings:display")').Replace('Open("taskmgr.exe")','TestDispatch("taskmgr.exe")')
+          $src.Replace('dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();','TestDispatch("ToggleDesktop");') | Set-Content $path -Encoding utf8
           ./Build.cmd
           if ($LASTEXITCODE) {throw 'Build failed'}
           $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
