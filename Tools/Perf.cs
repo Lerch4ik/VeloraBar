@@ -35,10 +35,11 @@ internal sealed partial class Aura {
   var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
   var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
   LogPerf(a.TestUI(b));
+  System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
   a.demo=false;a.checking=false;
   var button=Inspect<Button>(a.settings).Single(t=>Equals(t.Content,"Проверить"));
   button.IsEnabled=true;
-  Action click=()=>{button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));for(int i=0;i<250&&a.updating;i++)Pump(10);if(!button.IsEnabled||a.updating)throw new Exception("Stuck");};
+  Action click=()=>{button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));for(int i=0;i<250&&a.updating;i++)Pump(10);if(!button.IsEnabled||a.updating)throw new Exception("Stuck "+checks+" "+button.Content+" "+a.updating+" "+a.ending);};
   click();
   if(!Equals(button.Content,"Проверить")||!Inspect<TextBlock>(a.settings).Any(t=>t.Text.Contains("Установлена последняя версия")))throw new Exception("No update");
   click();
