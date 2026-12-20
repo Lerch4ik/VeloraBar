@@ -131,11 +131,7 @@ internal sealed partial class Aura {
   scope=Label(foot,"",13);scope.Opacity=.73;
   groups=new StackPanel{Margin=new Thickness(26,0,21,6)};
   view=Child(body,new ScrollViewer{Content=groups,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(0,0,5,0)});
-  foreach(var viewer in new[]{view,menuView}){
-   viewer.ApplyTemplate();
-   var rail=viewer.Template.FindName("PART_VerticalScrollBar",viewer) as System.Windows.Controls.Primitives.ScrollBar;
-   if(rail!=null)rail.Width=7;
-  }
+  view.Template=menuView.Template=(ControlTemplate)w.FindResource("SettingsScroll");
   w.PreviewKeyDown+=(s,e)=>{
    if(Keyboard.Modifiers!=ModifierKeys.Control)return;
    if(e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;}
