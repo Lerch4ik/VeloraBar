@@ -225,6 +225,24 @@ internal sealed partial class Aura {
   element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,time){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop});
   shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(distance,0,time){EasingFunction=easing,FillBehavior=FillBehavior.Stop});
  }
+ // Fade the surface in place. The lower edge leads the search bar by 110 ms.
+ static void FadeLauncher(FrameworkElement shell){
+  var mask=new LinearGradientBrush{StartPoint=new Point(.5,1),EndPoint=new Point(.5,0)};
+  shell.OpacityMask=mask;
+  for(int i=0;i<=5;i++){
+   var stop=new GradientStop(Colors.Transparent,i/5d);
+   mask.GradientStops.Add(stop);
+   var fade=new ColorAnimation(Colors.Transparent,Colors.White,TimeSpan.FromMilliseconds(205)){
+    BeginTime=TimeSpan.FromMilliseconds(i*22),
+    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut}
+   };
+   if(i==5)fade.Completed+=delegate{
+    if(shell.OpacityMask==mask)shell.OpacityMask=null;
+   };
+   stop.BeginAnimation(GradientStop.ColorProperty,fade);
+  }
+  shell.Opacity=1;
+ }
  static int[] StartBounds(int left,int right,int floor,int center,double width,double height,double dpi){
   int ww=(int)Math.Round(width*dpi),hh=(int)Math.Round(height*dpi);
   return new[]{AuraDesk.Fit(center-ww/2,ww,left+8,right-8),floor-hh,ww,hh};
@@ -752,11 +770,7 @@ internal sealed partial class Aura {
   w.Activate();input.Focus();
   w.UpdateLayout();place();
   if(launcher!=w)return;
-  if(smooth){
-   shell.Opacity=1;
-   shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(150)){
-    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
-  }
+  if(smooth)FadeLauncher(shell);
   w.Opacity=1;
   if(checking){
    w.UpdateLayout();
