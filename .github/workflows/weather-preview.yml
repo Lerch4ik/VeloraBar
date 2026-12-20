@@ -1,0 +1,27 @@
+name: Verify Windows weather flyout
+on:
+  push:
+    branches: ['release/v0.2.4']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/WeatherPreview.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:PreviewEntry') | Set-Content Source/Build.cmd -Encoding ascii
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content update.txt
+          if ($proc.ExitCode) {Get-Content failure.txt; throw 'Preview failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weather
+          path: '*.png'
+          retention-days: 2
