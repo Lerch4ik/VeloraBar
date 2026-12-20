@@ -104,11 +104,9 @@ internal sealed partial class Aura {
   var status=Label(bottom,"",12);status.MaxHeight=64;status.Opacity=.88;
   var updates=Child(bottom,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
   ActionButton(updates,"Что нового",()=>ReleaseNotes(false));
-  var update=ActionButton(updates,"Обновить",()=>{});
-  update.Click+=delegate{UpdateAura(w,update,status,commit);};
+  var update=Child(updates,new Button{Background=Paint(Accent,.2)});
+  BindUpdate(w,update,status,commit);
   foreach(Button b in updates.Children){b.Padding=new Thickness(2,7,2,7);b.FontSize=13;}
-  update.ToolTip="Если вышла новая версия, сохранить настройки и перезапустить VeloraBar";
-  update.Background=Paint(Accent,.2);update.IsEnabled=!demo&&!checking;
   var leave=ActionButton(bottom,demo?"Завершить демо":"Вернуть панель Windows",()=>{if(!demo)Startup=false;Quit();});
   leave.Foreground=Paint("#FFBAAC");leave.Background=Brushes.Transparent;leave.FontSize=13;
   nav=new StackPanel{Margin=new Thickness(14,0,10,0)};

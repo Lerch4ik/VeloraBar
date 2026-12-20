@@ -58,41 +58,57 @@ internal sealed partial class Aura {
   return "Сбой на этапе «"+stage+"». Подробности в журнале.";
  }
  bool updating;
- async void UpdateAura(Window owner,Button button,TextBlock status,Action commit){
-  if(updating||ending||checking||demo)return;
-  updating=true;button.IsEnabled=false;button.Content="Проверяю…";
-  status.Text="Поиск версии на GitHub";status.ToolTip=null;
-  string stage="проверка";
-  try{
-   var release=await Task.Run(()=>UpdatePackage.Latest(Installed));
-   if(ending||settings!=owner)return;
-   if(release==null){status.Text="Установлена последняя версия";return;}
-   stage="загрузка";button.Content="Загрузка…";status.Text= "Найдена версия "+release.Version;
-   var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
-   if(Installed){
-    var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
-    if(ending||settings!=owner){File.Delete(setup);return;}
-    stage="сохранение настроек";commit();stage="запуск обновления";
-    using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=root})){
-     if(installer==null)throw new IOException("Не удалось запустить установщик.");
+ void BindUpdate(Window owner,Button button,TextBlock status,Action commit){
+  // A checked package belongs only to the settings window that requested it.
+  UpdatePackage release=null;
+  Action readyForClick=delegate{
+   button.Content=release==null?"Проверить":"Обновиться";
+   button.ToolTip=release==null?"Проверить наличие обновлений":"Установить "+release.Version+", сохранить настройки и перезапустить VeloraBar";
+   button.IsEnabled=!demo&&!checking;
+  };
+  readyForClick();
+  button.Click+=async delegate{
+   if(updating||ending||checking||demo||settings!=owner)return;
+   updating=true;button.IsEnabled=false;button.ToolTip=null;status.ToolTip=null;
+   string stage="проверка";
+   try{
+    if(release==null){
+     button.Content="Проверяю…";status.Text="Ищу обновления на GitHub…";
+     release=await Task.Run(()=>UpdatePackage.Latest(Installed));
+     if(ending||settings!=owner)return;
+     status.Text=release==null?"Установлена последняя версия "+UpdatePackage.CurrentVersion:"Доступна версия "+release.Version;
+     return;
     }
-    Quit();return;
+    stage="загрузка";button.Content="Загрузка…";status.Text="Скачиваю версию "+release.Version;
+    var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
+    if(Installed){
+     var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
+     if(ending||settings!=owner){File.Delete(setup);return;}
+     stage="сохранение настроек";commit();stage="запуск обновления";
+     using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=root})){
+      if(installer==null)throw new IOException("Не удалось запустить установщик.");
+     }
+     Quit();return;
+    }
+    var target=await Task.Run(()=>release.Download(root,RuntimeFiles()));
+    if(ending||settings!=owner){Directory.Delete(target,true);return;}
+    stage="сохранение настроек";commit();stage="запуск обновления";
+    string args="-Updated "+Pid+" "+UpdatePackage.Build+" \""+Exe+"\"";
+    using(var next=Process.Start(new ProcessStartInfo(Path.Combine(target,"VeloraBar.exe"),args){UseShellExecute=false,WorkingDirectory=target})){
+     if(next==null)throw new IOException("Не удалось запустить обновление.");
+    }
+    Quit();
+   }catch(Exception e){
+    Log(new Exception("Обновление VeloraBar · "+stage,e));
+    if(!ending&&settings==owner){
+     status.Text=UpdateError(e,stage);
+     status.ToolTip=e.Message;
+    }
+   }finally{
+    updating=false;
+    if(!ending&&settings==owner)readyForClick();
    }
-   var target=await Task.Run(()=>release.Download(root,RuntimeFiles()));
-   if(ending||settings!=owner){Directory.Delete(target,true);return;}
-   stage="сохранение настроек";commit();stage="запуск обновления";
-   string args="-Updated "+Pid+" "+UpdatePackage.Build+" \""+Exe+"\"";
-   using(var next=Process.Start(new ProcessStartInfo(Path.Combine(target,"VeloraBar.exe"),args){UseShellExecute=false,WorkingDirectory=target})){
-    if(next==null)throw new IOException("Не удалось запустить обновление.");
-   }
-   Quit();
-  }catch(Exception e){
-   Log(new Exception("Обновление VeloraBar · "+stage,e));
-   if(!ending&&settings==owner){
-    status.Text=UpdateError(e,stage);
-    status.ToolTip=e.Message;
-   }
-  }finally{updating=false;if(!ending&&settings==owner){button.Content="Обновить";button.IsEnabled=true;}}
+  };
  }
  Window news;
  void ReleaseNotes(bool automatic){
