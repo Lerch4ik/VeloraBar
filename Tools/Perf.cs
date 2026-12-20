@@ -39,7 +39,7 @@ internal sealed partial class Aura {
   var second=new Bar(a,other);a.bars.Add(second);second.Style();second.Position();second.w.Show();
   a.playing=true;a.length=240;
   Action layout=()=>{foreach(var bar in a.bars){bar.Style();bar.Music();}a.Progress();second.w.UpdateLayout();};
-  layout();layout();
+  a.SetBadges();b.Time();second.Time();layout();layout();
   double width=second.E("PlayerCapsule").ActualWidth;
   var sound=second.E("Sound").PointToScreen(new Point());
   Action check=()=>{
