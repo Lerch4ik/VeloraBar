@@ -9,29 +9,49 @@ using System.Windows.Media.Animation;
 // Only animate the presenter. The surrounding tile, count, hit area and mark stay fixed.
 public static class AuraIconMotion {
     // Save the last arranged positions, animate once after a logical list change.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Panel,Dictionary<string,double>> positions=
-        new System.Runtime.CompilerServices.ConditionalWeakTable<Panel,Dictionary<string,double>>();
+    sealed class Layout {
+        public Dictionary<string,double> Slots=new Dictionary<string,double>();
+        public bool Queued,Motion;
+        public Layout(){}
+    }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Panel,Layout> positions=
+        new System.Runtime.CompilerServices.ConditionalWeakTable<Panel,Layout>();
     public static void Reflow(Panel row,bool motion) {
-        var slots=positions.GetOrCreateValue(row);
-        var before=new Dictionary<string,double>(slots);
+        var state=positions.GetOrCreateValue(row);
+        state.Motion=motion;
+        if(state.Queued)return;
+        state.Queued=true;
         row.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(delegate{
-            if(!row.IsLoaded)return;
-            slots.Clear();
+            state.Queued=false;
+            if(!row.IsLoaded){state.Slots.Clear();return;}
+            var next=new Dictionary<string,double>();
             foreach(FrameworkElement child in row.Children){
                 string id=child.Resources["MotionKey"] as string;
                 if(String.IsNullOrEmpty(id))continue;
-                double x=child.TranslatePoint(new Point(),row).X,old;
-                slots[id]=x;
-                if(!motion || !before.TryGetValue(id,out old) || Math.Abs(x-old)<1)continue;
-                if(child.RenderTransform!=Transform.Identity && !(child.RenderTransform is TranslateTransform))continue;
-                var translate=new TranslateTransform();
+                var translate=child.RenderTransform as TranslateTransform;
+                if(translate==null&&child.RenderTransform!=Transform.Identity)continue;
+                double offset=translate==null?0:translate.X;
+                double x=child.TranslatePoint(new Point(),row).X-offset,old;
+                next[id]=x;
+                if(!state.Motion||!enabled){
+                    if(translate!=null)child.RenderTransform=Transform.Identity;
+                    continue;
+                }
+                if(!state.Slots.TryGetValue(id,out old)||Math.Abs(x-old)<1)continue;
+                // Continue from the visible position, never store the animated offset as layout.
+                double delta=Math.Max(-120,Math.Min(120,old+offset-x));
+                translate=new TranslateTransform();
                 child.RenderTransform=translate;
-                var move=new DoubleAnimation(Math.Max(-120,Math.Min(120,old-x)),0,TimeSpan.FromMilliseconds(165)){
-                    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
-                translate.BeginAnimation(TranslateTransform.XProperty,move);
+                translate.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(delta,0,TimeSpan.FromMilliseconds(165)){
+                    EasingFunction=ease,FillBehavior=FillBehavior.Stop});
             }
+            state.Slots=next;
         }));
     }
+    static CubicEase MakeEase(){
+        var e=new CubicEase{EasingMode=EasingMode.EaseOut};e.Freeze();return e;
+    }
+    static readonly CubicEase ease=MakeEase();
     static bool enabled, dock;
     static int effect, duration, lift, zoom;
     static readonly List<WeakReference> buttons = new List<WeakReference>();
@@ -45,14 +65,17 @@ public static class AuraIconMotion {
             if(b.IsLoaded) Play(b,b.IsMouseOver,false);
         }
     }
+    static readonly DependencyProperty attached=DependencyProperty.RegisterAttached("HasMotion",typeof(bool),typeof(AuraIconMotion),new PropertyMetadata(false));
     public static void Attach(FrameworkElement b) {
         if(b==null || b.Name=="PlayerCapsule")return;
-        foreach(var wr in buttons)if(wr.Target==b)return;
+        if((bool)b.GetValue(attached))return;
+        b.SetValue(attached,true);
         b.MouseEnter+=Enter;
         b.MouseLeave+=Leave;
         if(b is Button){
             b.PreviewMouseLeftButtonDown+=Down;
             b.LostMouseCapture+=Release;
+            b.PreviewMouseLeftButtonUp+=Up;
         }
         b.Unloaded+=Reset;
         if(buttons.Count>=128)buttons.RemoveAll(delegate(WeakReference wr){return !wr.IsAlive;});
@@ -80,6 +103,10 @@ public static class AuraIconMotion {
     static void Down(object sender,MouseButtonEventArgs e) {
         if(enabled && effect!=5) Animate((FrameworkElement)sender,true,false,1,80,0,0,false,true);
     }
+    static void Up(object sender,MouseButtonEventArgs e) {
+        var b=(FrameworkElement)sender;
+        if(!b.IsMouseCaptured)Play(b,b.IsMouseOver,false);
+    }
     static void Release(object sender,MouseEventArgs e) {
         FrameworkElement b=(FrameworkElement)sender;
         Play(b,b.IsMouseOver,false);
@@ -105,22 +132,61 @@ public static class AuraIconMotion {
         if(grid!=null && grid.Name=="PowerBox")return grid.Children[0] as FrameworkElement;
         var button=b as Button;
         if(button==null || button.Template==null)return null;
-        if(apply)button.ApplyTemplate();
+        if(apply&&VisualTreeHelper.GetChildrenCount(button)==0)button.ApplyTemplate();
         return button.Template.FindName("MotionContent",button) as FrameworkElement;
     }
     static void Play(FrameworkElement b,bool hover,bool adjacent) {
         Animate(b,hover,false,enabled?effect:5,duration,lift,zoom,adjacent,false);
     }
+    // Scale X/Y and consecutive hover events share immutable timelines, never clocks.
+    struct Curve : IEquatable<Curve> {
+        public double From,To,Ms;
+        public bool Reverse;
+        public bool Equals(Curve other){return From==other.From&&To==other.To&&Ms==other.Ms&&Reverse==other.Reverse;}
+        public override int GetHashCode(){return From.GetHashCode()*397^To.GetHashCode()^Ms.GetHashCode()^(Reverse?1:0);}
+    }
+    static readonly Dictionary<Curve,DoubleAnimation> curves=new Dictionary<Curve,DoubleAnimation>();
+    // Uniform zoom uses a single clock so both axes stay in phase.
+    static void Apply(Animatable obj,DependencyProperty prop,DoubleAnimationBase timeline) {
+        if(obj is ScaleTransform){
+            var clock=timeline==null?null:timeline.CreateClock();
+            obj.ApplyAnimationClock(ScaleTransform.ScaleXProperty,clock);
+            obj.ApplyAnimationClock(ScaleTransform.ScaleYProperty,clock);
+        }else obj.BeginAnimation(prop,timeline);
+    }
+    static void SetRest(Animatable obj,DependencyProperty prop,double rest) {
+        obj.SetValue(prop,rest);
+        if(obj is ScaleTransform)obj.SetValue(ScaleTransform.ScaleYProperty,rest);
+    }
     static void Tween(Animatable obj,DependencyProperty prop,double end,double ms,bool pulse) {
+        double rest=pulse?(obj is ScaleTransform?1.0:0.0):end;
         double from=(double)obj.GetValue(prop);
-        obj.BeginAnimation(prop,null);
-        obj.SetValue(prop,pulse?(obj is ScaleTransform?1.0:0.0):end);
-        if(!pulse && Math.Abs(from-end)<0.0001)return;
-        var anim=new DoubleAnimation(from,end,new Duration(TimeSpan.FromMilliseconds(ms)));
-        anim.AutoReverse=pulse;
-        anim.FillBehavior=FillBehavior.Stop;
-        anim.EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut};
-        obj.BeginAnimation(prop,anim,HandoffBehavior.SnapshotAndReplace);
+        if(Math.Abs(from-end)<.0001&&Math.Abs(from-rest)<.0001){
+            if(obj.HasAnimatedProperties){
+                Apply(obj,prop,null);
+                if((double)obj.GetValue(prop)!=rest)SetRest(obj,prop,rest);
+            }
+            return;
+        }
+        // Explicit From protects a running transition while the new base value is set.
+        SetRest(obj,prop,rest);
+        var time=TimeSpan.FromMilliseconds(ms);
+        if(pulse&&Math.Abs(from-rest)>.0001){
+            var sequence=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
+            sequence.KeyFrames.Add(new LinearDoubleKeyFrame(from,KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            sequence.KeyFrames.Add(new EasingDoubleKeyFrame(end,KeyTime.FromTimeSpan(time),ease));
+            sequence.KeyFrames.Add(new EasingDoubleKeyFrame(rest,KeyTime.FromTimeSpan(time+time),ease));
+            Apply(obj,prop,sequence);return;
+        }
+        var key=new Curve{From=from,To=end,Ms=ms,Reverse=pulse};
+        DoubleAnimation anim;
+        if(!curves.TryGetValue(key,out anim)){
+            anim=new DoubleAnimation(from,end,time){AutoReverse=pulse,FillBehavior=FillBehavior.Stop,EasingFunction=ease};
+            anim.Freeze();
+            if(curves.Count>=96)curves.Clear();
+            curves.Add(key,anim);
+        }
+        Apply(obj,prop,anim);
     }
     public static void Animate(FrameworkElement b,bool hover,bool demo,int mode,int ms,int rise,int scale,bool adjacent,bool press) {
         var target=Presenter(b);
@@ -160,7 +226,6 @@ public static class AuraIconMotion {
         double time=Math.Max(55,hover?ms:ms*.8);
         bool pulse=hover && !adjacent && (demo || mode==2 || mode==3);
         Tween(group.Children[0],ScaleTransform.ScaleXProperty,factor,time,pulse);
-        Tween(group.Children[0],ScaleTransform.ScaleYProperty,factor,time,pulse);
         Tween(group.Children[1],TranslateTransform.YProperty,y,time,hover && !adjacent && (mode==0 || demo));
         Tween(group.Children[2],RotateTransform.AngleProperty,angle,time,angle!=0);
     }

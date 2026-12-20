@@ -71,7 +71,12 @@ internal static class WeatherArt {
   dc.DrawRectangle(Blend("#59101A40","#001D3168",0),null,area);
   dc.PushTransform(new MatrixTransform(.94,0,0,.94,223,6));Symbol(dc,sky,night);dc.Pop();
  }
+ // One frozen drawing per condition, time of day and size class.
+ [ThreadStatic] static DrawingImage[,,] images;
  internal static ImageSource Draw(Sky sky,bool night,bool scene=false){
+  if(images==null)images=new DrawingImage[Enum.GetValues(typeof(Sky)).Length,2,2];
+  var cached=images[(int)sky,night?1:0,scene?1:0];
+  if(cached!=null)return cached;
   var group=new DrawingGroup();
   var area=scene?new Rect(0,0,346,134):new Rect(0,0,100,100);
   group.ClipGeometry=new RectangleGeometry(area);
@@ -79,6 +84,6 @@ internal static class WeatherArt {
    dc.DrawRectangle(Brushes.Transparent,null,area);
    if(scene)Scene(dc,sky,night);else Symbol(dc,sky,night);
   }
-  var image=new DrawingImage(group);image.Freeze();return image;
+  var image=new DrawingImage(group);image.Freeze();images[(int)sky,night?1:0,scene?1:0]=image;return image;
  }
 }
