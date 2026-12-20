@@ -55,7 +55,10 @@ internal sealed partial class Aura {
   var w=new Window{Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Topmost=true,Width=width,SizeToContent=SizeToContent.Height,Background=Paint(Surface),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),FontSize=14,UseLayoutRounding=true};
   w.Resources.MergedDictionaries.Add(styles);w.Resources["Accent"]=Paint(Accent);
   if(round)w.SourceInitialized+=delegate{AuraDesk.RoundPreview(new WindowInteropHelper(w).Handle);};
-  w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&w!=launcher)w.Close();};return w;
+  w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&w!=launcher){
+   if(w==settings&&search!=null&&search.Text.Length>0){search.Clear();e.Handled=true;return;}
+   w.Close();
+  }};return w;
  }
  void CloseCard(){if(card!=null)card.Close();}
  void HidePreview(FrameworkElement button){

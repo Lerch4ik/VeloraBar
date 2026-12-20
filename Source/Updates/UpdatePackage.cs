@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class UpdatePackage {
- internal const int Build=129;
+ internal const int Build=130;
  internal const string Repo="Lerch4ik/VeloraBar";
  const int Limit=16*1024*1024;
  internal int Version;
@@ -41,17 +41,31 @@ internal sealed class UpdatePackage {
   if(status==404)return "Релиз или файл не найден на GitHub (404).";
   return "GitHub вернул ошибку HTTP "+status+".";
  }
+ internal static void ConfigureHttps(){
+  // csc builds without app.config can inherit legacy .NET Framework TLS defaults.
+  AppContext.SetSwitch("Switch.System.Net.DontEnableSchUseStrongCrypto",false);
+  AppContext.SetSwitch("Switch.System.Net.DontEnableSystemDefaultTlsVersions",false);
+  try{ServicePointManager.SecurityProtocol=SecurityProtocolType.SystemDefault;}
+  catch(ArgumentException){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+  catch(NotSupportedException){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+ }
  static async Task<byte[]> Fetch(string url,int max){
-  using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false})){
+  for(int attempt=0;;attempt++){
+   try{
+    return await FetchOnce(url,max,attempt!=0).ConfigureAwait(false);
+   }catch(TaskCanceledException){if(attempt!=0)throw;}
+   catch(HttpRequestException){if(attempt!=0)throw;}
+   catch(ArgumentException){if(attempt!=0)throw;}
+   await Task.Delay(600).ConfigureAwait(false);
+  }
+ }
+ internal static async Task<byte[]> FetchOnce(string url,int max,bool compatible){
+  var handler=new HttpClientHandler{AllowAutoRedirect=false};
+  if(compatible)handler.SslProtocols=System.Security.Authentication.SslProtocols.Tls12;
+  using(var client=new HttpClient(handler)){
    client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta"+Build);
    client.Timeout=TimeSpan.FromSeconds(max==Limit?30:12);client.MaxResponseContentBufferSize=max;
-   for(int attempt=0;;attempt++){
-    try{
-     return await Request(client,url,attempt==0).ConfigureAwait(false);
-    }catch(TaskCanceledException){if(attempt!=0)throw;}
-    catch(HttpRequestException){if(attempt!=0)throw;}
-    await Task.Delay(600).ConfigureAwait(false);
-   }
+   return await Request(client,url,!compatible).ConfigureAwait(false);
   }
  }
  static async Task<byte[]> Request(HttpClient client,string url,bool retry){

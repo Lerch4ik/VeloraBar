@@ -39,10 +39,16 @@ internal sealed partial class Aura {
   if(e is InvalidDataException||e is IOException)return e.Message;
   if(e is UnauthorizedAccessException)return "Нет доступа к папке обновления.";
   if(e is TaskCanceledException)return "GitHub не ответил вовремя. Повтори попытку.";
-  if(e is System.Net.Http.HttpRequestException){
-   var web=e.GetBaseException() as System.Net.WebException;
+  System.Net.WebException web=null;
+  for(Exception cause=e;cause!=null;cause=cause.InnerException){
+   if(cause is System.Net.WebException)web=(System.Net.WebException)cause;
+   if(cause is ArgumentException&&cause.Message.IndexOf("Protocol",StringComparison.OrdinalIgnoreCase)>=0)
+    return "Windows отклонила протокол TLS. Проверь обновления .NET Framework.";
+  }
+  if(e is System.Net.Http.HttpRequestException||web!=null){
    if(web!=null)switch(web.Status){
     case System.Net.WebExceptionStatus.NameResolutionFailure:return "Не удалось найти адрес GitHub. Проверь DNS.";
+    case System.Net.WebExceptionStatus.ReceiveFailure:return "Соединение с GitHub оборвалось при получении данных.";
     case System.Net.WebExceptionStatus.TrustFailure:
     case System.Net.WebExceptionStatus.SecureChannelFailure:return "Не удалось проверить защищённое соединение с GitHub.";
    }
@@ -81,7 +87,7 @@ internal sealed partial class Aura {
    }
    Quit();
   }catch(Exception e){
-   Log(e);
+   Log(new Exception("Обновление VeloraBar · "+stage,e));
    if(!ending&&settings==owner){
     status.Text=UpdateError(e,stage);
     status.ToolTip=e.Message;

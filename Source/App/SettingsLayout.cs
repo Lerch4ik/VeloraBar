@@ -72,6 +72,10 @@ internal sealed partial class Aura {
  void SettingsLayout(Window w,Action commit){
   w.ResizeMode=ResizeMode.CanResizeWithGrip;w.MinWidth=Math.Min(800,w.Width);w.MinHeight=Math.Min(555,w.Height);
   w.Resources[typeof(CheckBox)]=w.FindResource("SettingsSwitch");
+  var scrollBar=typeof(System.Windows.Controls.Primitives.ScrollBar);
+  var narrow=new Style(scrollBar,(Style)w.FindResource(scrollBar));
+  narrow.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty,7d));
+  w.Resources[scrollBar]=narrow;
   var root=new DockPanel();w.Content=root;
   var side=Child(root,new DockPanel{Width=240,Background=Paint("#080916",.36)});
   var brand=Child(side,new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(23,23,10,20),Background=Brushes.Transparent});
@@ -87,7 +91,9 @@ internal sealed partial class Aura {
   var clear=ActionButton(box,"×",()=>{search.Clear();search.Focus();});
   clear.Visibility=Visibility.Collapsed;clear.ToolTip="Очистить поиск";clear.Padding=new Thickness(6,0,6,0);clear.Background=Brushes.Transparent;DockPanel.SetDock(clear,Dock.Right);
   var input=Child(box,new Grid());
-  var placeholder=Label(input,"Поиск             Ctrl + F",13);placeholder.Opacity=.65;placeholder.IsHitTestVisible=false;
+  var placeholder=Child(input,new DockPanel{IsHitTestVisible=false,Opacity=.65});
+  var shortcut=Label(placeholder,"Ctrl + F",12);shortcut.Margin=new Thickness(0,0,12,0);DockPanel.SetDock(shortcut,Dock.Right);
+  Label(placeholder,"Поиск",13);
   search=Child(input,new TextBox{MaxLength=70,Margin=new Thickness(0),Padding=new Thickness(2,0,2,0),VerticalContentAlignment=VerticalAlignment.Center,Background=Brushes.Transparent,ToolTip="Поиск настроек   ·   Ctrl + F"});
   search.IsKeyboardFocusWithinChanged+=delegate{field.BorderBrush=search.IsKeyboardFocusWithin?Paint(Accent):Paint("#23FFFFFF");};
   search.TextChanged+=delegate{clear.Visibility=V(search.Text.Length>0);placeholder.Visibility=V(search.Text.Length==0);FilterSettings();};
@@ -95,8 +101,9 @@ internal sealed partial class Aura {
   DockPanel.SetDock(bottom,Dock.Bottom);
   var status=Label(bottom,"",12);status.MaxHeight=64;status.Opacity=.88;
   var updates=Child(bottom,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
-  var notes=ActionButton(updates,"Что нового",()=>ReleaseNotes(false));
-  var update=ActionButton(updates,"Обновить",()=>UpdateAura(w,(Button)updates.Children[1],status,commit));
+  ActionButton(updates,"Что нового",()=>ReleaseNotes(false));
+  var update=ActionButton(updates,"Обновить",()=>{});
+  update.Click+=delegate{UpdateAura(w,update,status,commit);};
   foreach(Button b in updates.Children){b.Padding=new Thickness(2,7,2,7);b.FontSize=13;}
   update.ToolTip="Если вышла новая версия, сохранить настройки и перезапустить VeloraBar";
   update.Background=Paint(Accent,.2);update.IsEnabled=!demo&&!checking;
@@ -110,7 +117,7 @@ internal sealed partial class Aura {
    btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Margin=new Thickness(0,2,4,2);btn.Padding=new Thickness(14,0,6,0);btn.Height=43;
    var line=new StackPanel{Orientation=Orientation.Horizontal};btn.Content=line;
    Child(line,Glyph(navIcons[i],17)).Margin=new Thickness(0,0,10,0);
-   Label(line,pages[i],14,true);
+   var title=Label(line,pages[i],14,true);title.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=btn});
    System.Windows.Automation.AutomationProperties.SetName(btn,pages[i]);
   }
   var body=Child(root,new DockPanel());

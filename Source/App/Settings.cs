@@ -114,7 +114,7 @@ internal sealed partial class Aura {
     var display=displayList=Child(target,new WrapPanel());
     foreach(var bar in bars){
      var btn=ActionButton(display,bar.primary?"Основной монитор":"Дополнительный · "+bar.key.Replace(@"\\.\DISPLAY","Экран "),()=>{screen=bar.key;Page(0);});
-     if(screen==bar.key)btn.Background=Paint(Accent,.32);
+     MarkChoice(btn,screen==bar.key);
     }
     var selectedBar=bars.Find(b=>b.key==screen);
     separateSettings=selectedBar!=null?selectedBar.Separate:Profile.SeparateBlocks(C.N("Skin",1,0,5),false,false);
@@ -140,7 +140,8 @@ internal sealed partial class Aura {
     var widgets=Child(content,new UniformGrid{Columns=2});
     for(int j=0;j<widgetNames.Length;j++){
      string name=widgetNames[j];if(name=="PowerBox"&&!devices.ContainsKey("computer")&&!checking)continue;if(name=="Settings"&&main||C.WindowsPanel&&Profile.SuppliedByWindows(name))continue;
-     Toggle(widgetLabels[j],Profile.WidgetKey(main,name),C.WidgetDefault(main,name),o,widgets);
+     var widget=Toggle(widgetLabels[j],Profile.WidgetKey(main,name),C.WidgetDefault(main,name),o,widgets);
+     widget.Margin=widgets.Children.Count%2==1?new Thickness(0,1,13,1):new Thickness(13,1,0,1);
     }
     Heading("Другие параметры экрана",2);
     Toggle("Скрывать в полноэкранных приложениях",main?"FullHide":"ExtFullHide");
@@ -164,8 +165,8 @@ internal sealed partial class Aura {
     Toggle("Автоматически скрывать панель","AutoHide",false);
     Toggle("Показывать боковые виджеты при наведении","Minimal",false,s);
     Toggle("Показывать панель на дополнительных мониторах","ExtraScreens");
-    if(!demo)Heading("Совместимость с Windows",3);
     if(!demo){
+     Heading("Совместимость с Windows",3);
      var stock=Toggle("Штатная панель Windows с виджетами VeloraBar","WindowsPanel",false,C.data);
      stock.Click+=delegate{RefreshPage();};
      Hint(C.WindowsPanel?"Пуск, приложения, язык и трей остаются в Windows. Виджеты VeloraBar займут строку выше. Режим применится по кнопке «Готово».":"VeloraBar заменяет панель Windows. Переключение режима применится по кнопке «Готово».");
@@ -293,7 +294,7 @@ internal sealed partial class Aura {
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");
     Heading("Диагностика",1);
     Hint("Клавиша Win · "+(winTap==null?"управляет Windows":winTap.Status));
-    Label(content,"Панели и переключение окон · beta 129",15,true);
+    Label(content,"Панели и переключение окон · beta 130",15,true);
     Hint("Здесь видны последние действия с окнами за этот запуск. Можно выделить и скопировать текст.");
     var report=Child(content,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=13,
      MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

@@ -65,13 +65,29 @@ internal sealed partial class Aura {
   CloseCard();track=artist="";length=position=0;art=null;
   if(playerCard!=null||playerTime!=null||mixerImages.Count!=0)throw new InvalidDataException("Закрытие аудиокарточек");
  }
+ void CheckSettings(){
+  for(int i=0;i<pages.Length;i++){
+   for(int n=0;n<Math.Max(1,parts[i].Length);n++){
+    Navigate(i,n);settings.UpdateLayout();
+    if(!groups.Children.OfType<Border>().Any(b=>b.IsVisible&&((Panel)b.Child).Children.Count>0))
+     throw new InvalidDataException(pages[i]+" / "+n);
+   }
+  }
+  search.Text="плотность";if(page!=0||part!=1)throw new InvalidDataException("Поиск фона");
+  search.Text="миниатюры";if(page!=1||part!=2)throw new InvalidDataException("Поиск миниатюр");
+  search.Text="несуществующий запрос";if(!emptySearch)throw new InvalidDataException("Пустой поиск");
+  search.Clear();if(emptySearch||page!=1||part!=2)throw new InvalidDataException("Очистка поиска");
+  string tls=UpdateError(new System.Net.Http.HttpRequestException("test",new ArgumentException("SslProtocolType")),"проверка");
+  if(!tls.Contains("TLS")||!UpdatePackage.HttpError(403,true).Contains("лимит")||
+     !UpdatePackage.HttpError(403,false).Contains("403")||!UpdatePackage.HttpError(503,false).Contains("503")||
+     !UpdateError(new UnauthorizedAccessException(),"запуск").Contains("доступ"))
+   throw new InvalidDataException("Диагностика обновлений");
+ }
  string TestUI(Bar bar){
   devices["check"]=new Device{Key="check",Name="Тестовое устройство",Value=42,Updated=DateTime.UtcNow};
   Settings(0);
-  for(int i=0;i<pages.Length;i++){
-   Page(i);settings.UpdateLayout();
-   if(content.Children.Count<1)throw new InvalidDataException(pages[i]);
-  }
+  CheckSettings();
+
   C.studio["Merge"]=false;screen="check";Page(0);
   TestChoice("Справа",()=>block=="Tray");
   TestChoice("Графит",()=>Profile.Number(C.studio,"check:hue",0,0,5)==5);

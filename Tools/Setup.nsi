@@ -4,7 +4,7 @@ RequestExecutionLevel user
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
-!define VERSION "1.0 beta 129"
+!define VERSION "1.0 beta 130"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VeloraBar"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define MUI_ICON "..\Source\Assets\VeloraBar.ico"

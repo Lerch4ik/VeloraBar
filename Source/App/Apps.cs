@@ -284,12 +284,12 @@ internal sealed partial class Aura {
     if(e.LeftButton!=MouseButtonState.Pressed||!b.IsMouseCaptured||a.drag!=null||(e.GetPosition(b)-start).Length<7)return;
     b.ReleaseMouseCapture();a.CloseCard();a.drag=(Item)b.Tag;
     foreach(var bar in a.bars){bar.Show("ScreenDrop",bar!=this&&a.drag.windows.Count!=0);bar.Wings();}
-    try{DragDrop.DoDragDrop(b,new DataObject("Aura129.Item",item.id),DragDropEffects.Move);}
+    try{DragDrop.DoDragDrop(b,new DataObject("Aura130.Item",item.id),DragDropEffects.Move);}
     finally{a.drag=null;foreach(var bar in a.bars){bar.Show("ScreenDrop",false);bar.Wings();}a.Tasks(true);}
    };
    b.AllowDrop=true;
    b.Drop+=(s,e)=>{
-    if(a.drag==null||!e.Data.GetDataPresent("Aura129.Item"))return;
+    if(a.drag==null||!e.Data.GetDataPresent("Aura130.Item"))return;
     int index=a.items.IndexOf((Item)b.Tag);
     if(index>=0&&a.items.Remove(a.drag)){
      a.items.Insert(index,a.drag);a.p.data["layoutOrder"]=a.items.Select(x=>x.id).ToArray();a.Save();
