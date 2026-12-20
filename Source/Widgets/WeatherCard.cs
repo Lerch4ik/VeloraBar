@@ -45,22 +45,48 @@ internal sealed partial class Aura {
   if(!daily&&data.Hours.Count==0)return;
   var box=Child(list,new Border{CornerRadius=new CornerRadius(14),Padding=new Thickness(13,10,13,9),Background=Paint("#0DFFFFFF")});
   var entries=new StackPanel();box.Child=entries;
-  var heading=Label(entries,daily?"Прогноз по дням":"Ближайшие часы",14,true);
-  heading.Margin=new Thickness(1,1,1,7);
   var culture=CultureInfo.GetCultureInfo("ru-RU");
-  if(!daily){
-   var hours=Child(entries,new UniformGrid{Rows=1});
-   foreach(var period in data.Hours){
-    var column=Child(hours,new StackPanel{HorizontalAlignment=HorizontalAlignment.Center});
-    var time=Label(column,period.Time.ToLocalTime().ToString("HH:mm"),13);time.Opacity=.8;time.TextAlignment=TextAlignment.Center;
-    WeatherSymbol(column,period,31);
-    Label(column,Degrees(period.Low),15,true).TextAlignment=TextAlignment.Center;
+  if(data.Hours.Count>0){
+   var header=Child(entries,new DockPanel());
+   var hours=Child(entries,new UniformGrid{Rows=1,Background=Brushes.Transparent});
+   int start=0,last=Math.Max(0,data.Hours.Count-5);
+   Action<int> move=null;
+   var right=Mini(header,"\uE76C","Следующие часы",()=>move(5));
+   var left=Mini(header,"\uE76B","Предыдущие часы",()=>move(-5));
+   foreach(var button in new[]{right,left}){
+    button.Width=30;DockPanel.SetDock(button,Dock.Right);
    }
-   heading.ToolTip="Время этого компьютера";return;
+   var dateLabel=Label(header,"",14,true);
+   dateLabel.Margin=new Thickness(1,0,1,0);
+   dateLabel.ToolTip=data.Source=="MET Norway"?"Время компьютера":"Время выбранного города";
+   move=step=>{
+    start=Math.Min(last,Math.Max(0,start+step));
+    left.IsEnabled=start>0;right.IsEnabled=start<last;
+    hours.Children.Clear();
+    var first=data.Hours[start].Time;
+    var end=data.Hours[Math.Min(start+4,data.Hours.Count-1)].Time;
+    dateLabel.Text="По часам   ·   "+first.ToString("d MMM",culture)+
+     (first.Date==end.Date?"":" – "+end.ToString("d MMM",culture));
+    foreach(var period in data.Hours.Skip(start).Take(5)){
+     var column=Child(hours,new StackPanel{ToolTip=period.Time.ToString("ddd, d MMMM HH:mm",culture)});
+     var time=Label(column,period.Time.ToString("HH:mm"),13);time.Opacity=.8;time.TextAlignment=TextAlignment.Center;
+     WeatherSymbol(column,period,26);
+     Label(column,Degrees(period.Low),14,true).TextAlignment=TextAlignment.Center;
+    }
+   };
+   hours.PreviewMouseWheel+=(s,e)=>{
+    int old=start;move(e.Delta<0?1:-1);e.Handled=start!=old;
+   };
+   move(0);
+   if(daily)Child(entries,new Border{Background=Paint("#1CFFFFFF"),Height=1,Margin=new Thickness(0,5,0,7)});
   }
+  if(!daily)return;
+  var heading=Label(entries,"Прогноз по дням",14,true);
+  heading.Margin=new Thickness(1,1,1,4);
+  if(data.Source=="MET Norway")heading.ToolTip="Диапазон по оставшимся часам каждого дня. Время компьютера.";
   double min=data.Days.Min(p=>p.Low),max=data.Days.Max(p=>p.High),range=max-min;
   foreach(var day in data.Days){
-   var row=Child(entries,new DockPanel{Height=36});
+   var row=Child(entries,new DockPanel{Height=32});
    string date=day.Time.ToString("ddd, d MMM",culture);
    var name=Label(row,Char.ToUpper(date[0],culture)+date.Substring(1),13);
    name.Width=88;name.Margin=new Thickness(1,0,1,0);
