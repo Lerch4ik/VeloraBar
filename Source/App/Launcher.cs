@@ -16,7 +16,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class Aura {
  Window launcher;
  Bar launchBar;
- Action refreshLaunch;
+ Action refreshLaunch,catalogReady;
  bool indexing;
  long indexed=-90000;
  List<Entry> catalog=new List<Entry>();
@@ -174,7 +174,7 @@ internal sealed partial class Aura {
    }catch{}
    Post(()=>{
     catalog=found;indexed=life.ElapsedMilliseconds;indexing=false;
-    if(refreshLaunch!=null)refreshLaunch();
+    if(catalogReady!=null)catalogReady();
     foreach(var x in found.OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Take(30))RequestLaunchIcon(x.path);
    });
   }));
@@ -638,6 +638,10 @@ internal sealed partial class Aura {
    else CloseLauncher();
   };
 
+  // A finished index must not rebuild the pinned grid or reset its scroll position.
+  catalogReady=()=>{
+   if(launcher==w&&(all||choosing||input.Text.Trim().Length>0||(saved.Count==0&&folders.Count==0)))refreshLaunch();
+  };
   refreshLaunch=()=>{
    if(launcher!=w)return;
    if(origin!=null){waiting=true;return;}
@@ -654,7 +658,7 @@ internal sealed partial class Aura {
    if(choosing){heading.Text="В папку «"+folder+"»";mode.Content=picked.Count==0?"Готово":"Добавить · "+picked.Count;}
    var source=catalog.Concat(saved).Concat(items.Where(x=>x.pin!=null).Select(x=>new Entry{path=x.launch,title=x.name}))
     .Where(x=>!String.IsNullOrWhiteSpace(x.title)&&Profile.SafePin(x.path))
-    .GroupBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Select(x=>x.First()).OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).ToList();
+    .GroupBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Select(x=>x.First()).OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase);
    var grid=Child(flow,new UniformGrid{Columns=list?(width<490?1:2):Math.Max(3,(int)(width/105))});
    if(list){
     var matches=source.Where(x=>x.title.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0).OrderByDescending(x=>x.title.StartsWith(q,StringComparison.CurrentCultureIgnoreCase)).ToList();
@@ -715,7 +719,7 @@ internal sealed partial class Aura {
   input.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(choosing)finish();else run(first);}else if(e.Key==Key.Down){e.Handled=true;scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}};
   w.Closed+=delegate{
    if(launcher!=w)return;
-   launcher=null;launchBar=null;refreshLaunch=null;launchImages.Clear();
+   launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;launchImages.Clear();
    if(!b.closed&&!ending){b.Btn("Start").ClearValue(Control.BackgroundProperty);b.Wings();Defer("После Пуска VeloraBar",40,UpdateActive,true);}
   };
   w.Deactivated+=delegate{Defer("Скрыть Пуск VeloraBar",125,()=>{
@@ -744,10 +748,16 @@ internal sealed partial class Aura {
   place();
   w.Show();
   if(launcher!=w)return;
-  w.UpdateLayout();place();
-  w.Opacity=1;
-  if(smooth)RevealStart(shell,18,265);
+  // Commit focus, DPI and layout while the native window is still invisible.
   w.Activate();input.Focus();
+  w.UpdateLayout();place();
+  if(launcher!=w)return;
+  if(smooth){
+   shell.Opacity=1;
+   shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(150)){
+    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
+  }
+  w.Opacity=1;
   if(checking){
    w.UpdateLayout();
    var probe=tiles[0].Key;
