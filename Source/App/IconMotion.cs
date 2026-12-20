@@ -138,13 +138,26 @@ public static class AuraIconMotion {
     static void Play(FrameworkElement b,bool hover,bool adjacent) {
         Animate(b,hover,false,enabled?effect:5,duration,lift,zoom,adjacent,false);
     }
+    // Scale X/Y and consecutive hover events share immutable timelines, never clocks.
+    struct Curve : IEquatable<Curve> {
+        public double From,To,Ms;
+        public bool Reverse;
+        public bool Equals(Curve other){return From==other.From&&To==other.To&&Ms==other.Ms&&Reverse==other.Reverse;}
+        public override int GetHashCode(){return From.GetHashCode()*397^To.GetHashCode()^Ms.GetHashCode()^(Reverse?1:0);}
+    }
+    static readonly Dictionary<Curve,DoubleAnimation> curves=new Dictionary<Curve,DoubleAnimation>();
     static void Tween(Animatable obj,DependencyProperty prop,double end,double ms,bool pulse) {
         double rest=pulse?(obj is ScaleTransform?1.0:0.0):end;
         double from=(double)obj.GetValue(prop);
-        if(!obj.HasAnimatedProperties&&Math.Abs(from-end)<.0001&&Math.Abs(from-rest)<.0001)return;
-        obj.BeginAnimation(prop,null);
-        if((double)obj.GetValue(prop)!=rest)obj.SetValue(prop,rest);
-        if(Math.Abs(from-end)<.0001&&Math.Abs(from-rest)<.0001)return;
+        if(Math.Abs(from-end)<.0001&&Math.Abs(from-rest)<.0001){
+            if(obj.HasAnimatedProperties){
+                obj.BeginAnimation(prop,null);
+                if((double)obj.GetValue(prop)!=rest)obj.SetValue(prop,rest);
+            }
+            return;
+        }
+        // Explicit From protects a running transition while the new base value is set.
+        obj.SetValue(prop,rest);
         var time=TimeSpan.FromMilliseconds(ms);
         if(pulse&&Math.Abs(from-rest)>.0001){
             var sequence=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
@@ -153,7 +166,14 @@ public static class AuraIconMotion {
             sequence.KeyFrames.Add(new EasingDoubleKeyFrame(rest,KeyTime.FromTimeSpan(time+time),ease));
             obj.BeginAnimation(prop,sequence);return;
         }
-        var anim=new DoubleAnimation(from,end,time){AutoReverse=pulse,FillBehavior=FillBehavior.Stop,EasingFunction=ease};
+        var key=new Curve{From=from,To=end,Ms=ms,Reverse=pulse};
+        DoubleAnimation anim;
+        if(!curves.TryGetValue(key,out anim)){
+            anim=new DoubleAnimation(from,end,time){AutoReverse=pulse,FillBehavior=FillBehavior.Stop,EasingFunction=ease};
+            anim.Freeze();
+            if(curves.Count>=96)curves.Clear();
+            curves.Add(key,anim);
+        }
         obj.BeginAnimation(prop,anim,HandoffBehavior.SnapshotAndReplace);
     }
     public static void Animate(FrameworkElement b,bool hover,bool demo,int mode,int ms,int rise,int scale,bool adjacent,bool press) {
