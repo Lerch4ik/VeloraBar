@@ -81,7 +81,7 @@ internal sealed partial class Aura {
   var order=Profile.Order(Profile.List(p.data,"layoutOrder").OfType<string>(),aliases).ToList();
   foreach(var id in order.Where(x=>x.StartsWith("sep:")).Distinct().Take(48))items.Add(new Item{id=id,folder="",name=""});
   ArrangeFolders(order);
-  if(peek!=null&&!peek.Valid())CloseCard();
+  if(peek!=null&&!peek.Valid()&&!byId.ContainsKey(peek.ItemId))CloseCard();
   if(icons.Count>80)foreach(string key in icons.Keys.Where(k=>!byId.ContainsKey(k)).ToArray())icons.Remove(key);
   foreach(var b in bars)b.Apps();
  }
@@ -290,7 +290,7 @@ internal sealed partial class Aura {
      if(handles.TryGetValue(it.id,out list)&&list.Count!=0)a.Preview(b,it,list);
     },true);
    };
-   b.MouseLeave+=delegate{a.HidePreview(b);};
+   b.MouseLeave+=delegate{if(a.anchor==b&&a.peek!=null)a.peek.StopLook();a.HidePreview(b);};
    DragSource(b);
    return b;
   }
@@ -402,7 +402,7 @@ internal sealed partial class Aura {
    foreach(var id in tiles.Keys.Where(x=>!handles.ContainsKey(x)).ToArray()){row.Children.Remove(tiles[id]);tiles.Remove(id);}
    if(a.peek!=null&&a.peek.Owner==w){
     List<IntPtr> local;
-    if(!handles.TryGetValue(a.peek.ItemId,out local)||!local.Contains(a.peek.Handle))a.CloseCard();
+    if(!handles.TryGetValue(a.peek.ItemId,out local)||local.Count==0)a.CloseCard();
     else a.peek.Sync(local);
    }
    AuraIconMotion.Reflow(row,c.Rule("Flow",true)&&a.Effects);Mark();Fit();

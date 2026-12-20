@@ -107,7 +107,10 @@ internal sealed partial class Aura {
     Defer("Смена слоя миниатюры",40,()=>{if(current==peek)current.CheckLayer();},true);
     Defer("Проверка после Пуска",340,()=>{if(current==peek)current.CheckLayer();},true);
    }
-   if(ev==3&&card!=null&&!preview&&!card.IsMouseOver)Post(()=>{if(card!=null&&!card.IsActive&&!card.IsMouseOver)CloseCard();});
+   if(ev==3&&card!=null&&!preview&&card.IsVisible&&!card.IsMouseOver){
+    var current=card;
+    Post(()=>{if(card==current&&!current.IsActive&&!current.IsMouseOver)CloseCard();});
+   }
    if(ev==0x800C){if(h==active)Defer("Заголовки",250,()=>Tasks(false));return;}
    if(ev==11||ev==32)Defer("Перенос",70,()=>Tasks(true));
    else if(ev!=0x800B)Defer("Окна",65,()=>Tasks(false));
