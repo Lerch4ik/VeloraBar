@@ -61,7 +61,7 @@ internal sealed partial class Aura {
    Defer("Видимость настроек",1,UpdateActive,true);
   };
   w.Closed+=delegate{
-   tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
+   wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
    if(ending)return;
    ApplyPanelMode();ConfigureWin();UpdateWall();Motion();Displays();StartMedia();Idle();Weather();Clock();SetBadges();Tasks(true);ScanDevices();
   };
@@ -91,11 +91,26 @@ internal sealed partial class Aura {
   double initial=Profile.Number(source,key,Math.Max(min,Math.Min(max,def)),min,max);
   var s=Child(row,new Slider{Style=(Style)settings.FindResource("MediaSlider"),Minimum=min,Maximum=max,TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=initial,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,3,8,3)});
   val.Text=initial+suffix;s.ValueChanged+=delegate{source[key]=(int)s.Value;val.Text=s.Value+suffix;
-   if(key.EndsWith(":alpha")){
-    if(!checking)foreach(var b in bars)if(b.key==screen)b.PaintBackground();
-   }else Changed();};
+   if(key!="Transparency")Changed();};
   if(checking)CheckSlider(s,source,key);
   return s;
+ }
+ void Transparency(string prefix,bool all){
+  var studio=C.studio;
+  string display=screen;
+  int opacity=Profile.Number(studio,prefix+"alpha",C.DefaultDensity,0,100);
+  var slider=SliderRow(all?"Прозрачность панели":"Прозрачность фона",new Map(),"Transparency",0,100,100-opacity,"%");
+  System.Windows.Automation.AutomationProperties.SetName(slider,all?"Прозрачность панели":"Прозрачность фона");
+  TextBlock mixed=null;
+  if(all&&separateSettings&&new[]{"Quick","Center","Tray"}.Any(k=>Profile.Number(studio,display+":"+k+":alpha",C.DefaultDensity,0,100)!=opacity))
+   mixed=Label(content,"У блоков разная прозрачность. Показано значение выбранного блока.",12);
+  slider.ValueChanged+=delegate{
+   if(mixed!=null)mixed.Visibility=Visibility.Collapsed;
+   int density=100-(int)slider.Value;
+   if(all)foreach(var id in new[]{"Shell","Quick","Center","Tray"})studio[display+":"+id+":alpha"]=density;
+   else studio[prefix+"alpha"]=density;
+   foreach(var b in bars)if(b.key==display)b.PaintBackground();
+  };
  }
  void Choice(string[] names,int selected,Action<int> change){
   var row=Child(content,new UniformGrid{Columns=names.Length>4?3:names.Length});
@@ -121,7 +136,7 @@ internal sealed partial class Aura {
  void Page(int i){
   if(settings==null)return;
   if(i!=page)part=0;
-  emptySearch=false;page=i;editing=i==0&&settings.WindowState!=WindowState.Minimized;displayList=null;
+  wallInfo=null;emptySearch=false;page=i;editing=i==0&&settings.WindowState!=WindowState.Minimized;displayList=null;
   pageTitle.Text=pages[i];groups.Children.Clear();view.ScrollToTop();BuildTabs();
   scope.Text=demo?"Демо · профиль не записывается":editing&&part==2?"Перетаскивай виджеты прямо на панели.":"«Готово» сохранит изменения   ·   Ctrl + S";
   foreach(var b in bars)b.Style();
@@ -129,7 +144,7 @@ internal sealed partial class Aura {
   switch(i){
    case 0:
     if(!checking&&!bars.Any(b=>b.key==screen))screen="main";
-    var target=Child(groups,new StackPanel{Visibility=V(part==1||part==2),Margin=new Thickness(0,0,0,10)});
+    var target=Child(groups,new StackPanel{Visibility=V(part<=2),Margin=new Thickness(0,0,0,10)});
     var display=displayList=Child(target,new WrapPanel());
     foreach(var bar in bars){
      var btn=ActionButton(display,bar.primary?"Основной монитор":"Дополнительный · "+bar.key.Replace(@"\\.\DISPLAY","Экран "),()=>{screen=bar.key;Page(0);});
@@ -148,10 +163,19 @@ internal sealed partial class Aura {
      SliderRow("Скругление",s,prefix+"radius",0,32,C.N("PanelRadius",17,0,24)," пкс");
     }else{
      Heading("Фон панели",1);
-     Hint("Сейчас фон единый. Плотность меняется по всей ширине, настройки отдельных блоков сохраняются.");
+     Hint("У этого стиля единый фон. Настройки отдельных блоков сохраняются.");
     }
-    SliderRow("Плотность фона",s,prefix+"alpha",0,100,C.DefaultDensity,"%");
-    Hint("0 % — прозрачный фон, 100 % — непрозрачный. Яркость значков не меняется.");
+    Transparency(prefix,false);
+    Heading("Цвет по обоям",1);
+    var adaptive=Toggle("Подстраивать цвет панели под обои","Adaptive",false,s);
+    var wallRow=Child(content,new DockPanel());
+    var refresh=ActionButton(wallRow,"Обновить цвет",UpdateWall);
+    DockPanel.SetDock(refresh,Dock.Right);
+    wallInfo=Label(wallRow,"",13);wallInfo.Opacity=.8;
+    refresh.IsEnabled=adaptive.IsChecked==true;
+    adaptive.Click+=delegate{refresh.IsEnabled=adaptive.IsChecked==true;WallStatus();};
+    WallStatus();
+    Hint("Для всех мониторов · учитывает живые обои Wallpaper Engine. Если кадр недоступен, открой рабочий стол.");
     Heading("Оттенок панели",1);
     Choice(new[]{"Из темы","Индиго","Океан","Роза","Лес","Графит"},Profile.Number(s,screen+":hue",0,0,5),n=>s[screen+":hue"]=n);
     bool main=screen=="main";
@@ -168,6 +192,8 @@ internal sealed partial class Aura {
     ActionButton(content,"Вернуть исходный порядок элементов",()=>{C.Zones=Profile.Normal;Changed();});
     Heading("Стиль панели");
     Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.N("Skin",1,0,5),n=>{o["Skin"]=n;RefreshPage();});
+    Transparency(prefix,true);
+    Hint("0 % — сплошной фон, 100 % — прозрачный. Меняет все блоки выбранного монитора. Для отдельных блоков открой «Фон и блоки».");
     Heading("Размеры и внешний вид");
     var barHeight=SliderRow("Высота панели",o,"BarHeight",48,76,64," пкс");
     barHeight.ValueChanged+=delegate{
@@ -179,7 +205,7 @@ internal sealed partial class Aura {
     if(C.N("Skin",1,0,5)==0||C.N("Skin",1,0,5)==3)Hint("У этого стиля единый фон без отступа снизу.");
     else SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
     Toggle("Объединять блоки, если мало места","Merge",true,s);
-    Toggle("Подстраивать оттенок под системные обои","Adaptive",false,s);
+
     Heading("Видимость панели",3);
     Toggle("Автоматически скрывать панель","AutoHide",false);
     Toggle("Показывать боковые виджеты при наведении","Minimal",false,s);

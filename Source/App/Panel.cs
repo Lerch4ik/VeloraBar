@@ -135,6 +135,7 @@ internal sealed partial class Aura {
   if(!ready||positioning)return;
   var now=AuraDesk.Displays().Where(x=>(x.Flags&1)!=0||C.On("ExtraScreens")).ToList();
   if(!now.Any(x=>(x.Flags&1)!=0)){Defer("Мониторы",700,Displays);return;}
+  bool changed=now.Count!=bars.Count||now.Any(d=>!bars.Any(b=>b.d.Equals(d)));
   positioning=true;
   try{
    foreach(var old in bars.Where(b=>!now.Any(x=>x.Name==b.d.Name&&x.Flags==b.d.Flags)).ToArray()){old.Dispose();bars.Remove(old);}
@@ -147,6 +148,7 @@ internal sealed partial class Aura {
    AuraDesk.EnableEdges(armed&&C.On("WindowSnap"));
    AuraDepth.SetDisplays(C.On("MirrorClock",false),plain);AuraDepth.Refresh();
   }finally{positioning=false;}
+  if(changed&&C.Rule("Adaptive"))UpdateWall();
   HideNative();SetBadges();UpdateActive();Progress();
   if(settings!=null&&page==0&&displayList!=null&&
     displayList.Children.Count!=bars.Count)RefreshPage();
@@ -422,19 +424,26 @@ internal sealed partial class Aura {
    string[] hues={a.Surface,"#252147","#103341","#422239","#123929","#282A32"};
    var bg=hues[Profile.Number(c.studio,key+":hue",0,0,5)];
    bool floating=Separate;
+   var sample=c.Rule("Adaptive")?tone:null;
+   bool bright=sample!=null&&sample.Bright;
+   if(sample!=null){
+    var original=((SolidColorBrush)Paint(bg)).Color;
+    var rgb=sample.color;
+    bg=Color.FromRgb((byte)(original.R*.62+rgb.R*.23),(byte)(original.G*.62+rgb.G*.23),(byte)(original.B*.62+rgb.B*.23)).ToString();
+   }
    var shell=Find<Border>("Shell");
-   shell.Background=Paint(bg,floating?1d/255:Math.Max(1d/255,c.Density(key,"Shell",a.scene,a.bright)));
+   shell.Background=Paint(bg,floating?1d/255:Math.Max(1d/255,c.Density(key,"Shell",a.scene,bright)));
    shell.BorderThickness=new Thickness(0);
    Grid.SetRowSpan(shell,floating?1:2);
    Find<RowDefinition>("BottomSpace").Height=new GridLength(gap);
    E("Strip").Opacity=c.Rule("Night")&&Profile.IsNight(DateTime.Now.Hour)?.8:1;
-    var baseColor=((SolidColorBrush)Paint(bg)).Color;var accent=((SolidColorBrush)Paint(c.Rule("Adaptive")?a.wall:a.Accent)).Color;
+    var baseColor=((SolidColorBrush)Paint(bg)).Color;var accent=sample==null?((SolidColorBrush)Paint(a.Accent)).Color:Color.FromRgb(sample.color.R,sample.color.G,sample.color.B);
     var tint=skin==2?.27:.1;
     var top=Color.FromRgb((byte)(baseColor.R*(1-tint)+accent.R*tint),(byte)(baseColor.G*(1-tint)+accent.G*tint),(byte)(baseColor.B*(1-tint)+accent.B*tint));
    foreach(string id in new[]{"Quick","Center","Tray"}){
     string prefix=key+":"+id+":";
     var plate=Find<Border>(id+"Plate");plate.Visibility=V(floating);
-    double amount=c.Density(key,id,a.scene,a.bright);
+    double amount=c.Density(key,id,a.scene,bright);
     plate.VerticalAlignment=VerticalAlignment.Center;
     plate.Height=Profile.Number(c.studio,prefix+"height",Math.Max(46,height-6),46,height);
     plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",c.N("PanelRadius",17,0,24),0,32));
