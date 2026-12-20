@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class Aura {
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out System.Drawing.Rectangle r);
  static void SaveWindow(Window w,string name){
   w.UpdateLayout();
   var root=(FrameworkElement)w.Content;
@@ -25,6 +26,11 @@ internal sealed partial class Aura {
   var panel=new Bar(a,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));a.bars.Add(panel);panel.Style();
   a.Settings(0);a.CheckSettings();a.Navigate(0);a.settings.Width=900;a.settings.Height=620;
   SaveWindow(a.settings,"settings");
+  System.Drawing.Rectangle bounds;
+  if(!GetWindowRect(new System.Windows.Interop.WindowInteropHelper(a.settings).Handle,out bounds))throw new Exception("No bounds");
+  double inset=((FrameworkElement)a.settings.Content).PointToScreen(new Point()).Y-bounds.Y;
+  File.AppendAllText("update.txt","Top non-client height: "+inset+" px\n");
+  if(inset!=0)throw new Exception("Unexpected title inset");
   a.Forecast(a.search);a.card.Show();SaveWindow(a.card,"empty");
   a.locationKey="latitude=59.9&longitude=30.3";
   a.p.data["location"]=new Map{{"label","Санкт-Петербург, Россия"}};
