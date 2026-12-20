@@ -31,8 +31,8 @@ internal sealed partial class Aura {
   b.Click+=delegate{try{click();}catch(Exception ex){Log(ex);Error(ex.Message);}};return b;
  }
  static T Child<T>(Panel parent,T child)where T:UIElement{parent.Children.Add(child);return child;}
- static void Menu(ContextMenu menu,string caption,Action run){
-  var item=new MenuItem{Header=caption};menu.Items.Add(item);
+ static void Menu(ContextMenu menu,string caption,Action run,string icon=null){
+  var item=new MenuItem{Header=caption,Icon=icon};menu.Items.Add(item);
   item.Click+=delegate{try{run();}catch(Exception ex){Log(ex);Error(ex.Message);}};
  }
  sealed partial class Bar {
