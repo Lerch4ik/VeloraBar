@@ -23,6 +23,12 @@ internal sealed partial class Aura {
   }
   LogPerf(name+" x"+count+" median "+samples.OrderBy(v=>v).ElementAt(2)+" ms");
  }
+ static void Pump(int ms){
+  var frame=new System.Windows.Threading.DispatcherFrame();
+  var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
+  timer.Tick+=delegate{timer.Stop();frame.Continue=false;};timer.Start();
+  System.Windows.Threading.Dispatcher.PushFrame(frame);
+ }
  internal static void PerfCheck(){
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var a=new Aura{checking=true,demo=true,p=new Profile("{}")};
@@ -51,6 +57,12 @@ internal sealed partial class Aura {
   }
   AuraIconMotion.Animate(start,true,false,5,60,4,15,false,false);
   if(!presenter.RenderTransform.Value.IsIdentity)throw new Exception("Disabled motion");
+  AuraIconMotion.Animate(start,true,false,1,65,4,15,false,false);
+  Pump(120);
+  AuraIconMotion.Animate(start,true,false,2,65,4,15,false,false);
+  Pump(200);
+  LogPerf("pulse after zoom: "+presenter.RenderTransform.Value.M11);
+  if(UpdatePackage.CurrentVersion!="0.2.4"&&!presenter.RenderTransform.Value.IsIdentity)throw new Exception("Stuck pulse");
   LogPerf("widget motion passed");
   a.bars.Remove(second);second.Dispose();
   LogPerf(a.TestUI(b));
