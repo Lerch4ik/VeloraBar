@@ -1,0 +1,22 @@
+name: Attach verified VeloraBar beta 128 archive
+on:
+  push:
+    branches: ['release/v1.0-beta128']
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'Lerch4ik/VeloraBar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the build and attach it to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          file=VeloraBar-Win11-v1.0-beta128.zip
+          gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$file"
+          echo "4fdbda5ad5c320c6d50183c65fd9df5b7d74f269313e52ca282e27496b7c603c  $file" | sha256sum --check
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/489931682" --jq .draft)" = true
+          gh release upload v1.0-beta128 "$file" --repo "$GITHUB_REPOSITORY"
