@@ -145,6 +145,7 @@ internal sealed partial class Aura {
  sealed partial class Bar {
   void Click(string name,Action action){Btn(name).Click+=delegate{try{action();}catch(Exception e){Log(e);Error(e.Message);}};}
   void Wire(){
+   WireInsertion();
    Click("Settings",()=>a.OpenSettings(this));Click("Stats",()=>a.Stats(E("Stats")));
    Click("Hub",()=>a.Hub(E("Hub")));Click("Add",a.AddPin);Click("CalendarButton",()=>a.Calendar(E("CalendarButton")));
    Click("Sound",()=>a.Sound(E("Sound")));Click("Network",()=>a.Network(E("Network")));

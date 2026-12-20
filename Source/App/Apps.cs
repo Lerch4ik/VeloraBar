@@ -16,6 +16,7 @@ internal sealed partial class Aura {
  sealed class Item {
   public string id,path,launch,name,folder,package;
   public Map pin;
+  public bool group;
   public List<IntPtr> windows=new List<IntPtr>();
  }
  Dictionary<long,string> titles=new Dictionary<long,string>();
@@ -79,11 +80,27 @@ internal sealed partial class Aura {
   }
   var order=Profile.Order(Profile.List(p.data,"layoutOrder").OfType<string>(),aliases).ToList();
   foreach(var id in order.Where(x=>x.StartsWith("sep:")).Distinct().Take(48))items.Add(new Item{id=id,folder="",name=""});
-  var sorted=items.OrderBy(it=>order.Contains(it.id)?order.IndexOf(it.id):int.MaxValue).ToArray();
-  items.Clear();items.AddRange(sorted);
+  ArrangeFolders(order);
   if(peek!=null&&!peek.Valid())CloseCard();
   if(icons.Count>80)foreach(string key in icons.Keys.Where(k=>!byId.ContainsKey(k)).ToArray())icons.Remove(key);
   foreach(var b in bars)b.Apps();
+ }
+ void ArrangeFolders(List<string> order){
+  var rank=new Dictionary<string,int>();
+  for(int n=0;n<order.Count;n++)rank[order[n]]=n;
+  Func<Item,int> position=it=>{int value;return rank.TryGetValue(it.id,out value)?value:int.MaxValue;};
+  var expanded=new List<Item>();
+  var seen=new HashSet<string>();
+  foreach(var it in items.OrderBy(position)){
+   if(!String.IsNullOrWhiteSpace(it.folder)&&seen.Add(it.folder)){
+    // An unsorted folder starts before its first member, then moves independently.
+    var id="aura:folder:"+BitConverter.ToString(System.Text.Encoding.UTF8.GetBytes(it.folder)).ToLowerInvariant();
+    if(!rank.ContainsKey(id))rank[id]=position(it);
+    expanded.Add(new Item{id=id,group=true,name=it.folder,folder=""});
+   }
+   expanded.Add(it);
+  }
+  items.Clear();items.AddRange(seen.Count==0?expanded:expanded.OrderBy(position).AsEnumerable());
  }
  void CollectIcons(){
   AuraNative.IconResult r;
@@ -273,49 +290,96 @@ internal sealed partial class Aura {
     },true);
    };
    b.MouseLeave+=delegate{a.HidePreview(b);};
+   DragSource(b);
+   return b;
+  }
+  void DragSource(FrameworkElement b){
    Point start=new Point();
    b.PreviewMouseLeftButtonDown+=(s,e)=>{
+    if(b is Border)b.CaptureMouse();
     start=e.GetPosition(b);a.switchNumber++;a.hoverToken++;
     var fg=AuraNative.GetForegroundWindow();
     pressedWindow=mouseOrigin!=IntPtr.Zero&&unchecked((uint)(Environment.TickCount-mouseTick))<250?mouseOrigin:fg;
     mouseOrigin=IntPtr.Zero;
     HoldPanel(450);
    };
+   if(b is Border)b.PreviewMouseLeftButtonUp+=delegate{b.ReleaseMouseCapture();};
    b.PreviewMouseMove+=(s,e)=>{
     if(e.LeftButton!=MouseButtonState.Pressed||!b.IsMouseCaptured||a.drag!=null||(e.GetPosition(b)-start).Length<7)return;
-    b.ReleaseMouseCapture();a.CloseCard();a.drag=(Item)b.Tag;
+    var source=b.Tag as Item;
+    if(source==null||!a.items.Contains(source))return;
+    b.ReleaseMouseCapture();a.CloseCard();a.drag=source;
     foreach(var bar in a.bars){bar.Show("ScreenDrop",bar!=this&&a.drag.windows.Count!=0);bar.Wings();}
-    try{DragDrop.DoDragDrop(b,new DataObject("VeloraBar.Item",item.id),DragDropEffects.Move);}
-    finally{a.drag=null;foreach(var bar in a.bars){bar.Show("ScreenDrop",false);bar.Wings();}a.Tasks(true);}
+    try{DragDrop.DoDragDrop(b,new DataObject("VeloraBar.Item",source.id),DragDropEffects.Move);}
+    finally{a.drag=null;foreach(var bar in a.bars){bar.Show("DropLayer",false);bar.Show("ScreenDrop",false);bar.Wings();}a.Tasks(true);}
    };
-   b.AllowDrop=true;
-   b.Drop+=(s,e)=>{
+  }
+  void WireInsertion(){
+   var row=Find<StackPanel>("Apps");
+   row.AllowDrop=true;
+   Show("DragGhost",false);
+   DragEventHandler handle=(sender,e)=>{
     if(a.drag==null||!e.Data.GetDataPresent("VeloraBar.Item"))return;
-    int index=a.items.IndexOf((Item)b.Tag);
-    if(index>=0&&a.items.Remove(a.drag)){
-     a.items.Insert(index,a.drag);a.p.data["layoutOrder"]=a.items.Select(x=>x.id).ToArray();a.Save();
-    }
-    e.Handled=true;
+    bool drop=e.RoutedEvent==DragDrop.DropEvent;
+    bool accepted=InsertAt(row,e.GetPosition(row).X,drop);
+    e.Effects=accepted?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;
+    if(drop||!accepted)Show("DropLayer",false);
    };
-   return b;
+   row.DragEnter+=handle;row.DragOver+=handle;row.Drop+=handle;
+   row.DragLeave+=delegate{Show("DropLayer",false);};
+  }
+  internal bool InsertAt(StackPanel row,double x,bool drop){
+   // Layout slots include margins and stay fixed during hover animations.
+   Item anchor=null;double edge=0;bool after=false;
+   foreach(FrameworkElement child in row.Children){
+    if(child.Visibility!=Visibility.Visible||!(child.Tag is Item))continue;
+    var slot=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(child);
+    anchor=(Item)child.Tag;after=x>=slot.Left+slot.Width/2;
+    edge=after?slot.Right:slot.Left;
+    if(!after)break;
+   }
+   if(anchor==null||a.drag==null)return false;
+   if(!drop){
+    var line=E("DropLine");var halo=E("DropHalo");
+    edge=Math.Max(2,Math.Min(row.ActualWidth-2,edge));
+    Canvas.SetLeft(line,edge-line.Width/2);Canvas.SetTop(line,(row.ActualHeight-line.Height)/2);
+    Canvas.SetLeft(halo,edge-halo.Width/2);Canvas.SetTop(halo,(row.ActualHeight-halo.Height)/2);
+    Show("DropLayer",true);return true;
+   }
+   int from=a.items.IndexOf(a.drag),to=a.items.IndexOf(anchor);
+   if(from<0||to<0)return false;
+   if(after)to++;
+   if(from<to)to--;
+   if(from!=to){
+    a.items.RemoveAt(from);a.items.Insert(to,a.drag);
+    a.p.data["layoutOrder"]=a.items.Select(i=>i.id).ToArray();a.Save();
+   }
+   return true;
   }
   internal void Apps(){
    if(closed)return;
    var row=Find<StackPanel>("Apps");int index=0;
    handles.Clear();
    if(a.windowsPanel){row.Children.Clear();tiles.Clear();Fit();return;}
-   var folders=new HashSet<string>();
-   foreach(var extra in row.Children.Cast<UIElement>().Where(x=>!(x is Button)||!(((Button)x).Tag is Item)).ToArray())row.Children.Remove(extra);
+   foreach(var extra in row.Children.Cast<FrameworkElement>().Where(x=>!(x is Button)||!(x.Tag is Item)||((Item)x.Tag).group).ToArray())row.Children.Remove(extra);
    foreach(var it in a.items){
     if(it.id.StartsWith("sep:")){
      var rule=new Border{Width=1,Height=23,Background=Paint(a.Accent,.56),VerticalAlignment=VerticalAlignment.Center};
-     var holder=new Border{Width=13,Height=36,Background=Brushes.Transparent,Child=rule,ToolTip="Правая кнопка — убрать разделитель"};
+     var holder=new Border{Tag=it,Width=13,Height=36,Background=Brushes.Transparent,Child=rule,ToolTip="Правая кнопка — убрать разделитель"};
+     DragSource(holder);
      holder.MouseRightButtonUp+=(s,e)=>{e.Handled=true;var menu=new ContextMenu();Menu(menu,"Убрать разделитель",()=>a.Divider(it,true));ShowMenu(menu,holder);};
      row.Children.Insert(index++,holder);continue;
     }
-    if(!String.IsNullOrWhiteSpace(it.folder)&&(primary||c.On("ExtPins"))&&folders.Add(it.folder)){
-     var folder=new Button{Width=40,Height=40,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=21,Content="\uE8B7",Foreground=Paint(a.Accent),ToolTip=it.folder};
-     folder.Click+=delegate{Folder(it.folder,folder);};AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);
+    if(it.group){
+     if(!primary&&!c.On("ExtPins"))continue;
+     var folder=new Button{Tag=it,Width=40,Height=40,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=21,Content="\uE8B7",Foreground=Paint(a.Accent),ToolTip=it.name};
+     folder.Click+=delegate{Folder(it.name,folder);};
+     folder.MouseRightButtonUp+=(s,e)=>{
+      e.Handled=true;var menu=new ContextMenu();
+      Menu(menu,"Открыть папку",()=>Folder(it.name,folder));
+      Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false));ShowMenu(menu,folder);
+     };
+     DragSource(folder);AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);continue;
     }
     var list=it.windows.Where(x=>primary||c.On("ExtAll")||System.Windows.Forms.Screen.FromHandle(x).DeviceName==d.Name).ToList();
     if(list.Count==0&&(it.pin==null||!String.IsNullOrWhiteSpace(it.folder)||!primary&&!c.On("ExtPins")))continue;
