@@ -146,25 +146,37 @@ public static class AuraIconMotion {
         public override int GetHashCode(){return From.GetHashCode()*397^To.GetHashCode()^Ms.GetHashCode()^(Reverse?1:0);}
     }
     static readonly Dictionary<Curve,DoubleAnimation> curves=new Dictionary<Curve,DoubleAnimation>();
+    // Uniform zoom uses a single clock so both axes stay in phase.
+    static void Apply(Animatable obj,DependencyProperty prop,DoubleAnimationBase timeline) {
+        if(obj is ScaleTransform){
+            var clock=timeline==null?null:timeline.CreateClock();
+            obj.ApplyAnimationClock(ScaleTransform.ScaleXProperty,clock);
+            obj.ApplyAnimationClock(ScaleTransform.ScaleYProperty,clock);
+        }else obj.BeginAnimation(prop,timeline);
+    }
+    static void SetRest(Animatable obj,DependencyProperty prop,double rest) {
+        obj.SetValue(prop,rest);
+        if(obj is ScaleTransform)obj.SetValue(ScaleTransform.ScaleYProperty,rest);
+    }
     static void Tween(Animatable obj,DependencyProperty prop,double end,double ms,bool pulse) {
         double rest=pulse?(obj is ScaleTransform?1.0:0.0):end;
         double from=(double)obj.GetValue(prop);
         if(Math.Abs(from-end)<.0001&&Math.Abs(from-rest)<.0001){
             if(obj.HasAnimatedProperties){
-                obj.BeginAnimation(prop,null);
-                if((double)obj.GetValue(prop)!=rest)obj.SetValue(prop,rest);
+                Apply(obj,prop,null);
+                if((double)obj.GetValue(prop)!=rest)SetRest(obj,prop,rest);
             }
             return;
         }
         // Explicit From protects a running transition while the new base value is set.
-        obj.SetValue(prop,rest);
+        SetRest(obj,prop,rest);
         var time=TimeSpan.FromMilliseconds(ms);
         if(pulse&&Math.Abs(from-rest)>.0001){
             var sequence=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
             sequence.KeyFrames.Add(new LinearDoubleKeyFrame(from,KeyTime.FromTimeSpan(TimeSpan.Zero)));
             sequence.KeyFrames.Add(new EasingDoubleKeyFrame(end,KeyTime.FromTimeSpan(time),ease));
             sequence.KeyFrames.Add(new EasingDoubleKeyFrame(rest,KeyTime.FromTimeSpan(time+time),ease));
-            obj.BeginAnimation(prop,sequence);return;
+            Apply(obj,prop,sequence);return;
         }
         var key=new Curve{From=from,To=end,Ms=ms,Reverse=pulse};
         DoubleAnimation anim;
@@ -174,7 +186,7 @@ public static class AuraIconMotion {
             if(curves.Count>=96)curves.Clear();
             curves.Add(key,anim);
         }
-        obj.BeginAnimation(prop,anim,HandoffBehavior.SnapshotAndReplace);
+        Apply(obj,prop,anim);
     }
     public static void Animate(FrameworkElement b,bool hover,bool demo,int mode,int ms,int rise,int scale,bool adjacent,bool press) {
         var target=Presenter(b);
@@ -214,7 +226,6 @@ public static class AuraIconMotion {
         double time=Math.Max(55,hover?ms:ms*.8);
         bool pulse=hover && !adjacent && (demo || mode==2 || mode==3);
         Tween(group.Children[0],ScaleTransform.ScaleXProperty,factor,time,pulse);
-        Tween(group.Children[0],ScaleTransform.ScaleYProperty,factor,time,pulse);
         Tween(group.Children[1],TranslateTransform.YProperty,y,time,hover && !adjacent && (mode==0 || demo));
         Tween(group.Children[2],RotateTransform.AngleProperty,angle,time,angle!=0);
     }
