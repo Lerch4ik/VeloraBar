@@ -1,0 +1,9 @@
+*.exe
+*.zip
+*.log
+*.pdb
+*.csv
+settings*.json*
+.vs/
+obj/
+bin/

@@ -1,0 +1,6 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+if not exist "VeloraBar.exe" (echo Extract the complete archive first. & pause & exit /b 1)
+start "" "%~dp0VeloraBar.exe" 
+exit /b %errorlevel%

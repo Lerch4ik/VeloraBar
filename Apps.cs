@@ -1,0 +1,357 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Input;
+using System.Threading.Tasks;
+using System.Text.RegularExpressions;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+internal sealed partial class Aura {
+ sealed class Item {
+  public string id,path,launch,name,folder,package;
+  public Map pin;
+  public List<IntPtr> windows=new List<IntPtr>();
+ }
+ Dictionary<long,string> titles=new Dictionary<long,string>();
+ readonly Dictionary<string,BitmapSource> icons=new Dictionary<string,BitmapSource>();
+ readonly Dictionary<string,string> paths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ readonly HashSet<string> pending=new HashSet<string>();
+ readonly List<Item> items=new List<Item>();
+ Item drag;
+ string Link(string path){
+  if(!path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))return path;
+  string target;if(paths.TryGetValue(path,out target))return target;
+  try{
+   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+   dynamic link=shell.CreateShortcut(path);
+   target=link.TargetPath;
+   if(!string.IsNullOrEmpty(target))return paths[path]=Profile.LinkTarget(target,(string)link.Arguments);
+   dynamic desktop=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+   dynamic folder=desktop.NameSpace(Path.GetDirectoryName(path));
+   dynamic entry=folder.ParseName(Path.GetFileName(path));
+   string app=entry.ExtendedProperty("System.AppUserModel.ID") as string;
+   if(!String.IsNullOrEmpty(app)&&app.Contains("!")&&Profile.SafePin(@"shell:AppsFolder\"+app))
+    return paths[path]=@"shell:AppsFolder\"+app;
+  }catch{}
+  return paths[path]=path;
+ }
+ string PinKey(string path){return Profile.SafePin(path)?Profile.PinId(path,Link(path)):"";}
+ void Tasks(bool force){
+  if(drag!=null)return;
+  var changed=AuraNative.ChangedWindows(force);
+  if(changed==null)return;
+  titles=changed;
+  var byId=new Dictionary<string,Item>();items.Clear();
+  var aliases=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  foreach(var pin in Profile.List(p.data,"pins").OfType<Map>()){
+   string launch=Profile.Get(pin,"path");
+   if(!Profile.SafePin(launch))continue;
+   string path=Link(launch),id=Profile.PinId(launch,path);
+   aliases[launch]=id;
+   if(byId.ContainsKey(id))continue;
+   // An update launcher can yield a virtual, version-independent key.
+   // Use the real .lnk for its icon until the live process is available.
+   string iconPath=launch.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)?launch:path;
+   var it=new Item{pin=pin,launch=launch,path=iconPath,id=id,name=Profile.Get(pin,"name",Path.GetFileNameWithoutExtension(launch)),folder=Profile.Get(pin,"folder")};
+   items.Add(it);byId[id]=it;
+  }
+  var taskbar=AuraShell.Taskbar();
+  Func<string,bool> pinned=key=>byId.ContainsKey(key)&&byId[key].pin!=null;
+  foreach(var row in titles){
+   IntPtr h=new IntPtr(row.Key);uint owner=AuraNative.ProcessId(h);
+   if(owner==0||owner==Pid||h==taskbar)continue;
+   string cls=AuraNative.WindowClass(h);
+   if(AuraShell.IsTaskbarClass(cls))continue;
+   string path=AuraNative.ProcessPath(h),app=AuraNative.AppId(h);
+   string id=Profile.WindowId(path,app,cls,row.Key,pinned);
+   Item it;
+   if(!byId.TryGetValue(id,out it)){
+    it=new Item{path=path,launch=path,package=app,id=id,name=row.Value,folder=""};items.Add(it);byId[id]=it;
+   }
+   if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;
+   it.windows.Add(h);
+  }
+  var order=Profile.Order(Profile.List(p.data,"layoutOrder").OfType<string>(),aliases).ToList();
+  foreach(var id in order.Where(x=>x.StartsWith("sep:")).Distinct().Take(48))items.Add(new Item{id=id,folder="",name=""});
+  var sorted=items.OrderBy(it=>order.Contains(it.id)?order.IndexOf(it.id):int.MaxValue).ToArray();
+  items.Clear();items.AddRange(sorted);
+  if(peek!=null&&!peek.Valid())CloseCard();
+  if(icons.Count>80)foreach(string key in icons.Keys.Where(k=>!byId.ContainsKey(k)).ToArray())icons.Remove(key);
+  foreach(var b in bars)b.Apps();
+ }
+ void CollectIcons(){
+  AuraNative.IconResult r;
+  while((r=AuraNative.NextIcon())!=null)using(r){
+   pending.Remove(r.Key);
+   try{
+    var size=BitmapSizeOptions.FromWidthAndHeight(48,48);
+    var bmp=r.Bitmap!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHBitmap(r.Bitmap,IntPtr.Zero,Int32Rect.Empty,size):r.Icon!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHIcon(r.Icon,Int32Rect.Empty,size):null;
+    if(bmp==null)continue;bmp.Freeze();
+    if(r.Key.StartsWith("launch:")){LaunchIcon(r.Key,bmp);continue;}
+    icons[r.Key]=bmp;
+    Action<BitmapSource> render;
+    if(mixerImages.TryGetValue(r.Key,out render))render(bmp);
+    foreach(var bar in bars)bar.Icon(r.Key,bmp);
+    if(peek!=null&&peek.ItemId==r.Key)peek.Icon(bmp);
+   }catch(Exception e){Log(e);}
+  }
+ }
+ void Pin(Item it,string folder=null){
+  var pins=Profile.List(p.data,"pins").OfType<Map>().ToList();
+  if(it.pin!=null&&folder==null)pins.RemoveAll(pin=>PinKey(Profile.Get(pin,"path"))==it.id);
+  else if(it.pin!=null)it.pin["folder"]=folder;
+  else if(Profile.SafePin(it.launch))pins.Add(new Map{{"path",it.launch},{"name",Path.GetFileNameWithoutExtension(it.launch)},{"folder",folder??""}});
+  p.data["pins"]=pins.ToArray();Save();Tasks(true);
+ }
+ void ImportPins(Profile profile){
+  var list=Profile.List(profile.data,"pins").OfType<Map>().ToList();
+  string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+  if(Directory.Exists(root))foreach(string path in Directory.GetFiles(root,"*.lnk").Take(120)){
+   if(!Profile.SafePin(path)||list.Any(x=>PinKey(Profile.Get(x,"path"))==PinKey(path)))continue;
+   list.Add(new Map{{"path",path},{"name",Path.GetFileNameWithoutExtension(path)}});
+  }
+  profile.data["pins"]=list.ToArray();
+ }
+ void Divider(Item item,bool remove){
+  var order=items.Select(i=>i.id).ToList();
+  int index=order.IndexOf(item.id);
+  if(index<0)return;
+  if(remove)order.RemoveAt(index);else order.Insert(index,"sep:"+Guid.NewGuid().ToString("N"));
+  p.data["layoutOrder"]=order.ToArray();Save();Tasks(true);
+ }
+ void AddPin(){
+  var pick=new Microsoft.Win32.OpenFileDialog{Filter="Программа или ярлык|*.exe;*.lnk",DereferenceLinks=false};
+  if(pick.ShowDialog()==true&&!items.Any(it=>it.pin!=null&&it.id==PinKey(pick.FileName)))Pin(new Item{launch=pick.FileName});
+ }
+ int switchNumber;
+ readonly Queue<string> switchHistory=new Queue<string>();
+ void SwitchNote(string note){
+  while(switchHistory.Count>=16)switchHistory.Dequeue();
+  switchHistory.Enqueue(DateTime.Now.ToString("HH:mm:ss")+"   "+note);
+ }
+ void Focus(IntPtr h,bool toggle,Bar bar,IntPtr pressed){
+  int token=++switchNumber;
+  uint owner=AuraNative.ProcessId(h);
+  IntPtr target=AuraNative.ActivationTarget(h,owner);
+  if(target==IntPtr.Zero||bar==null||bar.closed)return;
+  var initial=AuraNative.GetForegroundWindow();
+  bool start=AuraShell.LauncherVisible()||AuraNative.StartHost(initial)!=IntPtr.Zero||
+   (pressed!=initial&&AuraNative.StartHost(pressed)!=IntPtr.Zero);
+  bool fromLauncher=bar.ConsumeLauncher()||start;
+  if(toggle&&!fromLauncher&&pressed==h&&(initial==bar.h||initial==h)&&!AuraNative.IsIconic(h)){
+   AuraNative.ShowWindowAsync(h,6);SwitchNote("Свёрнуто активное окно");return;
+  }
+  bar.HoldPanel(420);
+  var gameAtClick=bar.lastGame;uint gamePid=bar.lastGamePid;
+  if(start)AuraShell.ToggleStart(bar.h,true,false);
+  bool restore=AuraNative.IsIconic(h);
+  if(restore)AuraNative.ShowWindowAsync(h,9);
+  bool accepted=AuraNative.SetForegroundWindow(target);
+  SwitchNote((fromLauncher?"Пуск · ":"")+(restore?"Восстановление":"Активация")+(accepted?" · запрос принят":" · запрос отклонён"));
+  int step=0;
+  Action verify=null;
+  verify=()=>{
+   if(ending||token!=switchNumber||bar.closed)return;
+   target=AuraNative.ActivationTarget(h,owner);
+   if(target==IntPtr.Zero){SwitchNote("Окно закрыто");return;}
+   var fg=AuraNative.GetForegroundWindow();
+   bool selected=AuraNative.IsChosenWindow(fg,h,owner);
+   if(selected&&(!fromLauncher||step>=3||AuraNative.NewClick())){
+    SwitchNote("Передний план подтверждён");UpdateActive();return;
+   }
+   if(!selected){
+    bool shell=AuraNative.StartHost(fg)!=IntPtr.Zero;
+    bool gameReturned=gameAtClick!=IntPtr.Zero&&fg==gameAtClick&&AuraNative.ProcessId(fg)==gamePid;
+    if(AuraNative.NewClick()||!(fg==IntPtr.Zero||fg==initial||fg==bar.h||fg==pressed||fg==h||shell||gameReturned)){
+     SwitchNote("Фокус изменён пользователем");return;
+    }
+    if(step>=3){SwitchNote("Windows не подтвердила активацию");return;}
+    if(shell)AuraShell.ToggleStart(bar.h,true,false);
+    if(AuraNative.IsIconic(h))AuraNative.ShowWindowAsync(h,9);
+    if(AuraNative.GetForegroundWindow()==fg&&AuraNative.ProcessId(h)==owner){
+     bool result=AuraNative.SetForegroundWindow(target);
+     SwitchNote((gameReturned?"Фокус вернулся в игру":shell?"Фокус у Пуска":"Окно ещё не активно")+
+      " · повтор "+(step+1)+(result?" принят":" отклонён"));
+    }
+   }
+   step++;
+   Defer("Проверка выбора",step==1?85:125,verify,true);
+  };
+  Defer("Проверка выбора",45,verify,true);
+ }
+ async void Move(IntPtr h,Bar bar){
+  uint pid=AuraNative.ProcessId(h);
+  bool zoom=AuraDesk.Maximized(h);
+  if(zoom||AuraNative.IsIconic(h))AuraNative.ShowWindowAsync(h,9);
+  for(int i=0;i<20&&!ending&&!bar.closed&&pid!=0&&AuraNative.ProcessId(h)==pid;i++){
+   var d=bar.d;
+   if(AuraDesk.MoveApplication(h,d.WorkLeft,d.WorkTop,d.WorkRight-d.WorkLeft,d.WorkBottom-d.WorkTop))break;
+   await Task.Delay(35);
+  }
+  if(zoom&&pid!=0&&AuraNative.ProcessId(h)==pid)AuraNative.ShowWindowAsync(h,3);
+  if(!ending)Tasks(true);
+ }
+ sealed partial class Bar {
+  readonly Dictionary<string,Button> tiles=new Dictionary<string,Button>();
+  readonly Dictionary<string,List<IntPtr>> handles=new Dictionary<string,List<IntPtr>>();
+  internal void Icon(string id,BitmapSource bmp){
+   Button button;if(!tiles.TryGetValue(id,out button))return;
+   var size=Profile.Number(c.data,"iconSize",25,20,30);
+   var image=button.Content as Image;
+   if(image==null){image=new Image{Stretch=Stretch.Uniform};button.Content=image;}
+   image.Source=bmp;image.Width=size;image.Height=size;
+  }
+  void Folder(string name,Button source){
+   var list=a.Card(source,name,336);
+   if(list==null)return;
+   foreach(var it in a.items.Where(i=>i.folder==name&&i.pin!=null)){
+    var row=Child(list,new DockPanel());
+    var remove=ActionButton(row,"−",()=>{a.CloseCard();a.Pin(it,"");});
+    remove.ToolTip="Вернуть на панель";DockPanel.SetDock(remove,Dock.Right);
+    var app=ActionButton(row,"",()=>{
+     a.CloseCard();if(it.windows.Any())a.Focus(it.windows.First(),false,this,IntPtr.Zero);else if(Profile.SafePin(it.launch))Open(it.launch);
+    });
+    app.Content=new TextBlock{Text=it.name,TextTrimming=TextTrimming.CharacterEllipsis};
+    app.HorizontalContentAlignment=HorizontalAlignment.Left;
+   }
+  }
+  IntPtr mouseOrigin,pressedWindow;
+  int mouseTick;
+  void Activate(Button btn){
+   var it=btn.Tag as Item;List<IntPtr> list;
+   if(it==null||!handles.TryGetValue(it.id,out list))return;
+   if(list.Count==0&&Profile.SafePin(it.launch)){
+    if(a.Effects&&c.N("LaunchEffect",0,0,5)!=5){
+     btn.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.32,1,TimeSpan.FromMilliseconds(c.N("LaunchTime",200,100,800))){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+    }
+    Open(it.launch);return;
+   }
+   if(list.Count==1)a.Focus(list[0],true,this,pressedWindow);else if(list.Count>1)a.Preview(btn,it,list);
+  }
+  void AppMenu(Button btn){
+   var it=(Item)btn.Tag;var menu=new ContextMenu();
+   if(Profile.SafePin(it.launch)){
+    Menu(menu,"Открыть новое окно",()=>Open(it.launch));
+    Menu(menu,it.pin==null?"Закрепить":"Открепить",()=>a.Pin(it));
+   }
+   if(it.pin!=null){
+    foreach(var folder in new[]{"","Работа","Игры","Личное"}.Concat(Profile.Get(c.studio,"Folders").Split(',')).Select(x=>x.Trim()).Distinct().Take(16)){
+     if(it.folder!=folder)Menu(menu,folder==""?"Убрать из папки":"В папку «"+folder+"»",()=>a.Pin(it,folder));
+    }
+   }
+   Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false));
+   foreach(var target in a.bars.Where(bar=>bar!=this))foreach(var hnd in handles[it.id])
+    Menu(menu,"Перенести на "+(target.primary?"основной экран":target.d.Name)+" · "+a.titles[hnd.ToInt64()],()=>a.Move(hnd,target));
+   foreach(var ptr in handles[it.id]){
+    var owner=AuraNative.ProcessId(ptr);Menu(menu,"Закрыть · "+a.titles[ptr.ToInt64()],()=>AuraDesk.CloseWindow(ptr,owner));
+   }
+   ShowMenu(menu,btn);
+  }
+  Button Tile(Item item){
+   var b=new Button{Width=40,Height=40,FontSize=17,Content=(item.name+"?").Substring(0,1),Focusable=false};
+   b.Resources["MotionKey"]=item.id;
+   AuraIconMotion.Attach(b);
+   b.Click+=delegate{a.hoverToken++;if(a.preview)a.CloseCard();Activate(b);};
+   b.MouseRightButtonUp+=(s,e)=>{e.Handled=true;a.hoverToken++;if(a.preview)a.CloseCard();AppMenu(b);};
+   b.MouseEnter+=delegate{
+    if(!c.On("Hover"))return;
+    int ticket=++a.hoverToken;
+    if(a.preview&&a.anchor==b)return;
+    int wait=c.N("HoverWait",300,100,1200);
+    a.Defer("Миниатюра",a.peek!=null&&a.peek.Offset?Math.Max(280,wait):a.preview?Math.Min(120,wait):wait,()=>{
+     if(ticket!=a.hoverToken||!c.On("Hover")||!b.IsMouseOver||!b.IsLoaded||a.drag!=null||a.editing||
+        (a.card!=null&&!a.preview)||closed||hidden||Mouse.LeftButton!=MouseButtonState.Released)return;
+     var it=(Item)b.Tag;List<IntPtr> list;
+     if(handles.TryGetValue(it.id,out list)&&list.Count!=0)a.Preview(b,it,list);
+    },true);
+   };
+   b.MouseLeave+=delegate{a.HidePreview(b);};
+   Point start=new Point();
+   b.PreviewMouseLeftButtonDown+=(s,e)=>{
+    start=e.GetPosition(b);a.switchNumber++;a.hoverToken++;
+    var fg=AuraNative.GetForegroundWindow();
+    pressedWindow=mouseOrigin!=IntPtr.Zero&&unchecked((uint)(Environment.TickCount-mouseTick))<250?mouseOrigin:fg;
+    mouseOrigin=IntPtr.Zero;
+    HoldPanel(450);
+   };
+   b.PreviewMouseMove+=(s,e)=>{
+    if(e.LeftButton!=MouseButtonState.Pressed||!b.IsMouseCaptured||a.drag!=null||(e.GetPosition(b)-start).Length<7)return;
+    b.ReleaseMouseCapture();a.CloseCard();a.drag=(Item)b.Tag;
+    foreach(var bar in a.bars){bar.Show("ScreenDrop",bar!=this&&a.drag.windows.Count!=0);bar.Wings();}
+    try{DragDrop.DoDragDrop(b,new DataObject("Aura128.Item",item.id),DragDropEffects.Move);}
+    finally{a.drag=null;foreach(var bar in a.bars){bar.Show("ScreenDrop",false);bar.Wings();}a.Tasks(true);}
+   };
+   b.AllowDrop=true;
+   b.Drop+=(s,e)=>{
+    if(a.drag==null||!e.Data.GetDataPresent("Aura128.Item"))return;
+    int index=a.items.IndexOf((Item)b.Tag);
+    if(index>=0&&a.items.Remove(a.drag)){
+     a.items.Insert(index,a.drag);a.p.data["layoutOrder"]=a.items.Select(x=>x.id).ToArray();a.Save();
+    }
+    e.Handled=true;
+   };
+   return b;
+  }
+  internal void Apps(){
+   if(closed)return;
+   var row=Find<StackPanel>("Apps");int index=0;
+   handles.Clear();
+   if(a.windowsPanel){row.Children.Clear();tiles.Clear();Fit();return;}
+   var folders=new HashSet<string>();
+   foreach(var extra in row.Children.Cast<UIElement>().Where(x=>!(x is Button)||!(((Button)x).Tag is Item)).ToArray())row.Children.Remove(extra);
+   foreach(var it in a.items){
+    if(it.id.StartsWith("sep:")){
+     var rule=new Border{Width=1,Height=23,Background=Paint(a.Accent,.56),VerticalAlignment=VerticalAlignment.Center};
+     var holder=new Border{Width=13,Height=36,Background=Brushes.Transparent,Child=rule,ToolTip="Правая кнопка — убрать разделитель"};
+     holder.MouseRightButtonUp+=(s,e)=>{e.Handled=true;var menu=new ContextMenu();Menu(menu,"Убрать разделитель",()=>a.Divider(it,true));ShowMenu(menu,holder);};
+     row.Children.Insert(index++,holder);continue;
+    }
+    if(!String.IsNullOrWhiteSpace(it.folder)&&(primary||c.On("ExtPins"))&&folders.Add(it.folder)){
+     var folder=new Button{Width=40,Height=40,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=21,Content="\uE8B7",Foreground=Paint(a.Accent),ToolTip=it.folder};
+     folder.Click+=delegate{Folder(it.folder,folder);};AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);
+    }
+    var list=it.windows.Where(x=>primary||c.On("ExtAll")||System.Windows.Forms.Screen.FromHandle(x).DeviceName==d.Name).ToList();
+    if(list.Count==0&&(it.pin==null||!String.IsNullOrWhiteSpace(it.folder)||!primary&&!c.On("ExtPins")))continue;
+    handles[it.id]=list;Button b;
+    if(!tiles.TryGetValue(it.id,out b))tiles[it.id]=b=Tile(it);
+    b.Tag=it;ToolTipService.SetIsEnabled(b,!c.On("Hover")||list.Count==0);b.ToolTip=(it.folder==""?"":it.folder+"   ·   ")+(list.Count==1?a.titles[list[0].ToInt64()]:it.name);
+    var margin=c.N("Gap",2,0,10);
+    b.Margin=new Thickness(margin,0,margin,0);
+    BitmapSource bmp;
+    if(a.icons.TryGetValue(it.id,out bmp))Icon(it.id,bmp);
+    else if(a.pending.Add(it.id))AuraNative.QueueIcon(it.id,it.path,list.FirstOrDefault());
+    if(row.Children.IndexOf(b)!=index){if(b.Parent==row)row.Children.Remove(b);row.Children.Insert(index,b);}index++;
+   }
+   foreach(var id in tiles.Keys.Where(x=>!handles.ContainsKey(x)).ToArray()){row.Children.Remove(tiles[id]);tiles.Remove(id);}
+   if(a.peek!=null&&a.peek.Owner==w){
+    List<IntPtr> local;
+    if(!handles.TryGetValue(a.peek.ItemId,out local)||!local.Contains(a.peek.Handle))a.CloseCard();
+    else a.peek.Sync(local);
+   }
+   AuraIconMotion.Reflow(row,c.Rule("Flow",true)&&a.Effects);Mark();Fit();
+  }
+  internal void Mark(){
+   foreach(var pair in tiles){
+    var btn=pair.Value;var list=handles[pair.Key];bool on=list.Contains(a.active);
+    btn.Background=on?Paint(a.Accent,.3):Brushes.Transparent;btn.BorderBrush=Paint(a.Accent);
+    btn.BorderThickness=new Thickness(on&&c.On("TileOutline",false)?1:0);
+    btn.ApplyTemplate();if(btn.Template==null)continue;
+    var mark=btn.Template.FindName("RunningMark",btn) as Border;if(mark==null)continue;
+    var tile=(Border)btn.Template.FindName("Tile",btn);tile.CornerRadius=new CornerRadius(c.N("TileRadius",10,0,20));
+    int mode=c.N("MarkMode",0,0,3);
+    mark.Visibility=V(list.Count>0&&mode!=3&&(mode!=2||on));mark.Width=mode==1?4:on?c.N("MarkWidth",20,4,36):6;
+    mark.Background=on?Paint(a.Accent):Brushes.LightSlateGray;
+    var count=(TextBlock)btn.Template.FindName("WindowCount",btn);
+    count.Text=list.Count.ToString();count.Visibility=V(list.Count>1&&c.On("Badges"));
+    if(on&&btn.IsLoaded&&!btn.IsMouseOver&&!(btn.Resources["AuraActive"] is bool&&(bool)btn.Resources["AuraActive"]))btn.BringIntoView();
+    btn.Resources["AuraActive"]=on;
+   }
+  }
+ }
+}

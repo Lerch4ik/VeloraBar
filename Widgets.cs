@@ -1,0 +1,144 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Markup;
+using System.Windows.Input;
+using System.Net.NetworkInformation;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Globalization;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+internal sealed partial class Aura {
+ static ResourceDictionary styles;
+ Window card,plain;
+ FrameworkElement anchor;
+ bool preview,mixer;
+ readonly Dictionary<string,bool> discord=new Dictionary<string,bool>();
+ static TextBlock Label(Panel parent,string text,double size=14,bool bold=false){
+  var label=new TextBlock{Text=text,FontSize=size,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(5,5,5,5),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+  if(parent!=null)parent.Children.Add(label);return label;
+ }
+ static Button ActionButton(Panel panel,string title,Action click){
+  var b=new Button{Content=title};if(panel!=null)panel.Children.Add(b);
+  b.Click+=delegate{try{click();}catch(Exception ex){Log(ex);Error(ex.Message);}};return b;
+ }
+ static T Child<T>(Panel parent,T child)where T:UIElement{parent.Children.Add(child);return child;}
+ static void Menu(ContextMenu menu,string caption,Action run){
+  var item=new MenuItem{Header=caption};menu.Items.Add(item);
+  item.Click+=delegate{try{run();}catch(Exception ex){Log(ex);Error(ex.Message);}};
+ }
+ sealed partial class Bar {
+  ContextMenu openMenu;
+  void ShowMenu(ContextMenu menu,FrameworkElement button){
+   menu.Opened+=delegate{openMenu=menu;Wings();};
+   menu.Closed+=delegate{
+    if(openMenu!=menu)return;
+    openMenu=null;
+    if(!closed&&!a.ending){HoldPanel(260);Wings();}
+   };
+   var owner=Window.GetWindow(button);
+   menu.Style=owner.Resources[typeof(ContextMenu)] as Style;menu.ItemContainerStyle=owner.Resources["SystemMenuItem"] as Style;
+   foreach(string key in new[]{"Accent","Tint","Surface"})menu.Resources[key]=owner.Resources[key];
+   menu.PlacementTarget=button;menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;
+  }
+ }
+ Window Frame(string title,double width,bool round=true){
+  if(styles==null)styles=(ResourceDictionary)XamlReader.Parse(File.ReadAllText(Path.Combine(Dir,"Theme.xaml")));
+  var w=new Window{Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Topmost=true,Width=width,SizeToContent=SizeToContent.Height,Background=Paint(Surface),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),FontSize=14,UseLayoutRounding=true};
+  w.Resources.MergedDictionaries.Add(styles);w.Resources["Accent"]=Paint(Accent);
+  if(round)w.SourceInitialized+=delegate{AuraDesk.RoundPreview(new WindowInteropHelper(w).Handle);};
+  w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&w!=launcher)w.Close();};return w;
+ }
+ void CloseCard(){if(card!=null)card.Close();}
+ void HidePreview(FrameworkElement button){
+  if(!preview||anchor!=button)return;
+  var current=card;
+  Defer("Скрыть миниатюру",peek!=null&&peek.Offset?1150:260,()=>{
+   if(preview&&card==current&&anchor==button&&!button.IsMouseOver&&!current.IsMouseOver)CloseCard();
+  },true);
+ }
+ StackPanel Card(FrameworkElement target,string title,int width=368,Action preferences=null){
+  CloseLauncher();
+  bool same=target==anchor;CloseCard();if(same)return null;
+  anchor=target;preview=false;
+  var w=card=Frame(title,width);w.ShowActivated=true;
+  bool compact=preferences!=null;
+  var root=new DockPanel{Margin=compact?new Thickness(13,10,13,12):new Thickness(14,12,14,14)};w.Content=root;
+  var head=Child(root,new DockPanel{Margin=new Thickness(0,0,0,7)});DockPanel.SetDock(head,Dock.Top);
+  if(compact){
+   var x=Mini(head,"\uE8BB","Закрыть",CloseCard);x.Width=28;x.Background=Brushes.Transparent;DockPanel.SetDock(x,Dock.Right);
+   var gear=Mini(head,"\uE713",title=="Звук"?"Параметры звука Windows":"Настройки плеера",preferences);
+   gear.Width=28;gear.Background=Brushes.Transparent;DockPanel.SetDock(gear,Dock.Right);
+  }else{
+   var x=ActionButton(head,"×",CloseCard);x.Padding=new Thickness(10,4,10,4);DockPanel.SetDock(x,Dock.Right);
+  }
+  var caption=Label(head,title,compact?15:18,true);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+  var list=new StackPanel();var screen=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Window.GetWindow(target)).Handle).Bounds;
+  var dpi=PresentationSource.FromVisual(target).CompositionTarget.TransformToDevice.M11;
+  var scroll=Child(root,new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(120,screen.Height/dpi-190)});
+  Action position=()=>{
+   if(!target.IsLoaded||!w.IsVisible)return;
+   var pos=target.PointToScreen(new Point(target.ActualWidth/2,0));
+   int wide=(int)Math.Ceiling(w.ActualWidth*dpi),high=(int)Math.Ceiling(w.ActualHeight*dpi);
+   AuraDesk.Place(new WindowInteropHelper(w).Handle,AuraDesk.Fit((int)pos.X-wide/2,wide,screen.Left+6,screen.Right-6),
+     Math.Max(screen.Top+5,(int)pos.Y-high-(int)(12*dpi)),wide,high);
+  };
+  w.SizeChanged+=delegate{position();};w.ContentRendered+=delegate{position();};
+  w.Deactivated+=delegate{Post(()=>{if(card==w&&!w.IsActive&&!target.IsMouseOver)CloseCard();});};
+  w.Closed+=delegate{
+   if(card!=w)return;
+   if(mixer){AuraAudio.Close();mixer=false;}
+   var host=Window.GetWindow(target);
+   card=null;anchor=null;preview=false;
+   foreach(var bar in bars)if(!bar.closed&&bar.w==host&&!ending)bar.HoldPanel(260);
+   foreach(var b in bars)if(!b.closed)b.Wings();
+  };
+  w.Left=screen.Left;w.Top=screen.Top;
+  Defer("Открыть окно",1,()=>{if(w==card&&target.IsLoaded){w.Show();w.Activate();}else if(card==w)CloseCard();},true);
+  return list;
+ }
+ void Calendar(FrameworkElement target){
+  var l=Card(target,"Календарь",332);if(l==null)return;
+  var date=DateTime.Today;var selected=date;var month=new DateTime(date.Year,date.Month,1);
+  Action draw=null;draw=()=>{
+   l.Children.Clear();var row=Child(l,new DockPanel());
+   var left=ActionButton(row,"‹",()=>{month=month.AddMonths(-1);draw();});DockPanel.SetDock(left,Dock.Left);
+   var right=ActionButton(row,"›",()=>{month=month.AddMonths(1);draw();});DockPanel.SetDock(right,Dock.Right);
+   Label(row,month.ToString("MMMM yyyy",CultureInfo.GetCultureInfo("ru-RU")),16,true).TextAlignment=TextAlignment.Center;
+   var grid=Child(l,new UniformGrid{Columns=7});
+   foreach(var day in "Пн Вт Ср Чт Пт Сб Вс".Split(' '))Label(grid,day,12).TextAlignment=TextAlignment.Center;
+   var start=month.AddDays(-((int)month.DayOfWeek+6)%7);
+   for(int i=0;i<42;i++){
+    var d=start.AddDays(i);var btn=ActionButton(grid,d.Day.ToString(),()=>{selected=d;draw();});
+    btn.Padding=new Thickness(0);btn.ToolTip=d.ToLongDateString();btn.Opacity=d.Month==month.Month?1:.35;
+    btn.Background=d==selected?Paint(Accent,.45):d==date?Paint(Accent,.17):Brushes.Transparent;
+   }
+   Label(l,selected.ToString("dddd, d MMMM yyyy",CultureInfo.GetCultureInfo("ru-RU"))).TextAlignment=TextAlignment.Center;
+   ActionButton(l,"Сегодня",()=>{selected=date;month=new DateTime(date.Year,date.Month,1);draw();});
+  };draw();
+ }
+ void Network(FrameworkElement target){
+  var l=Card(target,"Подключение");if(l==null)return;
+  Action render=()=>{
+   l.Children.Clear();
+   foreach(var net in NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&n.OperationalStatus==OperationalStatus.Up)){
+    Label(l,net.Name,15,true);
+    Label(l,net.NetworkInterfaceType+"   ·   "+net.Speed/1000000+" Мбит/с",13).Opacity=.72;
+   }
+   if(l.Children.Count==0)Label(l,"Нет активных подключений");
+   ActionButton(l,"Выбрать Wi-Fi",()=>Open("ms-availablenetworks:"));
+   ActionButton(l,"Параметры сети",()=>Open("ms-settings:network-status"));
+  };
+  var host=card;
+  NetworkAddressChangedEventHandler change=(s,e)=>Post(()=>{if(card==host)render();});
+  NetworkChange.NetworkAddressChanged+=change;host.Closed+=delegate{NetworkChange.NetworkAddressChanged-=change;};render();
+ }
+}

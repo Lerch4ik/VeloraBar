@@ -1,0 +1,128 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Style TargetType="Button">
+  <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="#13FFFFFF"/><Setter Property="Foreground" Value="#F6F6FE"/><Setter Property="Padding" Value="13,9"/><Setter Property="Margin" Value="3"/><Setter Property="MinHeight" Value="33"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid><Border Background="{TemplateBinding Background}" CornerRadius="10"/>
+    <Border x:Name="Face" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="10"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border></Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#18FFFFFF"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#28000000"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".44"/></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="CheckBox">
+  <Setter Property="Foreground" Value="#F0F1FB"/><Setter Property="Margin" Value="5,8"/><Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+   <DockPanel><Border x:Name="Track" DockPanel.Dock="Right" Width="40" Height="22" CornerRadius="11" Background="#38FFFFFF" Margin="12,0,0,0"><Ellipse x:Name="Spot" Fill="#E3E4ED" Width="16" Height="16" Margin="3" HorizontalAlignment="Left"/></Border><ContentPresenter VerticalAlignment="Center"/></DockPanel>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Spot" Property="Fill" Value="#191929"/><Setter TargetName="Spot" Property="HorizontalAlignment" Value="Right"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".8"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="TextBox">
+  <Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="Background" Value="#16FFFFFF"/><Setter Property="Padding" Value="12,9"/><Setter Property="Margin" Value="3,5"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+    <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="2"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="LauncherSearch" TargetType="TextBox">
+  <Setter Property="FontSize" Value="14"/>
+  <Setter Property="Foreground" Value="#F6F6FE"/>
+  <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+  <Setter Property="BorderThickness" Value="0"/>
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+   <Grid Height="22" VerticalAlignment="Center" Background="Transparent" ClipToBounds="True">
+    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"
+                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"/>
+    <TextBlock x:Name="Prompt" Text="Поиск приложений" IsHitTestVisible="False"
+               Foreground="#ACB1C8" Visibility="Hidden" TextTrimming="CharacterEllipsis"
+               FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center"/>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="Text" Value=""><Setter TargetName="Prompt" Property="Visibility" Value="Visible"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ScrollBar">
+  <Setter Property="Width" Value="7"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+   <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+    <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#48FFFFFF" CornerRadius="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+   </Track>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="RoundTransport" TargetType="Button">
+  <Setter Property="Background" Value="#10FFFFFF"/><Setter Property="Foreground" Value="White"/>
+  <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="9,0"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Grid><Ellipse Fill="{TemplateBinding Background}"/><Ellipse x:Name="Light" Fill="Transparent"/>
+    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Fill" Value="#28FFFFFF"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".68"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".32"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="MediaSlider" TargetType="Slider">
+  <Setter Property="Height" Value="16"/><Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+  <Setter Property="IsMoveToPointEnabled" Value="True"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+   <Grid Background="Transparent">
+    <Border Height="3" Background="#38FFFFFF" CornerRadius="1.5"/>
+    <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+     <Track.DecreaseRepeatButton>
+      <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False" Background="{TemplateBinding Foreground}">
+       <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
+        <Grid Background="Transparent"><Border Height="3" CornerRadius="1.5" Background="{TemplateBinding Background}" Margin="0,0,-5,0"/></Grid>
+       </ControlTemplate></RepeatButton.Template>
+      </RepeatButton>
+     </Track.DecreaseRepeatButton>
+     <Track.Thumb><Thumb Width="11" Height="16" Focusable="False">
+      <Thumb.Template><ControlTemplate TargetType="Thumb">
+       <Grid Background="Transparent"><Ellipse Width="10" Height="10" Fill="#FFF6F5FF"/></Grid>
+      </ControlTemplate></Thumb.Template>
+     </Thumb></Track.Thumb>
+     <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+      <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+     </RepeatButton></Track.IncreaseRepeatButton>
+    </Track>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="LaunchMenu" TargetType="ContextMenu">
+  <Setter Property="HasDropShadow" Value="True"/>
+  <Setter Property="Foreground" Value="#F4F5FE"/>
+  <Setter Property="FontFamily" Value="Segoe UI"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+   <Border Background="#FA202330" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="224" MaxWidth="318">
+    <ScrollViewer MaxHeight="355" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+    </ScrollViewer>
+   </Border>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="LaunchAction" TargetType="MenuItem">
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Foreground" Value="#F3F4FD"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+   <Border x:Name="MenuFace" Background="Transparent" CornerRadius="9" Margin="0,1" Padding="11,8">
+    <DockPanel>
+     <TextBlock Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" FontSize="15" Width="27"/>
+     <TextBlock Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="#20FFFFFF"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+</ResourceDictionary>

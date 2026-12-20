@@ -1,0 +1,311 @@
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media;
+
+internal sealed partial class Aura {
+ Bar traySource;
+ IntPtr maskedBar,routeBar;
+ uint routePid;
+ enum TrayRoute { Direct, Host, Focus, Reveal }
+ TrayRoute lastRoute;
+ string trayStatus="ещё не открывался";
+ void FinishTrayHost(IntPtr bar){
+  if(maskedBar!=bar||bar==IntPtr.Zero)return;
+  maskedBar=IntPtr.Zero;
+  if(!Replacing)return; // normal shutdown and Windows panel mode use Restore()
+  AuraShell.DisableTrayHost(bar);
+  Defer("Освободить область трея",100,()=>{
+   if(Replacing&&maskedBar==IntPtr.Zero&&bar==AuraShell.Taskbar()&&!AuraShell.IsWindowVisible(bar))
+    AuraShell.ReleaseTrayMask(bar);
+  },true);
+ }
+ CancellationTokenSource trayCancel;
+ static readonly SemaphoreSlim trayGate=new SemaphoreSlim(1);
+ static AutomationElement lastChevron;
+ static IntPtr lastBar;
+ static uint lastPid;
+ // Only used on the MTA worker under trayGate. Validate the live element on reuse.
+ sealed class TrayAttempt {
+  internal volatile string Step="поиск кнопки";
+  internal volatile bool sent;
+ }
+ static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result){
+  if(el==null||cancel.IsCancellationRequested)return false;
+  var info=el.Current;
+  if(pid==0||info.ProcessId!=pid||!AuraShell.IsChevron(info.ClassName,info.AutomationId,info.Name))return false;
+  if(!info.IsEnabled){result.Step="кнопка недоступна";return false;}
+  object pattern;
+  if(!el.TryGetCurrentPattern(InvokePattern.Pattern,out pattern)&&
+     !el.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern)&&
+     !el.TryGetCurrentPattern(TogglePattern.Pattern,out pattern)){
+   result.Step="нет команды открытия";return false;
+  }
+  if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar()||AuraShell.WindowOwner(bar)!=pid)return false;
+  lastChevron=el;lastBar=bar;lastPid=pid;
+  if(prepare||AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
+  if(cancel.IsCancellationRequested)return false;
+  result.Step="команда отправлена";result.sent=true;
+  if(pattern is ExpandCollapsePattern)((ExpandCollapsePattern)pattern).Expand();
+  else if(pattern is InvokePattern)((InvokePattern)pattern).Invoke();
+  else ((TogglePattern)pattern).Toggle();
+  return true;
+ }
+ int trayEpoch;
+ long trayClosedAt=-1000;
+ int dismissSequence;
+ async void DismissTray(IntPtr bar,IntPtr popup,int epoch){
+  if(popup==IntPtr.Zero||bar!=AuraShell.Taskbar()||popup!=AuraShell.OpenOverflow())return;
+  uint owner=AuraShell.WindowOwner(bar);
+  int request=++dismissSequence;
+  Func<bool> current=()=>!ending&&epoch==trayEpoch&&request==dismissSequence&&bar==AuraShell.Taskbar()&&
+   owner==AuraShell.WindowOwner(bar)&&popup==AuraShell.OpenOverflow();
+  try{
+   AuraShell.CancelOverflow(popup);
+   // The chevron is a toggle. Invoking it during dismissal can reopen the tray.
+   await Task.Delay(70);
+   if(current())AuraShell.HideStuckOverflow(bar,owner,popup);
+  }catch(Exception e){Log(e);}
+ }
+ void StopTray(){
+  var bar=AuraShell.Taskbar();
+  if(trayCancel!=null)trayCancel.Cancel();
+  trayClosedAt=life.ElapsedMilliseconds;
+  DismissTray(bar,AuraShell.OpenOverflow(),trayEpoch);
+ }
+ // Resolve the button while Explorer still exposes its tree. Never invoke it at startup.
+ static void PrepareTray(){
+  IntPtr bar=AuraShell.Taskbar();
+  if(bar==IntPtr.Zero||!AuraShell.IsWindowVisible(bar))return;
+  Task.Run(()=>{
+   using(var limit=new CancellationTokenSource(400))RequestOverflow(bar,limit.Token,new TrayAttempt(),true);
+  });
+ }
+ static bool RequestOverflow(IntPtr bar,CancellationToken cancel,TrayAttempt result,bool prepare=false,bool focused=false){
+  if(!trayGate.Wait(prepare?0:100)){result.Step="Проводник занят";return false;}
+  try{
+   if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar())return false;
+   uint pid=AuraShell.WindowOwner(bar);
+   Func<AutomationElement,bool> attempt=el=>{
+    try{return OperateChevron(el,bar,pid,prepare,cancel,result);}
+    catch(Exception e){result.Step="UIA 0x"+e.HResult.ToString("X8");return result.sent;}
+   };
+   if(focused&&AuraNative.GetForegroundWindow()==bar&&attempt(AutomationElement.FocusedElement))return true;
+   if(!focused&&lastChevron!=null&&bar==lastBar&&pid==lastPid&&attempt(lastChevron))return true;
+   lastChevron=null;
+   // FindFirst is important: a slow or unresponsive neighbouring icon must not
+   // hold up an otherwise valid chevron until a full taskbar scan finishes.
+   var exact=new OrCondition(
+    new PropertyCondition(AutomationElement.ClassNameProperty,"SystemTray.ChevronIconView"),
+    new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayIconChevron"),
+    new PropertyCondition(AutomationElement.AutomationIdProperty,"HiddenIconsButton"),
+    new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayChevron"),
+    new PropertyCondition(AutomationElement.NameProperty,"Показать скрытые значки"),
+    new PropertyCondition(AutomationElement.NameProperty,"Show hidden icons"));
+   var roots=AuraShell.TrayRoots(bar);
+   for(int pass=0;pass<2;pass++)foreach(IntPtr root in roots){
+    if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar())return false;
+    try{
+     var container=AutomationElement.FromHandle(root);
+     if(cancel.IsCancellationRequested)return false;
+     if(pass==0){
+      if(attempt(container.FindFirst(TreeScope.Descendants,exact)))return true;
+      continue;
+     }
+     var cache=new CacheRequest{TreeFilter=Automation.RawViewCondition};
+     foreach(var prop in new[]{AutomationElement.NameProperty,AutomationElement.AutomationIdProperty,AutomationElement.ClassNameProperty})cache.Add(prop);
+     AutomationElementCollection buttons;
+     using(cache.Activate())buttons=container.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
+     foreach(AutomationElement el in buttons){
+      if(cancel.IsCancellationRequested)return false;
+      var info=el.Cached;
+      if(AuraShell.IsChevron(info.ClassName,info.AutomationId,info.Name)&&attempt(el))return true;
+     }
+    }catch(Exception e){result.Step="поиск UIA 0x"+e.HResult.ToString("X8");}
+   }
+   if(result.Step=="поиск кнопки")result.Step="кнопка не найдена";
+  }catch(Exception e){result.Step="UIA 0x"+e.HResult.ToString("X8");Log(e);}
+  finally{trayGate.Release();}
+  return false;
+ }
+ async Task<bool> TryOverflow(IntPtr bar,CancellationToken lifetime,TrayAttempt result,bool hosted=false,bool focused=false){
+  using(var attempt=CancellationTokenSource.CreateLinkedTokenSource(lifetime)){
+   var token=attempt.Token;
+   attempt.CancelAfter(hosted?700:300);
+   var worker=Task.Run(()=>RequestOverflow(bar,token,result,false,focused));
+   try{
+    // Do not wait for an Invoke provider to return before observing the popup.
+    while(!token.IsCancellationRequested&&!worker.IsCompleted&&!result.sent){
+     if(AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
+     await Task.WhenAny(worker,Task.Delay(12));
+    }
+    if(!worker.IsCompleted&&!result.sent)result.Step="истёк срок поиска";
+    if(result.sent){
+     var wait=System.Diagnostics.Stopwatch.StartNew();
+     while(!lifetime.IsCancellationRequested&&wait.ElapsedMilliseconds<360){
+      if(AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
+      await Task.Delay(12);
+     }
+    }
+    return AuraShell.OpenOverflow()!=IntPtr.Zero;
+   }finally{attempt.Cancel();}
+  }
+ }
+ async void Overflow(Bar b){
+  long clicked=life.ElapsedMilliseconds;
+  if(trayCancel!=null){StopTray();return;}
+  if(ending||windowsPanel||b.closed)return;
+  if(trayBackup!=null){CloseCard();return;}
+  CloseLauncher();CloseCard();
+  var bar=AuraShell.Taskbar();
+  if(bar==IntPtr.Zero){trayStatus="Проводник не найден";OpenTrayBackup(b);return;}
+  if(AuraShell.OpenOverflow()!=IntPtr.Zero){StopTray();return;}
+  int epoch=++trayEpoch;
+  var cancel=trayCancel=new CancellationTokenSource();
+  var token=cancel.Token;
+  traySource=b;b.Wings();
+  var button=b.Btn("TrayArrow");
+  var oldBrush=button.Background;
+  var oldForeground=button.Foreground;
+  button.Foreground=Paint(Accent);
+  button.Background=Paint(Accent,.32);
+  button.ToolTip="Открываем системный трей…";
+  bool wasDown=AuraShell.TrayMouse(),wasEsc=AuraShell.TrayEscape(),hadPopup=false;
+  var watch=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(22)};
+  watch.Tick+=delegate{
+   if(token.IsCancellationRequested||ending||b.closed||bar!=AuraShell.Taskbar()){watch.Stop();return;}
+   bool down=AuraShell.TrayMouse(),esc=AuraShell.TrayEscape();
+   // Explorer may capture the pointer, so the arrow might not get a WPF click.
+   if((esc&&!wasEsc)||(down&&!wasDown&&AuraShell.OutsideOverflow(AuraShell.OpenOverflow())))StopTray();
+   wasDown=down;wasEsc=esc;
+  };
+  watch.Start();
+  var arrow=button.Content as FrameworkElement;
+  Func<bool> valid=()=>!ending&&!b.closed&&!token.IsCancellationRequested&&bar==AuraShell.Taskbar()&&!windowsPanel&&card==null;
+  try{
+   var foreground=AuraNative.GetForegroundWindow();
+   var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();
+   uint pid=AuraShell.WindowOwner(bar);
+   var preferred=Replacing&&pid!=0&&pid==routePid&&bar==routeBar?lastRoute:TrayRoute.Direct;
+   var used=TrayRoute.Direct;
+   trayStatus="запрос к Проводнику";
+   bool opened=false,revealed=false;
+   if(!valid())return;
+   // Only take this shortcut after Explorer's existing flyout has worked before.
+   if(preferred==TrayRoute.Reveal&&AuraShell.RevealOverflow(bar)){
+    revealed=true;
+    for(int i=0;i<12&&valid()&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
+    if(!valid())return;
+    opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
+    if(opened)used=TrayRoute.Reveal;
+   }
+   bool preferHost=preferred==TrayRoute.Host||preferred==TrayRoute.Focus;
+   if(!opened&&!preferHost)opened=await TryOverflow(bar,token,direct);
+   if(!valid())return;
+   if(!opened&&Replacing){
+    opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
+    if(!opened){
+     var failure=AuraShell.EnableTrayHost(bar);
+     if(failure==null){
+      maskedBar=bar;
+      for(int i=0;i<16&&valid()&&!AuraShell.IsWindowVisible(bar);i++)await Task.Delay(12);
+      if(!valid())return;
+      if(AuraShell.TrayMasked(bar)&&AuraShell.IsWindowVisible(bar)){
+       // Try each path at most once, starting with the last successful one.
+       for(int pass=0;pass<2&&valid()&&!opened;pass++){
+        if(AuraShell.OpenOverflow()!=IntPtr.Zero){opened=true;break;}
+        if(!AuraShell.TrayMasked(bar)||host.sent||focus.sent)break;
+        bool focused=(pass==0)==(preferred==TrayRoute.Focus);
+        if(focused){
+         if(AuraNative.GetForegroundWindow()!=bar&&!AuraNative.FocusNotificationArea(foreground))continue;
+         used=TrayRoute.Focus;
+         for(int i=0;i<8&&valid()&&AuraNative.GetForegroundWindow()!=bar&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
+         if(!valid())return;
+        }else used=TrayRoute.Host;
+        opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,focused?focus:host,true,focused);
+       }
+      }else host.Step="системная панель не готова";
+     }else{
+      host.Step=failure;
+      if(preferHost)opened=await TryOverflow(bar,token,direct);
+     }
+    }
+   }
+   if(!valid())return;
+   if(!opened&&!revealed&&Replacing&&AuraShell.RevealOverflow(bar)){
+    used=TrayRoute.Reveal;
+    for(int i=0;i<12&&valid()&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
+    if(!valid())return;
+    opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
+   }
+   string elapsed=(life.ElapsedMilliseconds-clicked)+" мс";
+   if(!opened){
+    routeBar=IntPtr.Zero;
+    trayStatus="окно не появилось за "+elapsed+". "+(preferHost?"":"Прямой вызов — "+direct.Step+". ")+
+     (Replacing?"Проводник — "+host.Step+". ":"")+(focus.Step!="поиск кнопки"?"Фокус — "+focus.Step:"");
+    OpenTrayBackup(b);
+    return;
+   }
+   string route=used==TrayRoute.Reveal?"окно Проводника":used==TrayRoute.Focus?"область уведомлений":
+    used==TrayRoute.Host?"системная панель":"прямой вызов";
+   routeBar=bar;routePid=pid;lastRoute=used;
+   trayStatus="открыт · "+route+" · "+elapsed;
+   button.ToolTip="Скрыть значки";
+   hadPopup=true;
+   if(arrow!=null){arrow.RenderTransformOrigin=new Point(.5,.5);arrow.RenderTransform=new RotateTransform(180);}
+   int missing=0;IntPtr tracked=AuraShell.OpenOverflow();
+   for(int i=0;valid();i++){
+    var pop=AuraShell.OpenOverflow();
+    if(pop==IntPtr.Zero){
+     if(++missing>=2){
+      if(i<7&&valid()&&!AuraShell.TrayMouse()&&!AuraShell.TrayEscape()){
+       routeBar=IntPtr.Zero;
+       trayStatus="Проводник сразу закрыл окно · "+route+" · "+elapsed;
+       OpenTrayBackup(b);
+      }
+      break;
+     }
+    }
+    else if(tracked!=IntPtr.Zero&&tracked!=pop)break;
+    else{
+     missing=0;
+     if((i==0||i==2||i==6||i==12)&&Replacing&&button.IsLoaded){
+      var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
+      var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
+      AuraShell.PositionOverflow(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom);
+     }
+    }
+    await Task.Delay(i<13||missing!=0?16:48);
+   }
+  }catch(Exception e){
+   Log(e);
+   if(valid()){trayStatus="Ошибка Windows 0x"+e.HResult.ToString("X8");OpenTrayBackup(b);}
+  }
+  finally{
+   watch.Stop();
+   button.Background=oldBrush;
+   button.Foreground=oldForeground;
+   button.ToolTip="Скрытые значки Windows · ПКМ — параметры панели задач";
+   FinishTrayHost(bar);
+   if(hadPopup){
+    trayClosedAt=life.ElapsedMilliseconds;
+   }else if(token.IsCancellationRequested)trayStatus="отменено";
+   if(trayBackup==null&&!ending&&bar==AuraShell.Taskbar()&&!token.IsCancellationRequested&&!valid())
+    DismissTray(bar,AuraShell.OpenOverflow(),epoch);
+   if(token.IsCancellationRequested&&!hadPopup&&!ending&&AuraShell.OpenOverflow()==IntPtr.Zero){
+    // A provider can finish Invoke after the user's second click.
+    Defer("Отменённое открытие трея",140,()=>{
+     if(epoch==trayEpoch&&bar==AuraShell.Taskbar())DismissTray(bar,AuraShell.OpenOverflow(),epoch);
+    },true);
+   }
+   if(arrow!=null)arrow.RenderTransform=Transform.Identity;
+   traySource=null;trayCancel=null;cancel.Cancel();cancel.Dispose();
+   if(!ending&&!b.closed){
+    b.HoldPanel(400);
+    Defer("После трея "+b.key,310,()=>{if(!b.closed&&traySource!=b)b.Wings();},true);
+   }
+  }
+ }
+}

@@ -1,0 +1,188 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Collections.Generic;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+internal sealed partial class Aura {
+ bool checking,testPreviewOwner;
+ readonly Dictionary<string,Button> choiceChecks=new Dictionary<string,Button>();
+ readonly HashSet<string> controlsChecked=new HashSet<string>();
+ void CheckToggle(CheckBox box,Map map,string key){
+  object old;bool exists=map.TryGetValue(key,out old),initial=box.IsChecked==true;
+  foreach(bool state in new[]{!initial,initial}){
+   box.IsChecked=state;box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+   if(Profile.Flag(map,key,!state)!=state)throw new InvalidDataException(key);
+  }
+  if(!exists)map.Remove(key);else map[key]=old;
+  controlsChecked.Add(key);
+ }
+ void CheckSlider(Slider slider,Map map,string key){
+  object old;bool exists=map.TryGetValue(key,out old);double initial=slider.Value;
+  foreach(double value in new[]{slider.Maximum,slider.Minimum,slider.Maximum,initial}){
+   if(value==slider.Value)continue;
+   slider.Value=value;
+   if(!map.ContainsKey(key)||Convert.ToDouble(map[key])!=value)throw new InvalidDataException(key);
+  }
+  if(!exists)map.Remove(key);else map[key]=old;
+  controlsChecked.Add(key);
+ }
+ void TestChoice(string text,Func<bool> expected){
+  choiceChecks[text].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  if(!expected())throw new InvalidDataException(text);
+ }
+ static IEnumerable<T> Inspect<T>(DependencyObject root) where T:DependencyObject{
+  for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++){
+   var child=System.Windows.Media.VisualTreeHelper.GetChild(root,i);
+   if(child is T)yield return (T)child;
+   foreach(var descendant in Inspect<T>(child))yield return descendant;
+  }
+ }
+ void CheckFlyouts(Button anchorButton){
+  Stats(anchorButton);card.Show();card.UpdateLayout();
+  var more=Inspect<Button>(card).FirstOrDefault(b=>(b.ToolTip as string)=="Показать расход памяти по процессам");
+  if(more==null||!Inspect<TextBlock>(card).Any(t=>t.Text=="Весь компьютер"))throw new InvalidDataException("Нагрузка");
+  more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+  if(!Inspect<TextBlock>(card).Any(t=>t.IsVisible&&t.Text.Contains("\n")))throw new InvalidDataException("Подробности расхода памяти");
+  CloseCard();
+  var rows=Enumerable.Range(0,19).Select(i=>new AuraAudio.Row{Key=i==0?"master":"pid:"+i,
+   Name=i==0?"Общая громкость":"Длинное название приложения "+i,Percent=35,Muted=i%2==1}).ToArray();
+  Sound(anchorButton,rows);card.Show();card.UpdateLayout();
+  var viewport=Inspect<ScrollViewer>(card).FirstOrDefault(v=>v.MaxHeight==200);
+  if(viewport==null||viewport.ScrollableHeight<=0||viewport.ActualHeight>202||card.ActualHeight>375||
+     Inspect<Slider>(card).Count()!=19)throw new InvalidDataException("Размер микшера");
+  CloseCard();
+  track="Длинное название композиции для проверки переноса слов в плеере";
+  artist="Исполнитель";art=icons["check"];length=223;position=21;stamp=DateTime.UtcNow;
+  playing=true;Player(anchorButton);card.Show();card.UpdateLayout();
+  if(Inspect<Button>(card).Count(b=>b.Content is System.Windows.Shapes.Path)!=3||!Inspect<Slider>(card).Any()||
+     card.ActualWidth>346||card.ActualHeight>310)throw new InvalidDataException("Размер плеера");
+  playing=false;playerCard();playerTime();
+  if(!Inspect<Button>(card).Any(b=>(b.ToolTip as string)=="Воспроизвести"))throw new InvalidDataException("Кнопка плеера");
+  CloseCard();track=artist="";length=position=0;art=null;
+  if(playerCard!=null||playerTime!=null||mixerImages.Count!=0)throw new InvalidDataException("Закрытие аудиокарточек");
+ }
+ string TestUI(Bar bar){
+  devices["check"]=new Device{Key="check",Name="Тестовое устройство",Value=42,Updated=DateTime.UtcNow};
+  Settings(0);
+  for(int i=0;i<pages.Length;i++){
+   Page(i);settings.UpdateLayout();
+   if(content.Children.Count<1)throw new InvalidDataException(pages[i]);
+  }
+  C.studio["Merge"]=false;screen="check";Page(0);
+  TestChoice("Справа",()=>block=="Tray");
+  TestChoice("Графит",()=>Profile.Number(C.studio,"check:hue",0,0,5)==5);
+  TestChoice("Стекло",()=>C.N("Skin",1,0,5)==2);
+  screen="main";Page(0);TestChoice("Слева",()=>block=="Quick");
+  Page(1);TestChoice("Пульс",()=>C.N("IconEffect",0,0,5)==2);
+  TestChoice("Без камеры",()=>C.N("DiscordButtons",4,3,4)==3);
+  Page(3);TestChoice("Обложка",()=>C.N("PlayerMode",0,0,2)==2);
+  TestChoice("Точки",()=>Profile.Number(C.studio,"Visual",0,0,2)==2);
+  Page(4);TestChoice("MET Norway",()=>WeatherMode(C)==2);
+  TestChoice("Open-Meteo",()=>WeatherMode(C)==1);TestChoice("Авто",()=>WeatherMode(C)==0);
+  Page(6);TestChoice("Лагуна",()=>Profile.Get(C.data,"theme")=="Ocean");
+  search.Text="миниатюры";
+  if(page!=1)throw new InvalidDataException("Поиск по разделам");
+  search.Clear();
+  if(p.options.ContainsKey("Skin")||p.studio.ContainsKey("Visual"))throw new InvalidDataException("Изоляция черновика");
+  draft=p.Copy();
+  C.studio["Merge"]=false;
+  foreach(int skin in Enumerable.Range(0,6)){
+   C.options["Skin"]=skin;bar.Style();
+   string part=bar.Separate?"Center":"Shell";
+   foreach(int percent in new[]{20,65,100}){
+    C.studio["main:"+part+":alpha"]=percent;bar.PaintBackground();
+    var background=bar.Find<Border>(bar.Separate?"CenterPlate":"Shell");
+    if(background.Visibility!=Visibility.Visible||Math.Abs(background.Background.Opacity-percent/100d)>.0001)
+     throw new InvalidDataException("Плотность фона · "+skin);
+   }
+  }
+  windowsPanel=true;bar.Style();
+  if(bar.Btn("Start").Visibility!=Visibility.Collapsed||bar.Btn("Language").Visibility!=Visibility.Collapsed||
+     bar.Btn("Settings").Visibility!=Visibility.Visible)throw new InvalidDataException("Штатная панель");
+  windowsPanel=false;
+  draft=p.Copy();bar.Position();bar.Style();bar.w.UpdateLayout();settings.UpdateLayout();
+  var weather=bar.Btn("Weather");
+  var temp=bar.Txt("Temperature");string previousTemp=temp.Text;
+  temp.Text="−99°C";bar.w.UpdateLayout();weather.ApplyTemplate();
+  var edge=weather.Template.FindName("Tile",weather) as Border;
+  var motion=weather.Template.FindName("MotionContent",weather) as ContentPresenter;
+  if(edge==null||motion==null||edge.ActualWidth<1||edge.ActualWidth>=weather.ActualWidth||
+     edge.ActualHeight>=weather.ActualHeight||motion.ActualWidth>weather.ActualWidth-3)
+    throw new InvalidDataException("Границы кнопки погоды");
+  temp.Text=previousTemp;
+  var h=new WindowInteropHelper(settings).Handle;
+  titles[h.ToInt64()]="Тестовая миниатюра";
+  var icon=Imaging.CreateBitmapSourceFromHIcon(System.Drawing.SystemIcons.Application.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromWidthAndHeight(32,32));
+  icons["check"]=icon;
+  var tile=bar.Btn("Start");var item=new Item{id="check",name="Проверка",path=""};
+  bool live=false;
+  for(int i=0;i<2;i++){
+   testPreviewOwner=i==1;
+   Preview(tile,item,new List<IntPtr>{h});
+   if(peek==null||card==null||!card.IsVisible||peek.Owner!=bar.w||card.ShowActivated||!card.Topmost)throw new InvalidDataException("Открытие миниатюры");
+   var popup=new WindowInteropHelper(card).Handle;
+   if(!AuraNative.OwnedBy(popup,testPreviewOwner?h:bar.h))throw new InvalidDataException("Владелец миниатюры");
+   testPreviewOwner=false;
+   card.UpdateLayout();peek.Reposition();live=peek.CheckLayout();
+   CloseCard();if(peek!=null||card!=null)throw new InvalidDataException("Закрытие миниатюры");
+  }
+  ToggleLauncher(bar);
+  if(launcher==null||!launcher.IsVisible)throw new InvalidDataException("Открытие Пуска VeloraBar");
+  launcher.UpdateLayout();
+  var query=Inspect<TextBox>(launcher).First(t=>t.IsVisible&&System.Windows.Automation.AutomationProperties.GetName(t)=="Поиск приложений");
+  var prompt=(TextBlock)query.Template.FindName("Prompt",query);
+  double fieldWidth=query.ActualWidth;
+  if(!prompt.IsVisible||fieldWidth<90)throw new InvalidDataException("Подсказка поиска");
+  query.Text="Тест";launcher.UpdateLayout();
+  if(prompt.IsVisible||Math.Abs(query.ActualWidth-fieldWidth)>1)throw new InvalidDataException("Размер поля при вводе");
+  query.Clear();launcher.UpdateLayout();
+  Preview(tile,item,new List<IntPtr>{h});
+  if(card==null||!card.IsVisible||card.Owner!=launcher||card.ShowActivated||
+     !AuraNative.OwnedBy(new WindowInteropHelper(card).Handle,new WindowInteropHelper(launcher).Handle))
+   throw new InvalidDataException("Миниатюра над Пуском VeloraBar");
+  CloseCard();
+  if(!launcher.IsVisible)throw new InvalidDataException("Пуск закрыт миниатюрой");
+  CloseLauncher();
+  CheckFlyouts(tile);
+  return "Проверены нагрузка, микшер, плеер, разделы настроек ("+pages.Length+"), переключатели и ползунки ("+controlsChecked.Count+"), поиск и открытие миниатюры над Пуском VeloraBar.\n"+
+    (live?"Windows приняла запрос на живое изображение.":"Windows не предоставила миниатюру. Проверена запасная карточка со значком.");
+ }
+ static int SelfCheck(){
+  AuraNative.EnableDpi();
+  LogicTests.Run();
+  if(!File.Exists(Path.Combine(Dir,"VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  var view=Load("Depth");view.Close();
+  var panel=new Bar(host,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));host.bars.Add(panel);
+  panel.Style();panel.Apps();panel.Music();panel.Time();
+  foreach(string name in widgetNames)if(panel.w.FindName(name)==null)throw new InvalidDataException(name);
+  var capsule=panel.Find<Border>("PlayerCapsule");
+  var details=panel.Find<StackPanel>("BarDetails");
+  var artist=panel.Txt("BarArtist");var fill=panel.Find<Border>("TrackFill");
+  panel.Txt("BarTitle").Text="Случайная · очень длинное название трека";
+  artist.Text="LOBODA · Дуэт";panel.Show("PlayerCapsule",true);
+  foreach(int width in new[]{92,99,128}){
+   details.Width=width;panel.Btn("Media").Width=width+44;
+   panel.Show("BarDetails",true);panel.Show("BarArtist",true);panel.Show("TrackLine",true);
+   capsule.Measure(new Size(500,48));capsule.Arrange(new Rect(new Point(),capsule.DesiredSize));
+   double gap=fill.TranslatePoint(new Point(),artist).Y-artist.ActualHeight;
+   if(gap<3||artist.ActualHeight<12||Math.Abs(fill.ActualWidth-width)>1||
+      fill.TranslatePoint(new Point(0,fill.ActualHeight),capsule).Y>capsule.ActualHeight-1)
+    throw new InvalidDataException("Плеер · отступ линии воспроизведения");
+  }
+  panel.Music();host.Progress();
+  string report=host.TestUI(panel);
+  var meter=host.memory.NewInterval();
+  if(!meter.Sample()||meter.Count!=1||meter.DisplayTotal<=0||meter.DisplayMain!=meter.DisplayTotal||
+     meter.DisplayMain>meter.TotalBytes||meter.Cpu!=-1)throw new InvalidDataException("Счётчики памяти VeloraBar");
+  report+="\n"+meter.Metric+" при проверке   "+(meter.DisplayTotal/1048576d).ToString("F1")+" МБ.";
+  host.ending=true;host.settings.Close();panel.Dispose();app.Shutdown();
+  MessageBox.Show(report+"\nПанель Windows и профиль не менялись.","VeloraBar");
+  return 0;
+ }
+}

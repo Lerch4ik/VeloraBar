@@ -1,0 +1,197 @@
+﻿using System;
+using System.Linq;
+using System.Collections.Generic;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+internal static class LogicTests {
+ static void Check(bool good,string name){
+  if(!good)throw new Exception("Test failed: "+name);
+ }
+ public static void Run(){
+  var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
+  Check(AuraSystemBattery.HasBattery(2,1,100)&&AuraSystemBattery.HasBattery(2,8,42)&&AuraSystemBattery.HasBattery(8,4,0),"mobile battery on AC, charging, empty tablet");
+  Check(!AuraSystemBattery.HasBattery(1,1,95)&&!AuraSystemBattery.HasBattery(2,128,100)&&!AuraSystemBattery.HasBattery(0,255,22)&&!AuraSystemBattery.HasBattery(2,1,255),"desktop UPS, missing and unknown battery");
+  for(int threshold=5;threshold<=50;threshold++){
+   Check(AuraSystemBattery.Low(threshold,threshold,false)&&!AuraSystemBattery.Low(threshold,threshold,true)&&!AuraSystemBattery.Low(threshold+1,threshold,false),"alert threshold and external power");
+   Check(!AuraSystemBattery.Rearm(threshold+1,threshold,false)&&AuraSystemBattery.Rearm(threshold+2,threshold,false)&&AuraSystemBattery.Rearm(0,threshold,true),"alert hysteresis");
+  }
+  var draft=p.Copy();draft.options["SeeAdd"]=true;
+  Check(!p.On("SeeAdd")&&draft.On("SeeAdd")&&p.N("BarHeight",45,48,76)==64,"profile copy");
+  Check(Profile.List(draft.data,"pins").Length==1,"pin migration");
+  Check(Profile.Number(p.studio,"main:Tray:alpha",20,20,100)==90,"opacity");
+  Check(Profile.Threshold(p.studio,"A")==25&&Profile.Threshold(p.studio,"B")==15,"thresholds");
+  Check(Profile.SafeZones("|||")==Profile.Normal&&Profile.SafeZones("A||B")==Profile.Normal,"invalid zones");
+  string[] names=Profile.Normal.Split(',','|');
+  for(int n=0;n<150;n++){
+   draft.Move(names[n%names.Length],n%3,n%8-1);
+   Check(draft.Zones.Split('|').Length==3&&draft.Zones.Split(',','|').Where(x=>x!="").OrderBy(x=>x).SequenceEqual(names.OrderBy(x=>x)),"widget identity");
+  }
+  draft.Move("Weather",1,0);Check(draft.Zones.Split('|')[1].StartsWith("Weather")&&p.Zones==Profile.Normal,"draft isolation");
+  IntPtr layoutA=new IntPtr(0x409),layoutB=new IntPtr(0x419);
+  Check(AuraNative.NextLayout(new[]{layoutA,layoutB},layoutB)==layoutA,"cycle keyboard languages");
+  Check(AuraNative.NextLayout(new[]{layoutA},layoutA)==IntPtr.Zero,"single keyboard language");
+  Check(AuraNative.CanRetryLayout(true,true,false,layoutA,layoutA,layoutB),"accepted shortcut without a switch");
+  Check(!AuraNative.CanRetryLayout(true,true,false,layoutA,layoutB,layoutB)&&
+   !AuraNative.CanRetryLayout(false,true,false,layoutA,layoutA,layoutB)&&
+   !AuraNative.CanRetryLayout(true,false,false,layoutA,layoutA,layoutB)&&
+   !AuraNative.CanRetryLayout(true,true,true,layoutA,layoutA,layoutB),"no repeat or retargeting");
+  var paint=new Profile(@"{""opacity"":0.66}");
+  Check(paint.DefaultDensity==66&&paint.Density("main","Shell","",false)==.66,"legacy opacity");
+  paint.studio["Browser"]=paint.studio["Desktop"]=paint.studio["Adaptive"]=true;
+  foreach(string scene in new[]{"","Desktop","Browser"})foreach(bool bright in new[]{true,false}){
+   double last=-1;
+   for(int value=0;value<=100;value++){
+    paint.studio["main:Center:alpha"]=value;
+    double density=paint.Density("main","Center",scene,bright);
+    Check(density>last&&density<=1&&(value!=0||density==0)&&(value!=100||density==1),"density strictly increasing");
+    last=density;
+   }
+  }
+  Check(paint.Density("main","Shell","",false)==.66&&paint.Density("second","Center","",false)==.66,"independent backgrounds");
+  foreach(int skin in Enumerable.Range(0,6)){
+   Check(Profile.SeparateBlocks(skin,false,false)==(skin!=0&&skin!=3),"independent blocks");
+   Check(!Profile.SeparateBlocks(skin,true,false),"merged background");
+  }
+  Check(!Profile.SeparateBlocks(5,false,true),"maximized window style");
+  Check(Profile.SuppliedByWindows("Language")&&Profile.SuppliedByWindows("Apps")&&Profile.SuppliedByWindows("TrayArrow")&&
+   !Profile.SuppliedByWindows("Settings")&&!Profile.SuppliedByWindows("PlayerCapsule"),"avoid duplicating native controls");
+  paint.data["WindowsPanel"]=true;
+  Check(paint.Copy().WindowsPanel&&!paint.Appearance().WindowsPanel,"taskbar mode stays local");
+  Console.WriteLine("PASS: keyboard language selection, retry guards, native widgets and 606 density values in 6 scene combinations");
+  Check(AuraAudio.SessionKey(false,10,@"C:\Discord\Discord.exe")==AuraAudio.SessionKey(false,55,@"c:\discord\DISCORD.EXE"),"merge audio process paths");
+  Check(AuraAudio.SessionKey(false,10,@"C:\a\discord.exe")!=AuraAudio.SessionKey(false,55,@"C:\b\discord.exe"),"different executables");
+  Check(AuraAudio.SessionKey(false,10,"")!=AuraAudio.SessionKey(false,55,"")&&AuraAudio.SessionKey(true,2,"")=="system","unresolved sessions and system");
+  Check(Profile.DurationText(0)=="0:00"&&Profile.DurationText(123.8)=="2:03"&&Profile.DurationText(3701)=="1:01:41"&&Profile.DurationText(double.NaN)=="0:00","music timing");
+  Check(AuraShell.IsChevron("SystemTray.ChevronIconView","","")&&AuraShell.IsChevron("","HiddenIconsButton","")&&
+   AuraShell.IsChevron("","","Меню скрытых значков")&&AuraShell.IsChevron("","","Show hidden icons (Win+B)"),"native chevron");
+  Check(!AuraShell.IsChevron("SystemTray.NotifyIconView","SystemTrayIcon","Show hidden icons")&&
+   !AuraShell.IsChevron("","SystemTrayIcon","Spotify")&&!AuraShell.IsChevron("","ChevronOther","Search"),"non-tray controls");
+  Console.WriteLine("PASS: audio session grouping, player time labels, stock chevron identity and non-target rejection");
+  string localFile;int iconIndex;
+  Check(AuraNative.LocalIcon(@"@C:\Windows\system32\shell32.dll,-154",out localFile,out iconIndex)&&iconIndex==-154&&localFile.EndsWith("shell32.dll"),"session icon resource");
+  Check(AuraNative.LocalIcon("\"C:\\App\\test icon.ico\"",out localFile,out iconIndex)&&iconIndex==0,"session icon file");
+  Check(!AuraNative.LocalIcon(@"\\server\share\a.dll",out localFile,out iconIndex)&&!AuraNative.LocalIcon("https://example.com/a.ico",out localFile,out iconIndex),"remote artwork rejected");
+  Check(AuraUsage.UsePrivate(130,100,2,2)&&!AuraUsage.UsePrivate(-1,100,2,2)&&!AuraUsage.UsePrivate(100,100,1,2),"consistent RAM metric");
+  Check(AuraUsage.CpuPercent(2,1,8)==25&&AuraUsage.CpuPercent(8,1,8)==100&&AuraUsage.CpuPercent(0,1,8)==0&&AuraUsage.CpuPercent(1,0,8)==-1,"normalized CPU");
+  Check(WeatherData.Coordinates(new Map{{"latitude","-33,5"},{"longitude",151.2}})=="latitude=-33.5&longitude=151.2","localized coordinates");
+  Check(WeatherData.Coordinates(new Map{{"latitude","NaN"},{"longitude",0}})==""&&WeatherData.Coordinates(new Map{{"lat",10},{"lon",-181}})=="","invalid coordinates");
+  var sample=WeatherData.Parse(new Map{{"current",new Map{{"temperature_2m",-1.5}}}});
+  Check(sample!=null&&sample.Temperature=="-2°C","partial current conditions");
+  Check(WeatherData.Parse(new Map{{"current",new Map{{"temperature_2m",null}}}})==null,"no invented temperature");
+  var backup=WeatherData.Parse(new Map{{"current_weather",new Map{{"temperature",0},{"windspeed",15}}}});
+  Check(backup!=null&&backup.Temperature=="0°C"&&backup.Details.Contains("15"),"simple weather endpoint");
+  Console.WriteLine("PASS: audio icon resources, CPU normalization, memory counter selection, localized, partial and missing weather");
+  Check(WeatherData.MetUrl("latitude=-33.51321&longitude=151.2503").EndsWith("lat=-33.51&lon=151.25"),"city precision");
+  Check(WeatherData.Failure(new WeatherHttpError(429)).Contains("429")&&
+   WeatherData.Failure(new Exception("",new System.Net.WebException("",System.Net.WebExceptionStatus.NameResolutionFailure))).Contains("DNS"),"weather errors");
+  var at=new DateTime(2026,1,1,12,0,0,DateTimeKind.Utc);
+  var met=new Profile(@"{""properties"":{""timeseries"":[{""time"":""2026-01-01T12:00:00Z"",""data"":{""instant"":{""details"":{""air_temperature"":0,""wind_speed"":5}}}}]}}");
+  var reading=WeatherData.ParseMet(met.data,at);
+  Check(reading!=null&&reading.Temperature=="0°C"&&reading.Details.Contains("18 км/ч")&&WeatherData.ParseMet(met.data,at.AddHours(5))==null,"MET units and stale data");
+  Console.WriteLine("PASS: alternate source coordinates, DNS vs HTTP diagnostics, MET units and stale conditions");
+  var cfg=new Profile("{}");
+  foreach(int skin in Enumerable.Range(0,6)){
+   cfg.options["Skin"]=skin;
+   foreach(bool main in new[]{true,false})foreach(var name in names.Concat(new[]{"Start","Apps"})){
+    string key=Profile.WidgetKey(main,name);
+    foreach(bool value in new[]{false,true}){
+     cfg.options[key]=value;
+     Check(cfg.Widget(main,name)==(value||(main&&name=="Settings")),"widget "+key+" "+skin);
+    }
+    cfg.options.Remove(key);
+   }
+  }
+  cfg.options["Skin"]=3;cfg.options["SeeMedia"]=true;
+  Check(cfg.PlayerVisible(true,true)&&!cfg.PlayerVisible(true,false)&&!cfg.PlayerVisible(false,true),"compact player visibility and independence");
+  cfg.options["SeeWeather"]=false;
+  Check(cfg.PlayerVisible(true,false),"player when weather is off");
+  cfg.data["location"]=new Map{{"label","city"}};cfg.data["pins"]=new object[]{"local"};
+  cfg.studio["App"]="example";cfg.studio["alert:mouse"]=24;
+  cfg.options["City"]="city";cfg.studio["main:Quick:alpha"]=61;cfg.data["theme"]="Rose";cfg.options["HoverWait"]=740;
+  var exported=cfg.Appearance().Copy();
+  Check(!exported.data.ContainsKey("location")&&!exported.data.ContainsKey("pins")&&!exported.options.ContainsKey("City")&&!exported.studio.ContainsKey("App")&&!exported.studio.ContainsKey("alert:mouse"),"profile privacy");
+  var loaded=new Profile("{}");loaded.studio["App"]="test";loaded.ApplyAppearance(exported);
+  Check(Profile.Get(loaded.studio,"App")=="test"&&Profile.Get(loaded.data,"theme")=="Rose"&&loaded.N("HoverWait",300,100,1200)==740&&Profile.Number(loaded.studio,"main:Quick:alpha",20,20,100)==61,"settings export/import");
+  loaded.ApplyAppearance(new Profile(@"{""alpha"":0.72,""icons"":28}"));
+  Check(Profile.Number(loaded.data,"iconSize",25,20,30)==28&&Convert.ToDouble(loaded.data["opacity"])==.72,"legacy style");
+  foreach(int left in new[]{-2560,0,1920})foreach(int dpi in new[]{96,120,144,168,192,240}){
+   int width=244*dpi/96,pad=6*dpi/96,right=left+1920;
+   foreach(int x in new[]{left-1,left+959,right-1}){
+    int pos=AuraDesk.Fit(x-width/2,width,left+pad,right-pad);
+    Check(pos>=left+pad&&pos+width<=right-pad,"popup clamped on monitor");
+   }
+   int center=left+960;
+   int anchored=AuraDesk.Fit(center-width/2,width,left+pad,right-pad);
+   Check(anchored+width/2==center&&AuraDesk.Intersects(anchored,680,width,168,left+620,130,left+1320,930),"Start overlap stays centered");
+  }
+  Console.WriteLine("PASS: 6 styles, 17 widgets, both monitor scopes, profile round trip, privacy, preview edges and anchored Start overlap at 6 scales");
+  Check(Profile.Id(@"C:\Windows\Explorer.exe")==Profile.Id("explorer.exe"),"Explorer");
+  Check(Profile.Id(@"D:\Discord\Update.exe")==Profile.Id(@"D:\Discord\app-1.0.17\discord.exe"),"Discord");
+  foreach(double dpi in new[]{1,1.25,1.5,1.75,2,2.5}){
+   foreach(double width in new[]{28d,36,40,72,80})foreach(double height in new[]{36d,40}){
+    foreach(double angle in new[]{0d,-3,-9})foreach(double lift in new[]{0d,-2,-5}){
+     double w=Math.Ceiling((width-6)*dpi)/dpi,h=Math.Ceiling(22*dpi)/dpi;
+     double f=Profile.MotionScale(width,height,w,h,lift,angle,1.24);
+     double rad=angle*Math.PI/180,cos=Math.Cos(rad),sin=Math.Abs(Math.Sin(rad));
+     Check(f>0&&f<=1.24&&(w*cos+h*sin)*f<=width-3.999&&
+      (h*cos+w*sin)*f+2*Math.Abs(lift)<=height-3.999,"hover stroke clearance");
+    }
+   }
+   Check(AuraDesk.Intersects(-1050,940,244,160,-1400,350,-500,1150),"negative screen overlap");
+   Check(!AuraDesk.Intersects(800,700,244,160,0,0,800,1080),"touching edge");
+   Check(AuraDesk.Intersects(799,700,244,160,0,0,800,1080),"one pixel overlap");
+  }
+  Console.WriteLine("PASS: button clearance during zoom, lift and tilt at 6 scales and Start overlap geometry");
+  int cases=0;
+  foreach(int bottom in new[]{-120,0,1080,1440,2520})
+  foreach(int dpi in new[]{96,120,144,168,192,240})
+  foreach(int gap in new[]{0,8,32})foreach(int offset in new[]{0,2,48,72,160}){
+   int size=(int)Math.Round((64+gap)*dpi/96d),cap=(int)Math.Round(20*dpi/96d);
+   int shell=bottom-offset;
+   int edge=AuraDesk.PanelTop(bottom,shell,size,true);
+   Check(edge-cap+size+cap==bottom,"secondary actual bottom");
+   Check(AuraDesk.PanelTop(bottom,shell,size,false)+size==shell,"retain visible Windows taskbar");
+   foreach(int reserve in new[]{2,size}){
+    int top=AuraShell.ReserveTop(bottom,shell,reserve,true);
+    Check(top==bottom-Math.Max(reserve,offset+1),"avoid doubled work area");
+    Check(AuraShell.ReserveTop(bottom,shell,reserve,false)==shell-reserve,"widgets above Windows");
+    cases++;
+   }
+  }
+  Check(AuraDesk.Intersects(-200,200,40,50,-161,249,0,400)&&
+   !AuraDesk.Intersects(-200,200,40,50,-160,249,0,400),"partial Start overlap");
+  Console.WriteLine("PASS: "+cases+" monitor edge cases at 100-250% scale, stacked screens, hidden/native bars, bottom gaps and auto-hide");
+  string pinRoot=@"C:\Test\User Pinned\TaskBar\";
+  string explorer=@"C:\Windows\Explorer.exe",amd=@"C:\Program Files\AMD\CNext\CNext\RadeonSoftware.exe";
+  string amdLink=pinRoot+"AMD Software.lnk",folderLink=pinRoot+"File Explorer.lnk";
+  string package="AdvancedMicroDevicesInc-2.AMDRadeonSoftware_abc!App";
+  var pins=new[]{folderLink,amdLink,explorer,amd,pinRoot+"Проводник (2).lnk",pinRoot+"AMD Software Adrenalin Edition.lnk"};
+  var ids=pins.Select(path=>Profile.PinId(path,path)).Distinct().ToList();
+  Check(ids.SequenceEqual(new[]{"aura:file-explorer","aura:radeon-software"}),"collapse imported pins");
+  Check(Profile.Id(@"shell:AppsFolder\Microsoft.Windows.Explorer_abc!App")==ids[0]&&Profile.Id("explorer")==ids[0],"Explorer aliases");
+  Check(Profile.WindowId("","","CabinetWClass",12,ids.Contains)==ids[0]&&Profile.WindowId(explorer,"","ExploreWClass",15,ids.Contains)==ids[0],"Explorer windows on two monitors");
+  Check(Profile.WindowId(amd,"","",13,ids.Contains)==ids[1]&&Profile.WindowId("",package,"",14,ids.Contains)==ids[1],"AMD exe and package");
+  Check(Profile.Id(@"C:\Program Files\AMD\CNext\CNext\RadeonSoftwareLauncher.exe")==ids[1],"AMD launcher");
+  Check(Profile.Id(@"C:\Program Files\WindowsApps\AdvancedMicroDevicesInc-2.AMDRadeonSoftware_abc\CNext\RadeonSoftware.exe")==ids[1],"AMD package folder");
+  Check(Profile.Id(@"C:\AMD\RyzenMaster\RyzenMaster.exe")!=ids[1]&&Profile.Id(pinRoot+"AMD Software Installer.lnk")!=ids[1]&&Profile.Id(@"D:\Games\cnext.exe")!=ids[1],"unrelated applications");
+  var order=new[]{explorer,amdLink,"sep:A","other","sep:B",folderLink,amd,"explorer"};
+  var aliases=new Dictionary<string,string>{{folderLink,ids[0]},{amdLink,ids[1]}};
+  var ordered=Profile.Order(order,aliases).ToList();
+  Check(ordered.SequenceEqual(new[]{ids[0],ids[1],"sep:a","other","sep:b"})&&Profile.Order(ordered,aliases).SequenceEqual(ordered),"stable divider order");
+  string custom=Profile.LinkTarget(explorer,@"""shell:AppsFolder\Test.App_123!App""");
+  Check(Profile.PinId(pinRoot+"Other.lnk",custom)=="shell:appsfolder\\test.app_123!app","package launched by Explorer");
+  Check(Profile.WindowId("","Test.App_123!App","",22,ids.Contains)==Profile.Id(custom),"package with unknown path");
+  Check(Profile.WindowId("","","",23,ids.Contains)!=Profile.WindowId("","","",24,ids.Contains),"unknown windows kept separate");
+  Check(Profile.Id(Profile.LinkTarget(@"D:\Client\Update.exe",@"--processStart ""Client.exe"""))==Profile.Id(@"D:\Client\app-1.0.17\Client.exe"),"versioned application");
+  Check(Profile.Id(pinRoot+"Discord PTB.lnk")!=Profile.Id(@"D:\Discord\Update.exe"),"Discord variants");
+  Check(AuraShell.IsTaskbarClass("Shell_TrayWnd")&&AuraShell.IsTaskbarClass("Shell_SecondaryTrayWnd")&&!AuraShell.IsTaskbarClass("TopLevelWindowForOverflowXamlIsland")&&!AuraShell.IsTaskbarClass("NotifyIconOverflowWindow")&&!AuraShell.IsTaskbarClass("Windows.UI.Core.CoreWindow"),"tray popup and Start excluded");
+  Console.WriteLine("PASS: Explorer, Radeon, package and launcher aliases, divider order, taskbar classes and tray exclusions");
+  Check(Profile.SafePin(@"D:\My App\Game.exe")&&!Profile.SafePin(@"\\remote\bad.exe")&&!Profile.SafePin("file.bat"),"shortcut validation");
+  Check(!Profile.IsNight(21)&&Profile.IsNight(22)&&Profile.IsNight(6)&&!Profile.IsNight(7),"night boundaries");
+  Check(Profile.Fraction(30,10,110)==.2&&Profile.Fraction(-1,0,10)==0&&Profile.Fraction(120,1,1)==0&&Profile.Fraction(215,0,100)==1,"timeline");
+  Check(AuraNative.DiscordThumbCommand(3,"Mic")!=0&&AuraNative.DiscordThumbCommand(3,"Camera")==0,"voice controls");
+  Check(AuraDesk.MapAxis(10,0,1920,500,-1920,1920)==-1910,"negative display origin");
+  Check(AuraDesk.CoversMonitor(0,0,1920,1080,0,0,1920,1080)&&!AuraDesk.CoversMonitor(0,0,1920,1032,0,0,1920,1080),"monitor coverage");
+  var t=new Timing();t.Add(2);t.Add(6);Check(t.Count==2&&t.Average==4&&t.Max==6,"diagnostics");
+  Console.WriteLine("PASS: profile, pin identity, zones, scenarios, audio timeline, monitors and timing");
+ }
+}

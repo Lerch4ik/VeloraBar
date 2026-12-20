@@ -1,0 +1,167 @@
+﻿// Windows HID transport. Only known VXE battery query and standard battery feature reads.
+// Protocol references and verified model distinctions: BATTERY-SUPPORT.txt.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public static class AuraBatteryHid {
+ public class Reading { public string Name,Id,Source,Status; public int? Percent; public bool Charging; }
+ [StructLayout(LayoutKind.Sequential)] struct InterfaceData { public int Size; public Guid Guid; public uint Flags; public IntPtr Reserved; }
+ [StructLayout(LayoutKind.Sequential)] struct Caps {
+  public ushort Usage,Page,Input,Output,Feature;
+  [MarshalAs(UnmanagedType.ByValArray,SizeConst=17)] public ushort[] Reserved;
+  public ushort n1,n2,n3,n4,n5,n6,n7,n8,n9,n10;
+ }
+ [StructLayout(LayoutKind.Sequential)] struct Overlapped { public IntPtr Internal,InternalHigh; public uint Offset,OffsetHigh; public IntPtr Event; }
+ [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid guid);
+ [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(IntPtr h,out IntPtr data);
+ [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr data);
+ [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data,out Caps caps);
+ [DllImport("hid.dll")] static extern bool HidD_GetFeature(IntPtr h,byte[] buffer,int count);
+ [DllImport("hid.dll")] static extern int HidP_GetSpecificValueCaps(int type,ushort page,ushort link,ushort usage,IntPtr caps,ref ushort count,IntPtr data);
+ [DllImport("hid.dll")] static extern int HidP_GetUsageValue(int type,ushort page,ushort link,ushort usage,out uint value,IntPtr data,byte[] report,uint count);
+ [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid guid,string enumerator,IntPtr window,uint flags);
+ [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr set,IntPtr device,ref Guid guid,uint index,ref InterfaceData data);
+ [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr set,ref InterfaceData data,IntPtr detail,uint size,out uint needed,IntPtr info);
+ [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateFile(string path,uint access,uint share,IntPtr security,uint mode,uint flags,IntPtr template);
+ [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool ReadFile(IntPtr h,IntPtr bytes,uint count,out uint read,IntPtr overlapped);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool WriteFile(IntPtr h,IntPtr bytes,uint count,out uint written,IntPtr overlapped);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetOverlappedResult(IntPtr h,IntPtr overlapped,out uint count,bool wait);
+ [DllImport("kernel32.dll")] static extern bool CancelIoEx(IntPtr h,IntPtr overlapped);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr CreateEvent(IntPtr security,bool manual,bool initial,string name);
+ [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle,uint ms);
+ static readonly IntPtr Invalid=new IntPtr(-1);
+ static List<string> Paths() {
+  Guid guid;HidD_GetHidGuid(out guid);var result=new List<string>();var set=SetupDiGetClassDevs(ref guid,null,IntPtr.Zero,0x12);
+  if(set==Invalid)return result;
+  try {var data=new InterfaceData();data.Size=Marshal.SizeOf(typeof(InterfaceData));
+   for(uint i=0;SetupDiEnumDeviceInterfaces(set,IntPtr.Zero,ref guid,i,ref data);i++) {
+    uint needed;SetupDiGetDeviceInterfaceDetail(set,ref data,IntPtr.Zero,0,out needed,IntPtr.Zero);
+    if(needed<6 || needed>65536)continue;
+    IntPtr ptr=Marshal.AllocHGlobal((int)needed);
+    try {Marshal.WriteInt32(ptr,IntPtr.Size==8?8:6);if(SetupDiGetDeviceInterfaceDetail(set,ref data,ptr,needed,out needed,IntPtr.Zero))result.Add(Marshal.PtrToStringUni(IntPtr.Add(ptr,4)));}
+    finally {Marshal.FreeHGlobal(ptr);}
+   }
+  } finally {SetupDiDestroyDeviceInfoList(set);}return result;
+ }
+ public static byte[] Request() {var report=new byte[17];report[0]=8;report[1]=4;report[16]=0x49;return report;}
+ public static int Decode(byte[] report) {
+  if(report==null || report.Length!=17 || report[0]!=8 || report[1]!=4 || report[6]>100 || report[7]>1)throw new FormatException("Invalid VXE battery response");
+  int millivolts=(report[8]<<8)|report[9];if(millivolts<2000 || millivolts>5000)throw new FormatException("Missing or implausible battery voltage");
+  int sum=0;foreach(byte b in report)sum=(sum+b)&255;if(sum!=0x55)throw new FormatException("VXE checksum mismatch");return report[6];
+ }
+ static uint Transfer(IntPtr h,byte[] bytes,bool write,int timeout) {
+  IntPtr buffer=Marshal.AllocHGlobal(bytes.Length),ov=Marshal.AllocHGlobal(Marshal.SizeOf(typeof(Overlapped))),ev=CreateEvent(IntPtr.Zero,true,false,null);
+  bool pending=false;
+  try {
+   if(ev==IntPtr.Zero)throw new Win32Exception();
+   Marshal.Copy(bytes,0,buffer,bytes.Length);var state=new Overlapped();state.Event=ev;Marshal.StructureToPtr(state,ov,false);
+   uint count;bool done=write?WriteFile(h,buffer,(uint)bytes.Length,out count,ov):ReadFile(h,buffer,(uint)bytes.Length,out count,ov);
+   if(!done) {
+    int error=Marshal.GetLastWin32Error();if(error!=997)throw new Win32Exception(error);
+    pending=true;
+    if(WaitForSingleObject(ev,(uint)timeout)!=0)throw new TimeoutException("Receiver did not respond; wake the mouse and retry");
+    if(!GetOverlappedResult(h,ov,out count,false))throw new Win32Exception();pending=false;
+   }
+   if(!write)Marshal.Copy(buffer,bytes,0,(int)count);return count;
+  } finally {
+   if(pending){CancelIoEx(h,ov);uint ignored;GetOverlappedResult(h,ov,out ignored,true);}
+   if(ev!=IntPtr.Zero)CloseHandle(ev);Marshal.FreeHGlobal(ov);Marshal.FreeHGlobal(buffer);
+  }
+ }
+ public static string InstanceKey(string path){
+  string[] parts=path.ToLowerInvariant().Split('#');
+  return parts.Length>=3 ? @"hid\"+parts[1]+@"\"+parts[2] : path.ToLowerInvariant();
+ }
+ public static bool IsVxe(string id){
+  return System.Text.RegularExpressions.Regex.IsMatch(id,@"^hid\\vid_(3554&pid_f58[acf]|373b&pid_1085)(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+ }
+ static Reading Vxe(string path,string id) {
+  var result=new Reading{Name=(id.Contains("pid_f58a") || id.Contains("pid_1085"))?"VXE R1 · приёмник":"VXE R1 · кабель",Id=id,Source="VXE USB HID (experimental)"};
+  IntPtr h=CreateFile(path,0xC0000000,3,IntPtr.Zero,3,0x40000000,IntPtr.Zero);
+  if(h==Invalid){result.Status="Приёмник занят или доступ запрещён. Закрой фирменную утилиту и повтори.";return result;}
+  try {
+   if(Transfer(h,Request(),true,800)!=17)throw new FormatException("Incomplete request");
+   var watch=Stopwatch.StartNew();
+   while(watch.ElapsedMilliseconds<1600) {
+    var reply=new byte[17];uint count=Transfer(h,reply,false,(int)Math.Max(1,1600-watch.ElapsedMilliseconds));
+    if(count!=17 || reply[0]!=8 || reply[1]!=4)continue;
+    // Discard an echo or malformed packet without losing a valid following reply.
+    try{result.Percent=Decode(reply);}catch(FormatException){continue;}
+    result.Charging=reply[7]==1;result.Status=result.Charging?"Заряжается":"От батареи";return result;
+   }
+   result.Status="Нет ответа. Разбуди мышь и обнови.";
+  } catch(Exception ex){result.Status=ex is TimeoutException?"Нет ответа. Разбуди мышь и обнови.":"Ответ не прочитан: "+ex.Message;}
+  finally {CloseHandle(h);}return result;
+ }
+ static Reading Standard(IntPtr h,IntPtr pp,Caps caps,string id) {
+  if(caps.Feature<2 || caps.Feature>4096)return null;
+  IntPtr valueCaps=Marshal.AllocHGlobal(72*32);
+  try {
+   ushort count=32;if(HidP_GetSpecificValueCaps(2,6,0,0x20,valueCaps,ref count,pp)!=0x110000)return null;
+   for(int i=0;i<Math.Min((int)count,32);i++) {
+    IntPtr cap=IntPtr.Add(valueCaps,i*72);
+    // Accept only an actual standard 0..100 battery-strength feature, not arbitrary vendor bytes.
+    if(Marshal.ReadInt32(cap,40)!=0 || Marshal.ReadInt32(cap,44)!=100)continue;
+    ushort link=(ushort)Marshal.ReadInt16(cap,6);var report=new byte[caps.Feature];report[0]=Marshal.ReadByte(cap,2);
+    if(!HidD_GetFeature(h,report,report.Length))continue;
+    uint value;if(HidP_GetUsageValue(2,6,link,0x20,out value,pp,report,(uint)report.Length)==0x110000 && value<=100)
+     return new Reading{Name="HID-устройство",Id=id,Source="Standard HID battery",Percent=(int)value,Status="Заряд устройства"};
+   }
+  } finally {Marshal.FreeHGlobal(valueCaps);}return null;
+ }
+ public static string[] ReceiverInfo(){
+  var rows=new HashSet<string>();
+  foreach(string path in Paths()){
+   string key=InstanceKey(path);
+   var m=System.Text.RegularExpressions.Regex.Match(key,@"vid_([a-f0-9]{4})&pid_([a-f0-9]{4})");
+   if(!m.Success)continue;
+   string model=m.Groups[1].Value+":"+m.Groups[2].Value;
+   bool known=IsVxe(key);
+   IntPtr h=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);
+   if(h==Invalid)continue;
+   IntPtr pp=IntPtr.Zero;
+   try{
+    Caps caps;
+    if(!HidD_GetPreparsedData(h,out pp)||HidP_GetCaps(pp,out caps)!=0x110000)continue;
+    if(!known && caps.Page!=0xff02 && !(caps.Page==1 && caps.Usage==2))continue;
+    rows.Add(model.ToUpperInvariant()+"  "+caps.Page.ToString("X4")+":"+caps.Usage.ToString("X4")+"  IN="+caps.Input+" OUT="+caps.Output+"  "+(known && caps.Page==0xff02 && caps.Input==17 && caps.Output==17?"VXE query enabled":"descriptor only"));
+   }finally{if(pp!=IntPtr.Zero)HidD_FreePreparsedData(pp);CloseHandle(h);}
+  }
+  return new List<string>(rows).ToArray();
+ }
+ // The UI polls completion. A slow driver must never queue unlimited retries.
+ public static System.Threading.Tasks.Task<Reading[]> ScanAsync(bool vxe) {
+  return System.Threading.Tasks.Task.Factory.StartNew<Reading[]>(
+   delegate { return Scan(vxe,!vxe); }, System.Threading.CancellationToken.None,
+   System.Threading.Tasks.TaskCreationOptions.None,System.Threading.Tasks.TaskScheduler.Default);
+ }
+ public static Reading[] Scan() { return Scan(true,true); }
+ public static Reading[] Scan(bool includeVxe,bool includeStandard) {
+  var result=new List<Reading>();var seen=new HashSet<string>();int standardChecks=0;
+  foreach(string path in Paths()) {
+   if(path==null)continue;string id=InstanceKey(path);
+   bool vxe=IsVxe(id);
+   if((vxe && !includeVxe) || (!vxe && !includeStandard))continue;
+   IntPtr h=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);if(h==Invalid)continue;
+   IntPtr pp=IntPtr.Zero;
+   try {
+    if(!HidD_GetPreparsedData(h,out pp))continue;Caps caps;if(HidP_GetCaps(pp,out caps)!=0x110000)continue;
+    if(vxe && caps.Page==0xFF02 && caps.Input==17 && caps.Output==17) {
+     if(seen.Add(id))result.Add(Vxe(path,id));
+    } else if(!vxe && caps.Feature>0 && standardChecks++<32) {
+     var reading=Standard(h,pp,caps,id);
+     if(reading!=null){
+      if(caps.Page==1 && caps.Usage==2)reading.Name="HID Mouse";
+      if(caps.Page==1 && caps.Usage==6)reading.Name="HID Keyboard";
+      result.Add(reading);
+     }
+    }
+   } catch(Exception ex){if(vxe)result.Add(new Reading{Name="VXE",Id=id,Source="USB HID",Status=ex.Message});}
+   finally {if(pp!=IntPtr.Zero)HidD_FreePreparsedData(pp);CloseHandle(h);}
+  }return result.ToArray();
+ }
+}

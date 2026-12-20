@@ -1,0 +1,295 @@
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VeloraBar  ·  Часы с глубиной" Width="1090" Height="754" MinWidth="790" MinHeight="540" Background="#101117" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Accent" Color="#B9B2FF"/>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#262832"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Margin" Value="3"/>
+      <Setter Property="Padding" Value="13,9"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value=".38"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Opacity" Value=".78"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Opacity" Value=".56"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#F3F4FC"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="SwitchRow" BorderBrush="Transparent" BorderThickness="1" Padding="3,4" CornerRadius="9" Background="Transparent">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"/>
+                <Border Grid.Column="1" x:Name="SwitchRail" Width="42" Height="24" CornerRadius="12" Margin="12,0,0,0" VerticalAlignment="Center" Background="#424657" BorderThickness="1" BorderBrush="#9CA3B9">
+                  <Ellipse x:Name="SwitchDot" Width="16" Height="16" Fill="#F2F4FF" Margin="3,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                </Border>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="SwitchRail" Property="Background" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="SwitchRail" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="SwitchDot" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="SwitchDot" Property="Fill" Value="#151725"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="SwitchRow" Property="Background" Value="#10FFFFFF"/>
+                <Setter TargetName="SwitchRail" Property="BorderBrush" Value="#F4F5FF"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="SwitchRow" Property="Background" Value="#1BFFFFFF"/>
+                <Setter TargetName="SwitchDot" Property="Width" Value="19"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="SwitchRow" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="SwitchRow" Property="Opacity" Value=".55"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border Name="Tile" CornerRadius="9" BorderThickness="1.5" BorderBrush="Transparent" Background="#282A36" Margin="2" Padding="2,4" MinHeight="33">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Tile" Property="Background" Value="#393B4B"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter TargetName="Tile" Property="BorderBrush" Value="#BAB3FF"/>
+                      <Setter TargetName="Tile" Property="Background" Value="#393552"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="Margin" Value="0,4,0,11"/>
+      <Setter Property="IsSnapToTickEnabled" Value="True"/>
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Height="18" Background="Transparent">
+              <Border Background="#404250" Height="4" CornerRadius="2"/>
+              <Track Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType="RepeatButton">
+                        <Grid Background="Transparent">
+                          <Border Height="4" CornerRadius="2" Background="#ADA5FF"/>
+                        </Grid>
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Cursor="Hand">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Ellipse Width="18" Height="18" Fill="#F4F2FF" Stroke="#ACA3FF" StrokeThickness="2"/>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Opacity="0" Focusable="False"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Background="#66FFFFFF" CornerRadius="3"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel Margin="22,16">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <TextBlock Name="SourceLabel" DockPanel.Dock="Right" Foreground="#A1EAD6" VerticalAlignment="Center"/>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="◷" FontSize="26" Foreground="#BCB4FF" Margin="0,0,10,0"/>
+        <TextBlock Text="Часы с глубиной" FontSize="24" FontWeight="SemiBold"/>
+      </StackPanel>
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Button Name="HideClock" Content="Скрыть часы" DockPanel.Dock="Left"/>
+      <Button Name="ApplyClock" Content="Показать на рабочем столе" Background="#BEB8FF" Foreground="#17132A" FontWeight="SemiBold" DockPanel.Dock="Right"/>
+      <Button IsCancel="True" Content="Отмена" Background="Transparent" HorizontalAlignment="Right"/>
+    </DockPanel>
+    <Border DockPanel.Dock="Right" Width="302" CornerRadius="18" Background="#1B1D26" Padding="14" Margin="16,0,0,0">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#302D47" CornerRadius="11" Padding="12,7" Margin="0,0,0,10">
+          <CheckBox Name="DateLine" Content="Показывать дату" FontWeight="SemiBold" Margin="0,1"/>
+        </Border>
+        <StackPanel DockPanel.Dock="Top" Margin="4,2,4,0" ToolTip="Плавно скрывает цифры у линии горы. При 0 % край остаётся чётким.">
+          <DockPanel>
+            <TextBlock Name="FadeValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+            <TextBlock Text="Градиент цифр" FontWeight="SemiBold"/>
+          </DockPanel>
+          <Slider Name="Fade" AutomationProperties.Name="Градиент цифр" Minimum="0" Maximum="100" ToolTip="Прозрачность растёт от верхнего края цифр до нижнего. 0 % — ровный цвет, 100 % — полное исчезновение внизу."/>
+          <DockPanel>
+            <TextBlock Name="SoftnessValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+            <TextBlock Text="Мягкость края" FontWeight="SemiBold"/>
+          </DockPanel>
+          <Slider Name="Softness" AutomationProperties.Name="Мягкость края" Minimum="0" Maximum="100"/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="2,0,7,0">
+            <TextBlock Text="Начертание" FontWeight="SemiBold" Margin="1,2,0,7"/>
+            <ListBox Name="Face" AutomationProperties.Name="Шрифт часов">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="4"/>
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+            </ListBox>
+            <TextBlock Text="Цвет" FontWeight="SemiBold" Margin="1,12,0,6"/>
+            <ListBox Name="Tint" AutomationProperties.Name="Цвет часов">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="6"/>
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+            </ListBox>
+            <CheckBox Name="Heavy" Content="Жирные цифры" Margin="0,1"/>
+            <CheckBox Name="ShortTime" Content="12-часовой формат" Margin="0,1"/>
+            <Border Height="1" Background="#383A48" Margin="0,8,0,12"/>
+            <DockPanel>
+              <TextBlock Name="SizeDialValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+              <TextBlock Text="Размер"/>
+            </DockPanel>
+            <Slider Name="SizeDial" AutomationProperties.Name="Размер" Minimum="35" Maximum="300"/>
+            <DockPanel>
+              <TextBlock Name="AlphaValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+              <TextBlock Text="Непрозрачность"/>
+            </DockPanel>
+            <Slider Name="Alpha" AutomationProperties.Name="Непрозрачность" Minimum="15" Maximum="100"/>
+            <DockPanel>
+              <TextBlock Name="AcrossValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+              <TextBlock Text="По горизонтали"/>
+            </DockPanel>
+            <Slider Name="Across" AutomationProperties.Name="По горизонтали" Minimum="0" Maximum="100"/>
+            <DockPanel>
+              <TextBlock Name="DownValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
+              <TextBlock Text="По вертикали"/>
+            </DockPanel>
+            <Slider Name="Down" AutomationProperties.Name="По вертикали" Minimum="0" Maximum="100"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <DockPanel>
+      <WrapPanel DockPanel.Dock="Top" Margin="-3,0,0,8">
+        <Button Name="Snap" Content="Снять кадр  ·  2 с" Background="#433E6D" ToolTip="Значки рабочего стола и панель VeloraBar временно скроются. Открытые окна попадут в кадр. Снимок останется в памяти."/>
+        <Button Name="LoadImage" Content="Из файла…"/>
+        <Button Name="UseSystem" Content="Фон Windows"/>
+      </WrapPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+        <WrapPanel>
+          <ListBox Name="Mode" SelectedIndex="0" Width="188" VerticalAlignment="Center" AutomationProperties.Name="Действие мыши">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2"/>
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <TextBlock Text="Часы" Margin="0,4"/>
+            <TextBlock Text="Контур" Margin="0,4"/>
+          </ListBox>
+          <Button Name="Detect" Content="Автовыделение"/>
+          <Button Name="ClearLine" Content="Стереть контур"/>
+          <CheckBox Name="Guide" Content="Линия" Margin="0,1" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <TextBlock Name="ActionHint" Foreground="#CDC9FF" TextWrapping="Wrap" Margin="3,7,0,0"/>
+        <TextBlock Name="Hint" Foreground="#B0B5CA" FontSize="13" TextWrapping="Wrap" Margin="3,4,0,0"/>
+      </StackPanel>
+      <Border CornerRadius="16" Background="#08090E" Padding="7">
+        <Viewbox>
+          <Grid Name="Stage" ClipToBounds="True">
+            <Grid.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint=".3,1">
+                <GradientStop Color="#25264E" Offset="0"/>
+                <GradientStop Color="#987FB9" Offset=".55"/>
+                <GradientStop Color="#F9BFAC" Offset="1"/>
+              </LinearGradientBrush>
+            </Grid.Background>
+            <Viewbox Name="Sample" Stretch="Fill">
+              <Canvas Width="1200" Height="675">
+                <Path Fill="#665481" Data="M0,420 L120,372 202,390 326,336 500,415 705,370 897,286 969,316 1200,245 1200,675 0,675Z"/>
+                <Path Fill="#403760" Data="M0,308 L218,416 273,411 452,475 610,482 808,420 970,397 1200,319 1200,675 0,675Z"/>
+                <Path Fill="#232240" Data="M0,511 L265,563 487,544 726,495 838,481 965,432 1200,393 1200,675 0,675Z"/>
+              </Canvas>
+            </Viewbox>
+            <Image Name="Wallpaper" Stretch="UniformToFill"/>
+            <Canvas Name="Layer" IsHitTestVisible="False"/>
+            <Canvas Name="Marks" IsHitTestVisible="False"/>
+          </Grid>
+        </Viewbox>
+      </Border>
+    </DockPanel>
+  </DockPanel>
+</Window>
