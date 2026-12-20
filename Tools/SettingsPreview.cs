@@ -1,0 +1,39 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.IO;
+using System.Linq;
+
+internal sealed partial class Aura {
+ internal static void CaptureSettings(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var a=new Aura{checking=true,p=new Profile("{}")};
+  var panel=new Bar(a,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));a.bars.Add(panel);panel.Style();
+  a.Settings(0);
+  var w=a.settings;
+  Action<string> save=name=>{
+   w.UpdateLayout();
+   var root=(FrameworkElement)w.Content;
+   var image=new RenderTargetBitmap((int)w.ActualWidth,(int)w.ActualHeight,96,96,PixelFormats.Pbgra32);
+   var frame=new DrawingVisual();
+   using(var dc=frame.RenderOpen()){
+    dc.DrawRectangle(w.Background,null,new Rect(0,0,w.ActualWidth,w.ActualHeight));
+    dc.DrawRectangle(new VisualBrush(root),null,new Rect(root.Margin.Left,root.Margin.Top,root.ActualWidth,root.ActualHeight));
+   }
+   image.Render(frame);
+   var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
+   using(var f=File.Create(name+".png"))png.Save(f);
+  };
+  for(int n=0;n<pages.Length;n++){a.Page(n);save("page"+n);}
+  a.search.Text="миниатюры";save("search");
+  if(a.page!=1)throw new Exception("Search failed");
+  a.search.Clear();w.Width=800;w.Height=580;a.Page(0);save("small");
+ }
+}
+class PreviewEntry {
+ [STAThread] static int Main(){
+  try{Aura.CaptureSettings();return 0;}
+  catch(Exception e){File.WriteAllText("failure.txt",e.ToString());return 1;}
+ }
+}

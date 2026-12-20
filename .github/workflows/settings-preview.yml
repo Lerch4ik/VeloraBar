@@ -1,0 +1,26 @@
+name: Render WPF settings
+on:
+  push:
+    branches: ['release/v1.0-beta130']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/SettingsPreview.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:PreviewEntry') | Set-Content Source/Build.cmd -Encoding ascii
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          if ($proc.ExitCode) {Get-Content failure.txt; throw 'Preview failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: settings
+          path: '*.png'
+          retention-days: 2
