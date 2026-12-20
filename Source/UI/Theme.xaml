@@ -11,6 +11,25 @@
     </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key="SettingsSwitch" TargetType="CheckBox">
+  <Setter Property="Foreground" Value="#F1F1FA"/><Setter Property="Margin" Value="0,1"/><Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+   <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="6,9" MinHeight="42">
+    <DockPanel>
+     <Border x:Name="Track" DockPanel.Dock="Right" Width="38" Height="21" VerticalAlignment="Center" CornerRadius="11" Background="#38FFFFFF" Margin="12,0,0,0">
+      <Ellipse x:Name="Knob" Fill="#E3E4ED" Width="15" Height="15" Margin="3" HorizontalAlignment="Left"/>
+     </Border>
+     <ContentPresenter VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Knob" Property="Fill" Value="#191929"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#0EFFFFFF"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style TargetType="CheckBox">
   <Setter Property="Foreground" Value="#F0F1FB"/><Setter Property="Margin" Value="5,8"/><Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
@@ -47,6 +66,15 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <ControlTemplate x:Key="SettingsScroll" TargetType="ScrollViewer">
+  <DockPanel Background="Transparent">
+   <ScrollBar x:Name="PART_VerticalScrollBar" DockPanel.Dock="Right" MinWidth="0" Width="7" MaxWidth="7" Orientation="Vertical"
+    Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableHeight}"
+    ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+   <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Content="{TemplateBinding Content}"
+    CanContentScroll="{TemplateBinding CanContentScroll}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+  </DockPanel>
+ </ControlTemplate>
  <Style TargetType="ScrollBar">
   <Setter Property="Width" Value="7"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
    <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">

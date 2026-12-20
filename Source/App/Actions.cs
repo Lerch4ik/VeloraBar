@@ -182,7 +182,7 @@ internal sealed partial class Aura {
      a.Defer("Громкость "+key,850,()=>Show("VolumeHud",false),true);}catch{}
    };
    E("ScreenDrop").Drop+=(s,e)=>{
-    if(a.drag==null||!e.Data.GetDataPresent("Aura129.Item"))return;
+    if(a.drag==null||!e.Data.GetDataPresent("Aura130.Item"))return;
     e.Handled=true;var wins=a.drag.windows;
     if(wins.Count==1)a.Move(wins[0],this);
     else{var menu=new ContextMenu();foreach(var ptr in wins)Menu(menu,a.titles[ptr.ToInt64()],()=>a.Move(ptr,this));ShowMenu(menu,w);}

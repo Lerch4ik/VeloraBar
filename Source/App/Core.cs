@@ -25,7 +25,7 @@ internal sealed partial class Aura {
  static readonly uint AppBar=AuraShell.RegisterWindowMessage("AuraDesktop.AppBar"),ShellMsg=AuraShell.RegisterWindowMessage("SHELLHOOK"),Explorer=AuraShell.RegisterWindowMessage("TaskbarCreated");
  static readonly bool Installed=File.Exists(Path.Combine(Dir,"Uninstall.exe"))&&
   String.Equals(Dir.TrimEnd(Path.DirectorySeparatorChar),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar","Installed"),StringComparison.OrdinalIgnoreCase);
- static readonly string RunValue=Installed?"VeloraBarInstalled":"VeloraBar129";
+ static readonly string RunValue=Installed?"VeloraBarInstalled":"VeloraBar130";
  static readonly string LoginCommand="\""+Exe+"\" -Login";
  static bool Startup {
   get{using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))return key!=null&&(string)key.GetValue(RunValue)==LoginCommand;}
@@ -33,7 +33,7 @@ internal sealed partial class Aura {
    if(value)key.SetValue(RunValue,LoginCommand);else if((string)key.GetValue(RunValue)==LoginCommand)key.DeleteValue(RunValue,false);
   }}
  }
- static void Error(string s){MessageBox.Show(s,"VeloraBar · 129",MessageBoxButton.OK,MessageBoxImage.Warning);}
+ static void Error(string s){MessageBox.Show(s,"VeloraBar · 130",MessageBoxButton.OK,MessageBoxImage.Warning);}
  static void Log(Exception e){try{var f=Path.Combine(Profile.Home,"native.log");if(File.Exists(f)&&new FileInfo(f).Length>98304)File.Delete(f);File.AppendAllText(f,DateTime.Now+" "+e+"\r\n");}catch{}}
  static void Open(string file,string args=""){try{Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true});}catch(Exception e){Error(e.Message);}}
  static bool ReturnRunning(){EventWaitHandle ev;if(!EventWaitHandle.TryOpenExisting(Signal,out ev))return false;using(ev)return ev.Set();}
@@ -56,8 +56,7 @@ internal sealed partial class Aura {
  }
  [STAThread] static int Main(string[] args){
   try{
-   // Even without an app.config let Windows negotiate TLS for HTTPS.
-   System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
+   UpdatePackage.ConfigureHttps();
    if(args.Contains("-Test"))return SelfCheck();
    WaitForPrevious(args);
    AuraNative.EnableDpi();
@@ -211,7 +210,7 @@ internal sealed partial class Aura {
    idleSamples.Enqueue(memory.DisplayTotal);while(idleSamples.Count>10)idleSamples.Dequeue();
   }
   if(!demo)try{
-   var path=Path.Combine(Profile.Home,"memory129.csv");
+   var path=Path.Combine(Profile.Home,"memory130.csv");
    if(!File.Exists(path)||new FileInfo(path).Length>131072)File.WriteAllText(path,"utc,uptime_sec,main_ws_mb,main_private_mb,total_ws_mb,total_private_mb,cpu_percent,settings_open,card_open,playing,game\r\n");
    File.AppendAllText(path,string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0:O},{1:F0},{2:F1},{3:F1},{4:F1},{5:F1},{6:F2},{7},{8},{9},{10}\r\n",DateTime.UtcNow,life.Elapsed.TotalSeconds,MemoryMB(memory.MainBytes),MemoryMB(memory.MainPrivateBytes),MemoryMB(memory.TotalBytes),MemoryMB(memory.PrivateBytes),memory.Cpu,settings!=null?1:0,card!=null?1:0,playing?1:0,game?1:0));
   }catch(Exception ex){Log(ex);}

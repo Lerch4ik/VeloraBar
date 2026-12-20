@@ -35,21 +35,44 @@ internal sealed partial class Aura {
   if(File.Exists(link)&&Path.GetFileName((string)shortcut.TargetPath)!="VeloraBar.exe")return;
   shortcut.TargetPath=Exe;shortcut.WorkingDirectory=Dir;shortcut.Save();
  }
+ internal static string UpdateError(Exception e,string stage){
+  if(e is InvalidDataException||e is IOException)return e.Message;
+  if(e is UnauthorizedAccessException)return "Нет доступа к папке обновления.";
+  if(e is TaskCanceledException)return "GitHub не ответил вовремя. Повтори попытку.";
+  System.Net.WebException web=null;
+  for(Exception cause=e;cause!=null;cause=cause.InnerException){
+   if(cause is System.Net.WebException)web=(System.Net.WebException)cause;
+   if(cause is ArgumentException&&cause.Message.IndexOf("Protocol",StringComparison.OrdinalIgnoreCase)>=0)
+    return "Windows отклонила протокол TLS. Проверь обновления .NET Framework.";
+  }
+  if(e is System.Net.Http.HttpRequestException||web!=null){
+   if(web!=null)switch(web.Status){
+    case System.Net.WebExceptionStatus.NameResolutionFailure:return "Не удалось найти адрес GitHub. Проверь DNS.";
+    case System.Net.WebExceptionStatus.ReceiveFailure:return "Соединение с GitHub оборвалось при получении данных.";
+    case System.Net.WebExceptionStatus.TrustFailure:
+    case System.Net.WebExceptionStatus.SecureChannelFailure:return "Не удалось проверить защищённое соединение с GitHub.";
+   }
+   return "Нет соединения с GitHub. Проверь сеть или прокси.";
+  }
+  if(stage=="проверка")return "Не удалось прочитать ответ GitHub.";
+  return "Сбой на этапе «"+stage+"». Подробности в журнале.";
+ }
  bool updating;
  async void UpdateAura(Window owner,Button button,TextBlock status,Action commit){
   if(updating||ending||checking||demo)return;
   updating=true;button.IsEnabled=false;button.Content="Проверяю…";
-  status.Text="Поиск версии на GitHub";
+  status.Text="Поиск версии на GitHub";status.ToolTip=null;
+  string stage="проверка";
   try{
    var release=await Task.Run(()=>UpdatePackage.Latest(Installed));
    if(ending||settings!=owner)return;
    if(release==null){status.Text="Установлена последняя версия";return;}
-   button.Content="Загрузка…";status.Text="Устанавливаю beta "+release.Version;
+   stage="загрузка";button.Content="Загрузка…";status.Text="Найдена beta "+release.Version;
    var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
    if(Installed){
     var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
     if(ending||settings!=owner){File.Delete(setup);return;}
-    commit();
+    stage="сохранение настроек";commit();stage="запуск обновления";
     using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=root})){
      if(installer==null)throw new IOException("Не удалось запустить установщик.");
     }
@@ -57,16 +80,16 @@ internal sealed partial class Aura {
    }
    var target=await Task.Run(()=>release.Download(root,RuntimeFiles()));
    if(ending||settings!=owner){Directory.Delete(target,true);return;}
-   commit();
+   stage="сохранение настроек";commit();stage="запуск обновления";
    string args="-Updated "+Pid+" "+UpdatePackage.Build+" \""+Exe+"\"";
    using(var next=Process.Start(new ProcessStartInfo(Path.Combine(target,"VeloraBar.exe"),args){UseShellExecute=false,WorkingDirectory=target})){
     if(next==null)throw new IOException("Не удалось запустить обновление.");
    }
    Quit();
   }catch(Exception e){
-   Log(e);
+   Log(new Exception("Обновление VeloraBar · "+stage,e));
    if(!ending&&settings==owner){
-    status.Text=e is IOException||e is InvalidDataException?e.Message:"Ошибка обновления. Проверь подключение к GitHub.";
+    status.Text=UpdateError(e,stage);
     status.ToolTip=e.Message;
    }
   }finally{updating=false;if(!ending&&settings==owner){button.Content="Обновить";button.IsEnabled=true;}}
