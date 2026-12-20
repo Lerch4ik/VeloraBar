@@ -37,6 +37,10 @@ internal sealed partial class Aura {
   a.search.Text="миниатюры";save("search");
   if(a.page!=1)throw new Exception("Search failed");
   a.search.Clear();w.Width=800;w.Height=580;a.Navigate(0);save("small");a.Navigate(0,2);save("widgets");
+  var rail=(System.Windows.Controls.Primitives.ScrollBar)a.view.Template.FindName("PART_VerticalScrollBar",a.view);
+  File.AppendAllText("update.txt","\nRail width "+rail.ActualWidth+" / "+rail.Width+" min "+rail.MinWidth+" range "+a.view.ScrollableHeight);
+  a.view.ScrollToBottom();w.UpdateLayout();
+  if(a.view.VerticalOffset<1)throw new InvalidOperationException("Scroll failed");
  }
 }
 class PreviewEntry {
