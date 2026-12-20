@@ -137,8 +137,9 @@ internal sealed partial class Aura {
  }
  void Divider(Item item,bool remove){
   var order=items.Select(i=>i.id).ToList();
-  int index=order.IndexOf(item.id);
-  if(index<0)return;
+  int index=item==null?order.Count:order.IndexOf(item.id);
+  if(index<0||remove&&item==null)return;
+  if(!remove&&order.Count(id=>id.StartsWith("sep:"))>=48){Error("На панели уже 48 разделителей.");return;}
   if(remove)order.RemoveAt(index);else order.Insert(index,"sep:"+Guid.NewGuid().ToString("N"));
   p.data["layoutOrder"]=order.ToArray();Save();Tasks(true);
  }
@@ -263,7 +264,7 @@ internal sealed partial class Aura {
      if(it.folder!=folder)Menu(menu,folder==""?"Убрать из папки":"В папку «"+folder+"»",()=>a.Pin(it,folder));
     }
    }
-   Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false));
+   Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false),"\uE8A7");
    foreach(var target in a.bars.Where(bar=>bar!=this))foreach(var hnd in handles[it.id])
     Menu(menu,"Перенести на "+(target.primary?"основной экран":target.d.Name)+" · "+a.titles[hnd.ToInt64()],()=>a.Move(hnd,target));
    foreach(var ptr in handles[it.id]){
@@ -328,9 +329,9 @@ internal sealed partial class Aura {
    row.DragEnter+=handle;row.DragOver+=handle;row.Drop+=handle;
    row.DragLeave+=delegate{Show("DropLayer",false);};
   }
-  internal bool InsertAt(StackPanel row,double x,bool drop){
+  int InsertionSlot(StackPanel row,double x,out double edge){
    // Layout slots include margins and stay fixed during hover animations.
-   Item anchor=null;double edge=0;bool after=false;
+   Item anchor=null;edge=0;bool after=false;
    foreach(FrameworkElement child in row.Children){
     if(child.Visibility!=Visibility.Visible||!(child.Tag is Item))continue;
     var slot=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(child);
@@ -338,7 +339,13 @@ internal sealed partial class Aura {
     edge=after?slot.Right:slot.Left;
     if(!after)break;
    }
-   if(anchor==null||a.drag==null)return false;
+   int index=anchor==null?-1:a.items.IndexOf(anchor);
+   return index<0?-1:index+(after?1:0);
+  }
+  internal bool InsertAt(StackPanel row,double x,bool drop){
+   double edge;
+   int to=InsertionSlot(row,x,out edge);
+   if(to<0||a.drag==null)return false;
    if(!drop){
     var line=E("DropLine");var halo=E("DropHalo");
     edge=Math.Max(2,Math.Min(row.ActualWidth-2,edge));
@@ -346,9 +353,8 @@ internal sealed partial class Aura {
     Canvas.SetLeft(halo,edge-halo.Width/2);Canvas.SetTop(halo,(row.ActualHeight-halo.Height)/2);
     Show("DropLayer",true);return true;
    }
-   int from=a.items.IndexOf(a.drag),to=a.items.IndexOf(anchor);
-   if(from<0||to<0)return false;
-   if(after)to++;
+   int from=a.items.IndexOf(a.drag);
+   if(from<0)return false;
    if(from<to)to--;
    if(from!=to){
     a.items.RemoveAt(from);a.items.Insert(to,a.drag);
@@ -367,7 +373,7 @@ internal sealed partial class Aura {
      var rule=new Border{Width=1,Height=23,Background=Paint(a.Accent,.56),VerticalAlignment=VerticalAlignment.Center};
      var holder=new Border{Tag=it,Width=13,Height=36,Background=Brushes.Transparent,Child=rule,ToolTip="Правая кнопка — убрать разделитель"};
      DragSource(holder);
-     holder.MouseRightButtonUp+=(s,e)=>{e.Handled=true;var menu=new ContextMenu();Menu(menu,"Убрать разделитель",()=>a.Divider(it,true));ShowMenu(menu,holder);};
+     holder.MouseRightButtonUp+=(s,e)=>{e.Handled=true;var menu=new ContextMenu();Menu(menu,"Убрать разделитель",()=>a.Divider(it,true),"\uE74D");ShowMenu(menu,holder);};
      row.Children.Insert(index++,holder);continue;
     }
     if(it.group){
@@ -376,8 +382,8 @@ internal sealed partial class Aura {
      folder.Click+=delegate{Folder(it.name,folder);};
      folder.MouseRightButtonUp+=(s,e)=>{
       e.Handled=true;var menu=new ContextMenu();
-      Menu(menu,"Открыть папку",()=>Folder(it.name,folder));
-      Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false));ShowMenu(menu,folder);
+      Menu(menu,"Открыть папку",()=>Folder(it.name,folder),"\uE8B7");
+      Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false),"\uE8A7");ShowMenu(menu,folder);
      };
      DragSource(folder);AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);continue;
     }

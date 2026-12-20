@@ -128,14 +128,34 @@ internal sealed partial class Aura {
   taskManager.Margin=new Thickness(2,0,2,0);taskManager.FontSize=13;
  }
  void Hub(FrameworkElement target){
-  var l=Card(target,"Управление");if(l==null)return;
-  ActionButton(l,"Редактор панели",()=>Settings(0));
-  ActionButton(l,"Диспетчер задач Windows",()=>{CloseCard();Open("taskmgr.exe");});
-  ActionButton(l,"Звук и микрофон",()=>{CloseCard();Sound(target);});
-  ActionButton(l,"Сеть и Wi-Fi",()=>Open("ms-settings:network-status"));
-  ActionButton(l,"Bluetooth",()=>Open("ms-settings:bluetooth"));
-  ActionButton(l,"Яркость и экраны",()=>Open("ms-settings:display"));
-  ActionButton(l,"Показать рабочий стол",()=>{dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();});
+  var body=Card(target,"Центр управления",382);if(body==null)return;
+  var bar=bars.FirstOrDefault(b=>b.w==Window.GetWindow(target));
+  var tiles=Child(body,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
+  Action<Panel,string,string,string,Action> shortcut=(parent,code,title,detail,run)=>{
+   var button=ActionButton(parent,"",()=>{CloseCard();run();});
+   button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+   button.Padding=new Thickness(12,10,12,10);
+   HintButton(button,title);
+   var line=new DockPanel();button.Content=line;
+   var icon=Glyph(code,17);icon.Foreground=Paint(Accent);
+   Child(line,new Border{Child=icon,Background=Paint(Accent,.12),Width=32,Height=32,CornerRadius=new CornerRadius(10),Margin=new Thickness(0,0,10,0)});
+   if(detail==null){
+    var arrow=Child(line,Glyph("\uE76C",11));arrow.Opacity=.6;DockPanel.SetDock(arrow,Dock.Right);
+    Single(line,title,14);
+   }else{
+    var labels=Child(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center});
+    Single(labels,title,14,true);
+    var sub=Single(labels,detail,12);sub.Opacity=.68;sub.Margin=new Thickness(0,3,0,0);
+   }
+  };
+  shortcut(tiles,"\uE767","Звук","Микшер и вход",()=>Sound(target));
+  shortcut(tiles,"\uE701","Сеть","Wi-Fi и Ethernet",()=>Open("ms-settings:network-status"));
+  shortcut(tiles,"\uE702","Bluetooth","Устройства",()=>Open("ms-settings:bluetooth"));
+  shortcut(tiles,"\uE706","Экран","Яркость и цвет",()=>Open("ms-settings:display"));
+  Child(body,new Border{Height=1,Margin=new Thickness(6,10,6,10),Background=Paint("#22FFFFFF")});
+  shortcut(body,"\uE70F","Редактор панели",null,()=>Settings(0,bar));
+  shortcut(body,"\uE9D9","Диспетчер задач",null,()=>Open("taskmgr.exe"));
+  shortcut(body,"\uE7F4","Показать рабочий стол",null,()=>{dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();});
  }
  void SwitchIcons(){
   MarkIcons(false);
@@ -144,6 +164,29 @@ internal sealed partial class Aura {
  }
  sealed partial class Bar {
   void Click(string name,Action action){Btn(name).Click+=delegate{try{action();}catch(Exception e){Log(e);Error(e.Message);}};}
+  ContextMenu PanelMenu(Point point){
+   var menu=new ContextMenu{MinWidth=266};
+   var row=Find<StackPanel>("Apps");
+   double edge;
+   int slot=row.IsVisible&&point.X>=0&&point.X<=row.ActualWidth&&point.Y>=0&&point.Y<=row.ActualHeight
+    ?InsertionSlot(row,point.X,out edge):-1;
+   var before=slot>=0&&slot<a.items.Count?a.items[slot]:null;
+   Action section=()=>menu.Items.Add(new Separator{Style=(Style)w.Resources["PanelMenuRule"]});
+   Menu(menu,"Редактировать панель",()=>a.Settings(0,this),"\uE70F");
+   Menu(menu,"Закрепить приложение…",a.AddPin,"\uE718");
+   Menu(menu,"Добавить разделитель",()=>a.Divider(before,false),"\uE8A7");
+   section();
+   Menu(menu,"Буфер обмена",()=>AuraNative.ShellShortcut(0),"\uE77F");
+   Menu(menu,"Рабочие столы",AuraNative.TaskView,"\uE7C4");
+   Menu(menu,"Предыдущий рабочий стол",()=>AuraNative.ShellShortcut(-1),"\uE72B");
+   Menu(menu,"Следующий рабочий стол",()=>AuraNative.ShellShortcut(1),"\uE72A");
+   section();
+   Menu(menu,"Диспетчер задач",()=>Open("taskmgr.exe"),"\uE9D9");
+   Menu(menu,"Параметры Windows",()=>Open("ms-settings:taskbar"),"\uE713");
+   section();
+   Menu(menu,a.demo?"Завершить проверку":"Вернуть панель Windows",()=>{if(!a.demo)Startup=false;a.Quit();},"\uE7E2");
+   return menu;
+  }
   void Wire(){
    WireInsertion();
    Click("Settings",()=>a.OpenSettings(this));Click("Stats",()=>a.Stats(E("Stats")));
@@ -214,13 +257,7 @@ internal sealed partial class Aura {
    w.MouseRightButtonUp+=(s,e)=>{
     if(e.Handled)return;e.Handled=true;
     if(E("Language").IsMouseOver){Open("ms-settings:regionlanguage");return;}
-    var menu=new ContextMenu();
-    Menu(menu,"Редактировать панель",()=>a.Settings(0,this));Menu(menu,"Закрепить приложение…",a.AddPin);
-    Menu(menu,"Буфер обмена",()=>AuraNative.ShellShortcut(0));Menu(menu,"Рабочие столы",AuraNative.TaskView);
-    Menu(menu,"Предыдущий рабочий стол",()=>AuraNative.ShellShortcut(-1));Menu(menu,"Следующий рабочий стол",()=>AuraNative.ShellShortcut(1));
-    Menu(menu,"Диспетчер задач",()=>Open("taskmgr.exe"));Menu(menu,"Параметры Windows",()=>Open("ms-settings:taskbar"));
-    Menu(menu,a.demo?"Завершить проверку":"Вернуть панель Windows",()=>{if(!a.demo)Startup=false;a.Quit();});
-    ShowMenu(menu,w);
+    ShowMenu(PanelMenu(e.GetPosition(E("Apps"))),w);
    };
    if(a.demo)w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)a.Quit();};
   }
