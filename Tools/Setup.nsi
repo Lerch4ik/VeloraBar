@@ -1,0 +1,131 @@
+Unicode true
+RequestExecutionLevel user
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "x64.nsh"
+!define VERSION "1.0 beta 129"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VeloraBar"
+!define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
+!define MUI_ICON "..\Source\Assets\VeloraBar.ico"
+!define MUI_UNICON "..\Source\Assets\VeloraBar.ico"
+Name "VeloraBar"
+OutFile "..\dist\VeloraBar-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\VeloraBar\Installed"
+SetCompressor /SOLID lzma
+BrandingText "VeloraBar  ${VERSION}"
+Var ParentPID
+!define MUI_WELCOMEPAGE_TITLE "Установка VeloraBar"
+!define MUI_WELCOMEPAGE_TEXT "Панель задач для Windows 11 x64.$\r$\n$\r$\nПриложение установится для текущего пользователя. В меню «Пуск» появится ярлык VeloraBar.$\r$\n$\r$\nПеред установкой закрой предыдущую версию. Если используешь переносную копию, отключи её автозапуск."
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\VeloraBar.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Запустить VeloraBar"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Russian"
+
+Function SkipOnUpdate
+  StrCmp $ParentPID "" +2
+  Abort
+FunctionEnd
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "Нужна Windows 11 x64." /SD IDOK
+    Abort
+  ${EndIf}
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\VeloraBar\Installed"
+  ${GetParameters} $0
+  ${GetOptions} $0 "/UPDATE=" $ParentPID
+  ${If} ${Errors}
+    StrCpy $ParentPID ""
+  ${EndIf}
+  ${If} $ParentPID != ""
+    SetAutoClose true
+    System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i $ParentPID) p.r1'
+    ${If} $1 != 0
+      System::Call 'kernel32::WaitForSingleObject(p r1, i 20000)'
+      System::Call 'kernel32::CloseHandle(p r1)'
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; Check both executables before changing any files. The guard exits after the panel.
+!macro CheckClosed File
+  ${If} ${FileExists} "${File}"
+    StrCpy $2 20
+    ${Do}
+      System::Call 'kernel32::CreateFileW(w "${File}", i 0x40000000, i 7, p 0, i 3, i 128, p 0) p.r1'
+      ${If} $1 != -1
+        System::Call 'kernel32::CloseHandle(p r1)'
+        ${ExitDo}
+      ${EndIf}
+      Sleep 100
+      IntOp $2 $2 - 1
+      ${If} $2 == 0
+        MessageBox MB_ICONSTOP "Закрой VeloraBar и повтори попытку. Файлы приложения заняты." /SD IDOK
+        Abort
+      ${EndIf}
+    ${Loop}
+  ${EndIf}
+!macroend
+
+Section
+  SetShellVarContext current
+  !insertmacro CheckClosed "$INSTDIR\VeloraBar.exe"
+  !insertmacro CheckClosed "$INSTDIR\System\VeloraGuard.exe"
+  SetOutPath "$INSTDIR"
+  File "..\bin\VeloraBar.exe"
+  File "..\bin\README.txt"
+  SetOutPath "$INSTDIR\System"
+  File "..\bin\System\VeloraGuard.exe"
+  SetOutPath "$INSTDIR\Data"
+  File "..\bin\Data\Panel.xaml" "..\bin\Data\Theme.xaml" "..\bin\Data\Depth.xaml"
+  SetOutPath "$INSTDIR\Tools"
+  File "..\bin\Tools\Check.cmd" "..\bin\Tools\Demo.cmd" "..\bin\Tools\Restore.cmd" "..\bin\Tools\Switch.cmd" "..\bin\Tools\WindowsPanel.cmd"
+  SetOutPath "$INSTDIR"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\VeloraBar.lnk" "$INSTDIR\VeloraBar.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "VeloraBar"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\VeloraBar.exe"
+  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+  ${If} $ParentPID != ""
+    Exec '"$INSTDIR\VeloraBar.exe"'
+  ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  !insertmacro CheckClosed "$INSTDIR\VeloraBar.exe"
+  !insertmacro CheckClosed "$INSTDIR\System\VeloraGuard.exe"
+  ReadRegStr $0 HKCU "${RUN}" "VeloraBarInstalled"
+  ${If} $0 == '"$INSTDIR\VeloraBar.exe" -Login'
+    DeleteRegValue HKCU "${RUN}" "VeloraBarInstalled"
+  ${EndIf}
+  DeleteRegKey HKCU "${KEY}"
+  Delete "$SMPROGRAMS\VeloraBar.lnk"
+  Delete "$INSTDIR\VeloraBar.exe"
+  Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\System\VeloraGuard.exe"
+  Delete "$INSTDIR\Data\Depth.xaml"
+  Delete "$INSTDIR\Data\Theme.xaml"
+  Delete "$INSTDIR\Data\Panel.xaml"
+  Delete "$INSTDIR\Tools\Check.cmd"
+  Delete "$INSTDIR\Tools\Demo.cmd"
+  Delete "$INSTDIR\Tools\Restore.cmd"
+  Delete "$INSTDIR\Tools\Switch.cmd"
+  Delete "$INSTDIR\Tools\WindowsPanel.cmd"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR\Tools"
+  RMDir "$INSTDIR\System"
+  RMDir "$INSTDIR\Data"
+  RMDir "$INSTDIR"
+SectionEnd

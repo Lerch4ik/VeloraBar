@@ -16,24 +16,18 @@ if not exist "%WINMD%" (
 set "OUT=..\bin"
 if not exist "%OUT%" mkdir "%OUT%"
 if not exist "%OUT%" exit /b 1
+for %%D in (Data System Tools) do if not exist "%OUT%\%%D" mkdir "%OUT%\%%D"
 set "COMMON=/nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 /noconfig /nostdlib /lib:"%FX%" /r:mscorlib.dll,System.dll,System.Core.dll"
-"%CSC%" %COMMON% /out:"%OUT%\VeloraGuard.exe" Shell\Guard.cs Shell\ShellIntegration.cs Shell\Desktop.cs
+"%CSC%" %COMMON% /out:"%OUT%\System\VeloraGuard.exe" Shell\Guard.cs Shell\ShellIntegration.cs Shell\Desktop.cs
 if errorlevel 1 exit /b 1
-"%CSC%" %COMMON% /out:"%OUT%\VeloraBar.exe" /r:"%WINMD%" /r:"%FX%\Facades\System.Runtime.dll" /r:"%FX%\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" /r:System.IO.Compression.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Management.dll,System.Net.Http.dll,System.Web.Extensions.dll,System.Xml.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationTypes.dll,UIAutomationClient.dll /main:Aura /recurse:*.cs
+"%CSC%" %COMMON% /out:"%OUT%\VeloraBar.exe" /r:"%WINMD%" /r:"%FX%\Facades\System.Runtime.dll" /r:"%FX%\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" /r:System.IO.Compression.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Management.dll,System.Net.Http.dll,System.Web.Extensions.dll,System.Xml.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationTypes.dll,UIAutomationClient.dll /win32icon:Assets\VeloraBar.ico /main:Aura /recurse:*.cs
 if errorlevel 1 exit /b 1
-rem A release ZIP already has the scripts and README next to Source.
-set "SCRIPTS=..\Scripts"
-set "DOCS=..\Docs"
-set "UI=UI"
-if not exist "%SCRIPTS%\Start.cmd" set "SCRIPTS=.."
-if not exist "%DOCS%\README.txt" set "DOCS=.."
-if not exist "%UI%\Panel.xaml" set "UI=.."
-for %%F in (Start Demo Check Install Restore Switch WindowsPanel) do (
- copy /y "%SCRIPTS%\%%F.cmd" "%OUT%\" >nul || exit /b 1
+for %%F in (Demo Check Restore Switch WindowsPanel) do (
+ copy /y "..\Scripts\%%F.cmd" "%OUT%\Tools\" >nul || exit /b 1
 )
 for %%F in (Panel Depth Theme) do (
- copy /y "%UI%\%%F.xaml" "%OUT%\" >nul || exit /b 1
+ copy /y "UI\%%F.xaml" "%OUT%\Data\" >nul || exit /b 1
 )
-copy /y "%DOCS%\README.txt" "%OUT%\" >nul || exit /b 1
-echo Build complete. Run bin\Check.cmd from the project root.
+copy /y "..\Docs\QuickStart.txt" "%OUT%\README.txt" >nul || exit /b 1
+echo Build complete. Run bin\Tools\Check.cmd from the project root.
 exit /b 0

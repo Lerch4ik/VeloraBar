@@ -58,7 +58,7 @@ internal sealed partial class Aura {
   var grid=Child(list,new UniformGrid{Columns=5});
   ActionButton(list,"Повторить",()=>{CloseCard();Overflow(b);});
   ActionButton(list,"Параметры панели Windows",()=>Open("ms-settings:taskbar"));
-  ActionButton(list,"Скопировать диагностику",()=>{Clipboard.SetText("VeloraBar 128 · Трей · "+reason);status.Text="Диагностика скопирована";});
+  ActionButton(list,"Скопировать диагностику",()=>{Clipboard.SetText("VeloraBar 129 · Трей · "+reason);status.Text="Диагностика скопирована";});
   try{
    var entries=await Task.Run(()=>TrayEntries());
    if(card!=w)return;

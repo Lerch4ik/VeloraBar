@@ -11,12 +11,12 @@ using System.Web.Script.Serialization;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class UpdatePackage {
- internal const int Build=128;
+ internal const int Build=129;
  internal const string Repo="Lerch4ik/VeloraBar";
  const int Limit=16*1024*1024;
  internal int Version;
  internal string Url,Digest;
- internal static UpdatePackage Select(string text){
+ internal static UpdatePackage Select(string text,bool installed=false){
   var release=new JavaScriptSerializer().Deserialize<Map>(text);
   if(!false.Equals(release["draft"])||!false.Equals(release["prerelease"]))throw new InvalidDataException("Версия не опубликована.");
   var tag=(string)release["tag_name"];
@@ -24,7 +24,7 @@ internal sealed class UpdatePackage {
   if(!m.Success)throw new InvalidDataException("Неизвестная версия VeloraBar.");
   int number=int.Parse(m.Groups[1].Value);
   if(number<=Build)return null;
-  var file="VeloraBar-Win11-"+tag+".zip";
+  var file=installed?"VeloraBar-Setup.exe":"VeloraBar-Portable.zip";
   foreach(Map asset in (System.Collections.IEnumerable)release["assets"]){
    if((string)asset["name"]!=file)continue;
    string url="https://github.com/"+Repo+"/releases/download/"+tag+"/"+file;
@@ -56,22 +56,33 @@ internal sealed class UpdatePackage {
    throw new IOException("Слишком много перенаправлений.");
   }
  }
- internal static async Task<UpdatePackage> Latest(){
+ internal static async Task<UpdatePackage> Latest(bool installed){
   var api="https://api.github.com/repos/"+Repo;
   var info=new JavaScriptSerializer().Deserialize<Map>(Encoding.UTF8.GetString(await Fetch(api,512*1024).ConfigureAwait(false)));
   if(Convert.ToInt64(((Map)info["owner"])["id"])!=163652303||!Repo.Equals(info["full_name"]))
    throw new InvalidDataException("Владелец репозитория изменился.");
-  return Select(Encoding.UTF8.GetString(await Fetch(api+"/releases/latest",1024*1024).ConfigureAwait(false)));
+  return Select(Encoding.UTF8.GetString(await Fetch(api+"/releases/latest",1024*1024).ConfigureAwait(false)),installed);
  }
  internal async Task<string> Download(string root,string[] files){
   var data=await Fetch(Url,Limit).ConfigureAwait(false);
   return Extract(data,root,files);
  }
- internal string Extract(byte[] data,string root,string[] files){
+ internal async Task<string> DownloadInstaller(string root){
+  var data=await Fetch(Url,Limit).ConfigureAwait(false);
+  Verify(data);
+  Directory.CreateDirectory(root);
+  var path=Path.Combine(root,"VeloraBar-Setup-"+Guid.NewGuid().ToString("N")+".exe");
+  using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write))output.Write(data,0,data.Length);
+  return path;
+ }
+ void Verify(byte[] data){
   using(var sha=SHA256.Create()){
    if(Digest!="sha256:"+BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant())
     throw new InvalidDataException("Контрольная сумма архива не совпала. Обновление отменено.");
   }
+ }
+ internal string Extract(byte[] data,string root,string[] files){
+  Verify(data);
   var folder=Path.Combine(root,"beta"+Version+"-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(folder);
   try{
@@ -81,6 +92,7 @@ internal sealed class UpdatePackage {
     foreach(var file in files){
      var entry=zip.GetEntry("VeloraBar/"+file);
      if(entry==null||entry.Length<=0||entry.Length>remaining)throw new InvalidDataException("Повреждён файл "+file);
+     Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder,file)));
      using(var src=entry.Open())
      using(var dst=new FileStream(Path.Combine(folder,file),FileMode.CreateNew,FileAccess.Write)){
       int n;

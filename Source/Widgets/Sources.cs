@@ -39,7 +39,7 @@ internal sealed partial class Aura {
   var handler=new HttpClientHandler{AutomaticDecompression=System.Net.DecompressionMethods.GZip|System.Net.DecompressionMethods.Deflate,
    UseCookies=false,AllowAutoRedirect=false};
   var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7),MaxResponseContentBufferSize=1048576};
-  client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta128 (Windows 11; desktop weather widget)");
+  client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta129 (Windows 11; desktop weather widget)");
   client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
   return client;
  });

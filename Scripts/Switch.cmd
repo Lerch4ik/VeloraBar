@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 if not exist "VeloraBar.exe" (echo Extract the complete archive first. & pause & exit /b 1)
-start "" "%~dp0VeloraBar.exe" -SwitchPanel
+start "" "%CD%\VeloraBar.exe" -SwitchPanel
 exit /b %errorlevel%

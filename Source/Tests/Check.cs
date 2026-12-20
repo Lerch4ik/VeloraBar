@@ -154,7 +154,7 @@ internal sealed partial class Aura {
  static int SelfCheck(){
   AuraNative.EnableDpi();
   LogicTests.Run();
-  if(!File.Exists(Path.Combine(Dir,"VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
+  if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
   var view=Load("Depth");view.Close();

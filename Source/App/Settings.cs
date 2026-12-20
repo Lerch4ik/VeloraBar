@@ -47,7 +47,7 @@ internal sealed partial class Aura {
   var close=ActionButton(top,"×",w.Close);DockPanel.SetDock(close,Dock.Right);
   search=Child(top,new TextBox{Width=221,ToolTip="Поиск по разделам   ·   Ctrl + F",VerticalContentAlignment=VerticalAlignment.Center,MaxLength=70});DockPanel.SetDock(search,Dock.Right);
   var find=Label(top,"Поиск",13);DockPanel.SetDock(find,Dock.Right);find.Opacity=.65;
-  var brand=Label(top,"VELORABAR    /    128",13,true);brand.Foreground=Paint(Accent);brand.Width=182;brand.Cursor=Cursors.SizeAll;brand.MouseLeftButtonDown+=delegate{w.DragMove();};
+  var brand=Label(top,"VELORABAR    /    129",13,true);brand.Foreground=Paint(Accent);brand.Width=182;brand.Cursor=Cursors.SizeAll;brand.MouseLeftButtonDown+=delegate{w.DragMove();};
   pageTitle=Label(top,"",24,true);pageTitle.TextWrapping=TextWrapping.NoWrap;pageTitle.TextTrimming=TextTrimming.CharacterEllipsis;pageTitle.MouseLeftButtonDown+=delegate{w.DragMove();};
   var foot=Child(root,new DockPanel{Margin=new Thickness(0,13,0,0)});DockPanel.SetDock(foot,Dock.Bottom);
   Action commit=()=>{
@@ -327,7 +327,7 @@ internal sealed partial class Aura {
     SliderRow("Скругление значка",o,"TileRadius",0,20,10," пкс");
     Heading("Диагностика");
     Hint("Клавиша Win · "+(winTap==null?"управляет Windows":winTap.Status));
-    Label(content,"Панели и переключение окон · beta 128",15,true);
+    Label(content,"Панели и переключение окон · beta 129",15,true);
     Hint("Здесь видны последние действия с окнами за этот запуск. Можно выделить и скопировать текст.");
     var report=Child(content,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=13,
      MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

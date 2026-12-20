@@ -51,7 +51,7 @@ internal sealed partial class Aura {
   }
  }
  Window Frame(string title,double width,bool round=true){
-  if(styles==null)styles=(ResourceDictionary)XamlReader.Parse(File.ReadAllText(Path.Combine(Dir,"Theme.xaml")));
+  if(styles==null)styles=(ResourceDictionary)XamlReader.Parse(File.ReadAllText(ResourceFile("Theme.xaml")));
   var w=new Window{Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Topmost=true,Width=width,SizeToContent=SizeToContent.Height,Background=Paint(Surface),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),FontSize=14,UseLayoutRounding=true};
   w.Resources.MergedDictionaries.Add(styles);w.Resources["Accent"]=Paint(Accent);
   if(round)w.SourceInitialized+=delegate{AuraDesk.RoundPreview(new WindowInteropHelper(w).Handle);};

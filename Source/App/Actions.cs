@@ -55,7 +55,7 @@ internal sealed partial class Aura {
   foreach(string name in new[]{"wallpaper32","wallpaper64","wallpaper_engine"})foreach(var proc in Process.GetProcessesByName(name)){live=true;proc.Dispose();}
   var cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Windows\Themes\TranscodedWallpaper");
   settings.Topmost=false;
-  try{new AuraDepth().Edit(settings,Path.Combine(Dir,"Depth.xaml"),demo?"":DepthFile,new[]{Wallpaper,cache},live,bars.First(b=>b.primary).w,plain);}
+  try{new AuraDepth().Edit(settings,ResourceFile("Depth.xaml"),demo?"":DepthFile,new[]{Wallpaper,cache},live,bars.First(b=>b.primary).w,plain);}
   finally{if(settings!=null)settings.Topmost=true;}
  }
  void Stats(FrameworkElement target){
@@ -182,7 +182,7 @@ internal sealed partial class Aura {
      a.Defer("Громкость "+key,850,()=>Show("VolumeHud",false),true);}catch{}
    };
    E("ScreenDrop").Drop+=(s,e)=>{
-    if(a.drag==null||!e.Data.GetDataPresent("Aura128.Item"))return;
+    if(a.drag==null||!e.Data.GetDataPresent("Aura129.Item"))return;
     e.Handled=true;var wins=a.drag.windows;
     if(wins.Count==1)a.Move(wins[0],this);
     else{var menu=new ContextMenu();foreach(var ptr in wins)Menu(menu,a.titles[ptr.ToInt64()],()=>a.Move(ptr,this));ShowMenu(menu,w);}

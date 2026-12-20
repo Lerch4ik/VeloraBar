@@ -41,11 +41,20 @@ internal sealed partial class Aura {
   updating=true;button.IsEnabled=false;button.Content="Проверяю…";
   status.Text="Поиск версии на GitHub";
   try{
-   var release=await Task.Run(()=>UpdatePackage.Latest());
+   var release=await Task.Run(()=>UpdatePackage.Latest(Installed));
    if(ending||settings!=owner)return;
    if(release==null){status.Text="Установлена последняя версия";return;}
    button.Content="Загрузка…";status.Text="Устанавливаю beta "+release.Version;
    var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
+   if(Installed){
+    var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
+    if(ending||settings!=owner){File.Delete(setup);return;}
+    commit();
+    using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=root})){
+     if(installer==null)throw new IOException("Не удалось запустить установщик.");
+    }
+    Quit();return;
+   }
    var target=await Task.Run(()=>release.Download(root,RuntimeFiles()));
    if(ending||settings!=owner){Directory.Delete(target,true);return;}
    commit();

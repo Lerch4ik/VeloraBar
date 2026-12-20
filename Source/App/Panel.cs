@@ -16,7 +16,7 @@ internal sealed partial class Aura {
  [DllImport("user32.dll")]static extern bool UnhookWinEvent(IntPtr hook);
  readonly List<IntPtr> hooks=new List<IntPtr>();
  WinEvent listener;
- static Window Load(string name){return (Window)XamlReader.Parse(File.ReadAllText(Path.Combine(Dir,name+".xaml")));}
+ static Window Load(string name){return (Window)XamlReader.Parse(File.ReadAllText(ResourceFile(name+".xaml")));}
  static Visibility V(bool on){return on?Visibility.Visible:Visibility.Collapsed;}
  static Brush Paint(string hex,double opacity=1){
   var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)){Opacity=Math.Max(0,Math.Min(1,opacity))};brush.Freeze();return brush;
