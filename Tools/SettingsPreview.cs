@@ -12,6 +12,14 @@ internal sealed partial class Aura {
   var panel=new Bar(a,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));a.bars.Add(panel);panel.Style();
   a.Settings(0);
   var w=a.settings;
+  a.CheckSettings();
+  a.Navigate(0);
+  a.TestChoice("Стекло",()=>a.C.N("Skin",1,0,5)==2);
+  a.TestChoice("Плавающий",()=>a.C.N("Skin",1,0,5)==1);
+  a.Navigate(1,1);a.TestChoice("Пульс",()=>a.C.N("IconEffect",0,0,5)==2);
+  if(a.p.options.ContainsKey("Skin"))throw new Exception("Draft isolation failed");
+  File.AppendAllText("update.txt","\nSettings checks passed: "+a.controlsChecked.Count);
+
   Action<string> save=name=>{
    w.UpdateLayout();
    var root=(FrameworkElement)w.Content;
@@ -33,7 +41,14 @@ internal sealed partial class Aura {
 }
 class PreviewEntry {
  [STAThread] static int Main(){
-  try{var pkg=UpdatePackage.Latest(false).GetAwaiter().GetResult(); File.WriteAllText("update.txt",pkg==null?"Current":"Available "+pkg.Version);}
+  try{
+   UpdatePackage.ConfigureHttps();
+   var pkg=UpdatePackage.Latest(false).GetAwaiter().GetResult();
+   File.WriteAllText("update.txt",pkg==null?"Current":"Available "+pkg.Version);
+   var data=UpdatePackage.FetchOnce("https://api.github.com/repos/"+UpdatePackage.Repo+"/releases/latest",1024*1024,true).GetAwaiter().GetResult();
+   UpdatePackage.Select(System.Text.Encoding.UTF8.GetString(data));
+   File.AppendAllText("update.txt","\nTLS 1.2 request OK");
+  }
   catch(Exception e){File.WriteAllText("update.txt",e.ToString());}
   try{Aura.CaptureSettings();return 0;}
   catch(Exception e){File.WriteAllText("failure.txt",e.ToString());return 1;}
