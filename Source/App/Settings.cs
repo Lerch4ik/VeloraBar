@@ -9,17 +9,6 @@ using System.Windows.Input;
 using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class Aura {
- static readonly string[] pages={"Панель","Значки и окна","Сценарии","Музыка и звук","Часы и погода","Устройства","Профили","Дополнительно"};
- static readonly string[] searchWords={
-  "экран монитор расположение стиль цвет высота отступ плотность виджеты блоки размеры стекло скругление прозрачность windows штатная стандартная язык раскладка скрытие",
-  "открытие миниатюры анимации превью приложения папки discord дискорд",
-  "игры адаптивный рабочий стол ярлыки ночь скрытие браузер экономия",
-  "трек обложка визуализатор полосы микшер звук индикатор громкость перемотка",
-  "дата обои глубина город погода секунды время",
-  "заряд батарея мышь уведомления процент порог",
-  "сброс сохранить экспорт импорт тема",
-  "автозапуск система окна производительность расход память диагностика процессор пуск фокус переключение",
- };
  static readonly string[] widgetNames={"Hub","Stats","PlayerCapsule","Weather","Start","Apps","Add","TrayArrow","Language","Network","Sound","PowerBox","Devices","Recycle","DesktopIcons","CalendarButton","Settings"};
  static readonly string[] widgetLabels={"Управление","Нагрузка","Музыка","Погода","Пуск","Приложения","Добавление","Трей","Раскладка","Сеть","Звук","Батарея ноутбука","Устройства","Корзина","Ярлыки","Часы","Настройки"};
  int page;string screen="main",block="Center";
@@ -31,25 +20,18 @@ internal sealed partial class Aura {
  bool enableRun,pinsImported,separateSettings;
  void SelectBlock(Bar b,string id){
   if(settings==null)return;
-  screen=b.key;block=id;RefreshPage();
+  screen=b.key;block=id;search.Clear();Navigate(0,1);
  }
  void Settings(int section,Bar origin=null){
   CloseLauncher();
   CloseCard();
-  if(settings!=null){if(origin!=null)screen=origin.key;search.Clear();settings.Activate();Page(section);return;}
+  int initial=section==4?2:section==1&&origin!=null?3:0;
+  if(settings!=null){if(origin!=null)screen=origin.key;search.Clear();settings.WindowState=WindowState.Normal;settings.Activate();Navigate(section,initial);return;}
   screen=origin==null?"main":origin.key;
   draft=p.Copy();enableRun=Startup;pinsImported=false;
   var area=SystemParameters.WorkArea;
-  var w=settings=Frame("Настройки VeloraBar",Math.Min(1020,area.Width-18));
-  w.SizeToContent=SizeToContent.Manual;w.Height=Math.Min(754,area.Height-18);w.WindowStartupLocation=WindowStartupLocation.CenterScreen;w.ShowInTaskbar=true;
-  var root=new DockPanel{Margin=new Thickness(21,17,21,16)};w.Content=root;
-  var top=Child(root,new DockPanel{LastChildFill=true,Margin=new Thickness(0,0,0,16),Background=Brushes.Transparent});DockPanel.SetDock(top,Dock.Top);
-  var close=ActionButton(top,"×",w.Close);DockPanel.SetDock(close,Dock.Right);
-  search=Child(top,new TextBox{Width=221,ToolTip="Поиск по разделам   ·   Ctrl + F",VerticalContentAlignment=VerticalAlignment.Center,MaxLength=70});DockPanel.SetDock(search,Dock.Right);
-  var find=Label(top,"Поиск",13);DockPanel.SetDock(find,Dock.Right);find.Opacity=.65;
-  var brand=Label(top,"VELORABAR    /    129",13,true);brand.Foreground=Paint(Accent);brand.Width=182;brand.Cursor=Cursors.SizeAll;brand.MouseLeftButtonDown+=delegate{w.DragMove();};
-  pageTitle=Label(top,"",24,true);pageTitle.TextWrapping=TextWrapping.NoWrap;pageTitle.TextTrimming=TextTrimming.CharacterEllipsis;pageTitle.MouseLeftButtonDown+=delegate{w.DragMove();};
-  var foot=Child(root,new DockPanel{Margin=new Thickness(0,13,0,0)});DockPanel.SetDock(foot,Dock.Bottom);
+  var w=settings=Frame("Настройки VeloraBar",Math.Min(1090,area.Width-18));
+  w.SizeToContent=SizeToContent.Manual;w.Height=Math.Min(770,area.Height-18);w.WindowStartupLocation=WindowStartupLocation.CenterScreen;w.ShowInTaskbar=true;
   Action commit=()=>{
    bool startupBefore=Startup;
    var old=p;
@@ -58,39 +40,13 @@ internal sealed partial class Aura {
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
   };
-  var save=ActionButton(foot,"Готово",()=>{commit();w.Close();});save.Background=Paint(Accent,.34);save.MinWidth=119;DockPanel.SetDock(save,Dock.Right);
-  var cancel=ActionButton(foot,"Отмена",w.Close);DockPanel.SetDock(cancel,Dock.Right);
-  scope=Label(foot,"",13);scope.Opacity=.72;
-  var side=Child(root,new DockPanel{Width=183,Margin=new Thickness(0,0,15,0)});DockPanel.SetDock(side,Dock.Left);
-  var leave=ActionButton(side,demo?"Завершить демо":"Вернуть Windows",()=>{if(!demo)Startup=false;Quit();});DockPanel.SetDock(leave,Dock.Bottom);leave.Foreground=Brushes.LightSalmon;
-  var status=Label(side,"",12);status.Opacity=.8;DockPanel.SetDock(status,Dock.Bottom);
-  var update=ActionButton(side,"Обновить",()=>{});DockPanel.SetDock(update,Dock.Bottom);
-  update.ToolTip="Сохранить настройки и перезапустить VeloraBar, если вышла новая версия";
-  update.Background=Paint(Accent,.24);update.IsEnabled=!demo&&!checking;
-  update.Click+=delegate{UpdateAura(w,update,status,commit);};
-  var notes=ActionButton(side,"Что нового",()=>ReleaseNotes(false));DockPanel.SetDock(notes,Dock.Bottom);
-  nav=new StackPanel();
-  Child(side,new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-  for(int n=0;n<pages.Length;n++){int i=n;var btn=ActionButton(nav,pages[n],()=>Page(i));btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Margin=new Thickness(0,3,7,3);btn.Padding=new Thickness(12,12,8,12);}
-  content=new StackPanel{Margin=new Thickness(6,0,11,0)};
-  view=Child(root,new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-  w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}};
-  search.TextChanged+=delegate{
-   var q=search.Text.Trim().ToLowerInvariant();
-   int match=-1;
-   for(int i=0;i<pages.Length;i++){
-    bool found=(pages[i].ToLowerInvariant()+" "+searchWords[i]).Contains(q);
-    nav.Children[i].Visibility=V(found);if(found&&match<0)match=i;
-   }
-   if(match<0){editing=false;displayList=null;foreach(var bar in bars)bar.Style();content.Children.Clear();pageTitle.Text="Ничего не найдено";Hint("Попробуй «звук», «погода» или «экран».");return;}
-   if(nav.Children[page].Visibility!=Visibility.Visible||q==""||content.Children.Count<=1)Page(q==""?page:match);
-  };
+  SettingsLayout(w,commit);
   w.Closed+=delegate{
-   displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
+   tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
    if(ending)return;
    ApplyPanelMode();ConfigureWin();UpdateWall();Motion();Displays();StartMedia();Idle();Weather();Clock();SetBadges();Tasks(true);ScanDevices();
   };
-  Page(section);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
+  Navigate(section,initial);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
  }
  void Changed(){
   if(settings==null||checking)return;
@@ -98,9 +54,6 @@ internal sealed partial class Aura {
    if(settings==null)return;
    Motion();Displays();Clock();Progress();Meter();SetBadges();
   },true);
- }
- void Heading(string text){
-  var label=Label(content,text,16,true);label.Margin=new Thickness(5,16,5,7);label.Foreground=Paint(Accent);
  }
  void Hint(string text){var t=Label(content,text,13);t.Opacity=.72;t.LineHeight=20;}
  CheckBox Toggle(string title,string key,bool def=true,Map map=null,Panel owner=null){
@@ -111,11 +64,13 @@ internal sealed partial class Aura {
   return box;
  }
  Slider SliderRow(string title,Map source,string key,int min,int max,int def,string suffix=""){
-  var row=Child(content,new DockPanel{Margin=new Thickness(0,4,0,4)});
+  var row=Child(content,new DockPanel{Margin=new Thickness(0,6,0,6)});
   var caption=Label(row,title);caption.Width=177;
-  var val=Label(row,"",13,true);val.Width=65;val.TextAlignment=TextAlignment.Right;DockPanel.SetDock(val,Dock.Right);
+  var val=Label(null,"",13,true);val.Foreground=Paint(Accent);val.TextAlignment=TextAlignment.Center;
+  var badge=Child(row,new Border{CornerRadius=new CornerRadius(8),Width=78,Background=Paint(Accent,.1),Child=val,Margin=new Thickness(5,0,5,0)});
+  DockPanel.SetDock(badge,Dock.Right);
   double initial=Profile.Number(source,key,Math.Max(min,Math.Min(max,def)),min,max);
-  var s=Child(row,new Slider{Minimum=min,Maximum=max,TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=initial,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,3,8,3)});
+  var s=Child(row,new Slider{Style=(Style)settings.FindResource("MediaSlider"),Minimum=min,Maximum=max,TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=initial,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,3,8,3)});
   val.Text=initial+suffix;s.ValueChanged+=delegate{source[key]=(int)s.Value;val.Text=s.Value+suffix;
    if(key.EndsWith(":alpha")){
     if(!checking)foreach(var b in bars)if(b.key==screen)b.PaintBackground();
@@ -128,10 +83,10 @@ internal sealed partial class Aura {
   for(int i=0;i<names.Length;i++){
    int index=i;
    var b=ActionButton(row,names[i],()=>{
-    foreach(Button it in row.Children)it.Background=Paint("#13FFFFFF");
-    ((Button)row.Children[index]).Background=Paint(Accent,.32);change(index);Changed();
+    for(int k=0;k<row.Children.Count;k++)MarkChoice((Button)row.Children[k],k==index);
+    change(index);Changed();
    });b.Padding=new Thickness(6,10,6,10);
-   if(i==selected)b.Background=Paint(Accent,.32);
+   ChoiceFace(b,names,i);MarkChoice(b,i==selected);
    if(checking)choiceChecks[names[i]]=b;
   }
  }
@@ -146,23 +101,19 @@ internal sealed partial class Aura {
  }
  void Page(int i){
   if(settings==null)return;
-  page=i;editing=i==0;displayList=null;
-  pageTitle.Text=pages[i];content.Children.Clear();view.ScrollToTop();
-  for(int n=0;n<pages.Length;n++)((Button)nav.Children[n]).Background=Paint(n==page?Accent:"#00FFFFFF",n==page?.24:0);
-  scope.Text=demo?"Демо   ·   профиль не записывается":editing?"Перетащи виджет на панели. Колёсико меняет высоту блока.":"Изменения профиля сохранятся по кнопке «Готово».";
+  if(i!=page)part=0;
+  emptySearch=false;page=i;editing=i==0;displayList=null;
+  pageTitle.Text=pages[i];groups.Children.Clear();view.ScrollToTop();BuildTabs();
+  scope.Text=demo?"Демо · профиль не записывается":editing&&part==2?"Перетаскивай виджеты прямо на панели.":"«Готово» сохранит изменения   ·   Ctrl + S";
   foreach(var b in bars)b.Style();
   var s=C.studio;var o=C.options;
   switch(i){
    case 0:
     if(!checking&&!bars.Any(b=>b.key==screen))screen="main";
-    if(!demo){
-     var stock=Toggle("Штатная панель Windows с виджетами VeloraBar","WindowsPanel",false,C.data);
-     stock.Click+=delegate{RefreshPage();};
-     Hint(C.WindowsPanel?"Пуск, приложения, язык и трей остаются в Windows. Виджеты VeloraBar займут строку выше. Режим применится по кнопке «Готово».":"VeloraBar заменяет панель Windows. Переключение режима применится по кнопке «Готово».");
-    }
-    var display=displayList=Child(content,new WrapPanel());
+    var target=Child(groups,new StackPanel{Visibility=V(part==1||part==2),Margin=new Thickness(0,0,0,10)});
+    var display=displayList=Child(target,new WrapPanel());
     foreach(var bar in bars){
-     var btn=ActionButton(display,bar.primary?"Основной монитор":bar.key.Replace(@"\\.\DISPLAY","Экран "),()=>{screen=bar.key;Page(0);});
+     var btn=ActionButton(display,bar.primary?"Основной монитор":"Дополнительный · "+bar.key.Replace(@"\\.\DISPLAY","Экран "),()=>{screen=bar.key;Page(0);});
      if(screen==bar.key)btn.Background=Paint(Accent,.32);
     }
     var selectedBar=bars.Find(b=>b.key==screen);
@@ -171,29 +122,33 @@ internal sealed partial class Aura {
     string prefix=screen+":"+(separateSettings?block:"Shell")+":";
     Slider blockHeight=null;
     if(separateSettings){
-     Heading("Блоки на выбранном экране");
+     Heading("Фон блока",1);
      var keys=new[]{"Quick","Center","Tray"};
      Choice(new[]{"Слева","По центру","Справа"},Array.IndexOf(keys,block),n=>{block=keys[n];Page(0);});
      blockHeight=SliderRow("Высота блока",s,prefix+"height",46,h,Math.Max(46,h-6)," пкс");
      SliderRow("Скругление",s,prefix+"radius",0,32,C.N("PanelRadius",17,0,24)," пкс");
     }else{
-     Heading("Общий фон на выбранном экране");
+     Heading("Фон панели",1);
      Hint("Сейчас фон единый. Плотность меняется по всей ширине, настройки отдельных блоков сохраняются.");
     }
     SliderRow("Плотность фона",s,prefix+"alpha",0,100,C.DefaultDensity,"%");
     Hint("0 % — прозрачный фон, 100 % — непрозрачный. Яркость значков не меняется.");
-    Heading("Цвет этого экрана");
+    Heading("Оттенок панели",1);
     Choice(new[]{"Из темы","Индиго","Океан","Роза","Лес","Графит"},Profile.Number(s,screen+":hue",0,0,5),n=>s[screen+":hue"]=n);
     bool main=screen=="main";
-    Heading(main?"На основной панели":"На всех дополнительных панелях");
-    var widgets=Child(content,new UniformGrid{Columns=settings.Width<920?2:3});
+    Heading(main?"На основной панели":"На всех дополнительных панелях",2);
+    var widgets=Child(content,new UniformGrid{Columns=2});
     for(int j=0;j<widgetNames.Length;j++){
      string name=widgetNames[j];if(name=="PowerBox"&&!devices.ContainsKey("computer")&&!checking)continue;if(name=="Settings"&&main||C.WindowsPanel&&Profile.SuppliedByWindows(name))continue;
      Toggle(widgetLabels[j],Profile.WidgetKey(main,name),C.WidgetDefault(main,name),o,widgets);
     }
+    Heading("Другие параметры экрана",2);
     Toggle("Скрывать в полноэкранных приложениях",main?"FullHide":"ExtFullHide");
     if(!main&&!C.WindowsPanel){Toggle("Закреплённые приложения","ExtPins");Toggle("Окна со всех мониторов","ExtAll");Toggle("Скрывать штатную панель второго экрана","ExtHideNative");}
-    Heading("Общие размеры и стиль");
+    ActionButton(content,"Вернуть исходный порядок элементов",()=>{C.Zones=Profile.Normal;Changed();});
+    Heading("Стиль панели");
+    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.N("Skin",1,0,5),n=>{o["Skin"]=n;RefreshPage();});
+    Heading("Размеры и внешний вид");
     var barHeight=SliderRow("Высота панели",o,"BarHeight",48,76,64," пкс");
     barHeight.ValueChanged+=delegate{
      if(blockHeight==null)return;
@@ -201,24 +156,33 @@ internal sealed partial class Aura {
      blockHeight.Maximum=barHeight.Value;
      if(automatic){blockHeight.Value=Math.Max(46,barHeight.Value-6);s.Remove(prefix+"height");}
     };
-    SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
-    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.N("Skin",1,0,5),n=>{o["Skin"]=n;RefreshPage();});
-    Hint("В сплошном и компактном стилях нет отдельных подложек и нижнего отступа. Виджеты можно включить вручную в любом стиле.");
-    Toggle("Показывать панель на дополнительных мониторах","ExtraScreens");
+    if(C.N("Skin",1,0,5)==0||C.N("Skin",1,0,5)==3)Hint("У этого стиля единый фон без отступа снизу.");
+    else SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
     Toggle("Объединять блоки, если мало места","Merge",true,s);
-    Toggle("Показывать боковые виджеты при наведении","Minimal",false,s);
-    Toggle("Автоматически скрывать панель","AutoHide",false);
     Toggle("Подстраивать оттенок под системные обои","Adaptive",false,s);
-    ActionButton(content,"Вернуть исходный порядок элементов",()=>{C.Zones=Profile.Normal;Changed();});
+    Heading("Видимость панели",3);
+    Toggle("Автоматически скрывать панель","AutoHide",false);
+    Toggle("Показывать боковые виджеты при наведении","Minimal",false,s);
+    Toggle("Показывать панель на дополнительных мониторах","ExtraScreens");
+    if(!demo)Heading("Совместимость с Windows",3);
+    if(!demo){
+     var stock=Toggle("Штатная панель Windows с виджетами VeloraBar","WindowsPanel",false,C.data);
+     stock.Click+=delegate{RefreshPage();};
+     Hint(C.WindowsPanel?"Пуск, приложения, язык и трей остаются в Windows. Виджеты VeloraBar займут строку выше. Режим применится по кнопке «Готово».":"VeloraBar заменяет панель Windows. Переключение режима применится по кнопке «Готово».");
+    }
     break;
    case 1:
     Heading("Значки приложений");
     SliderRow("Размер",C.data,"iconSize",20,30,25," пкс");SliderRow("Расстояние",o,"Gap",0,10,2," пкс");
     Toggle("Рамка активного приложения","TileOutline",false);Toggle("Количество окон на значке","Badges");
-    Heading("Анимации");
+    SliderRow("Скругление значка",o,"TileRadius",0,20,10," пкс");
+    Heading("Движение при наведении",1);
     Toggle("Включить движение", "motion",true,C.data);
     Choice(new[]{"Подскок","Масштаб","Пульс","Наклон","Подъём","Без эффекта"},C.N("IconEffect",0,0,5),n=>o["IconEffect"]=n);
     SliderRow("Длительность",o,"Duration",60,400,155," мс");
+    SliderRow("Подъём значка",o,"Lift",0,5,4," пкс");
+    SliderRow("Увеличение",o,"ZoomPct",0,24,15,"%");
+    Heading("Запуск и перестановка",1);
     var launch=Child(content,new CheckBox{Content="Подсветка при запуске закреплённого приложения",IsChecked=C.N("LaunchEffect",0,0,5)!=5});
     launch.Click+=delegate{o["LaunchEffect"]=launch.IsChecked==true?0:5;Changed();};
     if(checking){
@@ -231,24 +195,27 @@ internal sealed partial class Aura {
      launch.IsChecked=C.N("LaunchEffect",0,0,5)!=5;controlsChecked.Add("LaunchEffect");
     }
     Toggle("Плавно сдвигать значки при изменении списка","Flow",true,s);
-    Toggle("Предпросмотр окна при наведении","Hover");SliderRow("Задержка",o,"HoverWait",100,1200,300," мс");
+    Heading("Предпросмотр окон",2);
+    var hover=Toggle("Миниатюры при наведении","Hover");
+    var delay=SliderRow("Задержка",o,"HoverWait",100,1200,300," мс");
+    ((FrameworkElement)delay.Parent).SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=hover});
     Hint("При наведении на соседний значок открытая миниатюра переключается быстрее. Несколько окон можно листать колёсиком.");
-    Heading("Меню «Пуск»");
+    Toggle("Сдвигать миниатюру, если её перекрыл системный «Пуск»","StartPreviewFit");
+    Hint("Сначала карточка появляется над значком. При перекрытии VeloraBar ищет свободное место рядом с меню на этом же экране.");
+    Heading("Кнопки звонка Discord",2);
+    Choice(new[]{"Без камеры","С камерой"},C.N("DiscordButtons",4,3,4)-3,n=>o["DiscordButtons"]=3+n);
+    Hint("Цвет кнопок отражает последнее нажатие в VeloraBar. Раскладка должна совпадать с кнопками Discord в Windows.");
+    Heading("Меню «Пуск»",3);
     Toggle("Открывать меню VeloraBar кнопкой «Пуск»","AuraStart");
     Toggle("Открывать меню VeloraBar также клавишей Win","WinLauncher");
     Hint("В режиме замены панели одиночная Win открывает и закрывает «Пуск» VeloraBar. Отключи второй переключатель для системного меню.");
-    Toggle("Сдвигать миниатюру, если её перекрыл системный «Пуск»","StartPreviewFit");
-    Hint("Сначала карточка появляется над значком. При перекрытии VeloraBar ищет свободное место рядом с меню на этом же экране.");
-    Heading("Кнопки звонка Discord");
-    Choice(new[]{"Без камеры","С камерой"},C.N("DiscordButtons",4,3,4)-3,n=>o["DiscordButtons"]=3+n);
-    Hint("Цвет кнопок отражает последнее нажатие в VeloraBar. Раскладка должна совпадать с кнопками Discord в Windows.");
-    Heading("Папки приложений");
+    Heading("Папки приложений",3);
     ActionButton(content,"Добавить закрепления Windows",()=>{ImportPins(C);pinsImported=true;Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
     Hint("Укажи названия через запятую. Выбери папку правой кнопкой на закреплённом значке.");
     var names=Child(content,new TextBox{Text=Profile.Get(s,"Folders"),MaxLength=160});names.TextChanged+=delegate{s["Folders"]=names.Text;};
     break;
    case 2:
-    Heading("Временные изменения");
+    Heading("Автоматические изменения панели");
     Toggle("Больше прозрачности на рабочем столе","Desktop",false,s);
     Toggle("Плотнее фон при открытом браузере","Browser",false,s);
     Toggle("Раскрывать плеер при воспроизведении","Music",false,s);
@@ -279,8 +246,9 @@ internal sealed partial class Aura {
    case 4:
     Heading("Дата и время");
     Toggle("Секунды на панели","ClockSeconds",false);Toggle("Дата на основной панели","SeeDate");Toggle("Дата на дополнительных экранах","ExtDate");
+    Heading("Часы на обоях",1);
     Toggle("Дублировать часы рабочего стола на других экранах","MirrorClock",false);
-    Heading("Часы на обоях");
+    Toggle("Погода, заряд и трек под часами","Info",false,s);
     Hint("Эти действия применяются сразу. Можно сохранить три варианта контура под разные обои.");
     ActionButton(content,"Редактор часов с глубиной",()=>{DepthEditor();Page(4);});
     ActionButton(content,plain==null?"Показать обычные часы":"Скрыть обычные часы",()=>{ToggleClock();Page(4);});
@@ -294,7 +262,7 @@ internal sealed partial class Aura {
       AuraDepth.CopyLayout(DepthFile,file,false);use.IsEnabled=true;
      }).IsEnabled=!demo&&File.Exists(DepthFile);
     }
-    City(content);break;
+    Heading("",2);City(content);break;
    case 5:
     Heading("Предупреждения о разряде");
     Toggle("Уведомлять о низком заряде","LowAlerts");
@@ -318,14 +286,12 @@ internal sealed partial class Aura {
     });
     break;
    case 7:
-    Heading("Система");
+    Heading("Запуск и работа в Windows");
     var login=Child(content,new CheckBox{Content="Запускать при входе в Windows",IsChecked=enableRun,IsEnabled=!demo});login.Click+=delegate{enableRun=login.IsChecked==true;};
     Toggle("Экономия ресурсов · без анимаций и индикатора","Economy",false);
     Toggle("Учитывать панель при перемещении окон","WindowSnap");
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");
-    SliderRow("Подъём значка",o,"Lift",0,5,4," пкс");SliderRow("Увеличение",o,"ZoomPct",0,24,15,"%");
-    SliderRow("Скругление значка",o,"TileRadius",0,20,10," пкс");
-    Heading("Диагностика");
+    Heading("Диагностика",1);
     Hint("Клавиша Win · "+(winTap==null?"управляет Windows":winTap.Status));
     Label(content,"Панели и переключение окон · beta 129",15,true);
     Hint("Здесь видны последние действия с окнами за этот запуск. Можно выделить и скопировать текст.");
@@ -337,6 +303,7 @@ internal sealed partial class Aura {
     };
     updateReport();
     ActionButton(content,"Обновить сведения об окнах",updateReport);
+    Heading("Потребление ресурсов",1);
     var snapshot=memory.NewInterval();
     bool valid=snapshot.Sample();
     Label(content,snapshot.Metric+(valid?String.Format("    ·    {0:F1} МБ",snapshot.DisplayTotal/1048576d):""),15,true);
@@ -347,7 +314,7 @@ internal sealed partial class Aura {
     if(!demo)ActionButton(content,"Открыть папку журнала памяти",()=>Open("explorer.exe","\""+Profile.Home+"\""));
     break;
   }
-  if(i==4)Toggle("Погода, заряд и трек под часами","Info",false,s);
+
  }
  void Export(){
   var picker=new Microsoft.Win32.SaveFileDialog{FileName="VeloraBar.json",Filter="VeloraBar|*.json"};

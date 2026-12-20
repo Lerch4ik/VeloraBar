@@ -35,26 +35,46 @@ internal sealed class UpdatePackage {
   }
   throw new InvalidDataException("Не найден архив VeloraBar с контрольной суммой GitHub.");
  }
+ internal static string HttpError(int status,bool limited){
+  if(status==429||status==403&&limited)return "Исчерпан лимит запросов GitHub. Повтори проверку позже.";
+  if(status==403)return "GitHub отклонил запрос (403).";
+  if(status==404)return "Релиз или файл не найден на GitHub (404).";
+  return "GitHub вернул ошибку HTTP "+status+".";
+ }
  static async Task<byte[]> Fetch(string url,int max){
   using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false})){
    client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta"+Build);
-   client.Timeout=TimeSpan.FromSeconds(30);client.MaxResponseContentBufferSize=max;
-   for(int hop=0;hop<4;hop++){
-    using(var reply=await client.GetAsync(url).ConfigureAwait(false)){
-     if(reply.StatusCode==HttpStatusCode.NotFound)throw new IOException("Релиз ещё не опубликован или недоступен.");
-     if((int)reply.StatusCode>=300&&(int)reply.StatusCode<400){
-      var next=reply.Headers.Location;
-      if(next==null||!next.IsAbsoluteUri||next.Scheme!="https"||!next.IsDefaultPort||
-        (next.Host!="release-assets.githubusercontent.com"&&next.Host!="objects.githubusercontent.com"))
-       throw new InvalidDataException("Неизвестный адрес загрузки.");
-      url=next.AbsoluteUri;continue;
-     }
-     reply.EnsureSuccessStatusCode();
-     return await reply.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-    }
+   client.Timeout=TimeSpan.FromSeconds(max==Limit?30:12);client.MaxResponseContentBufferSize=max;
+   for(int attempt=0;;attempt++){
+    try{
+     return await Request(client,url,attempt==0).ConfigureAwait(false);
+    }catch(TaskCanceledException){if(attempt!=0)throw;}
+    catch(HttpRequestException){if(attempt!=0)throw;}
+    await Task.Delay(600).ConfigureAwait(false);
    }
-   throw new IOException("Слишком много перенаправлений.");
   }
+ }
+ static async Task<byte[]> Request(HttpClient client,string url,bool retry){
+  for(int hop=0;hop<4;hop++){
+   using(var reply=await client.GetAsync(url).ConfigureAwait(false)){
+    int code=(int)reply.StatusCode;
+    if(code>=300&&code<400){
+     var next=reply.Headers.Location;
+     if(next==null||!next.IsAbsoluteUri||next.Scheme!="https"||!next.IsDefaultPort||
+       (next.Host!="release-assets.githubusercontent.com"&&next.Host!="objects.githubusercontent.com"))
+      throw new InvalidDataException("Неизвестный адрес загрузки.");
+     url=next.AbsoluteUri;continue;
+    }
+    if(!reply.IsSuccessStatusCode){
+     if(retry&&(code==502||code==503||code==504))throw new HttpRequestException();
+     System.Collections.Generic.IEnumerable<string> values;
+     bool limited=reply.Headers.TryGetValues("X-RateLimit-Remaining",out values)&&System.Linq.Enumerable.Contains(values,"0");
+     throw new IOException(HttpError(code,limited));
+    }
+    return await reply.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+   }
+  }
+  throw new IOException("Слишком много перенаправлений.");
  }
  internal static async Task<UpdatePackage> Latest(bool installed){
   var api="https://api.github.com/repos/"+Repo;
