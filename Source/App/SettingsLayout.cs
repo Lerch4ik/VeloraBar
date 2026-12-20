@@ -72,10 +72,6 @@ internal sealed partial class Aura {
  void SettingsLayout(Window w,Action commit){
   w.ResizeMode=ResizeMode.CanResizeWithGrip;w.MinWidth=Math.Min(800,w.Width);w.MinHeight=Math.Min(555,w.Height);
   w.Resources[typeof(CheckBox)]=w.FindResource("SettingsSwitch");
-  var scrollBar=typeof(System.Windows.Controls.Primitives.ScrollBar);
-  var narrow=new Style(scrollBar,(Style)w.FindResource(scrollBar));
-  narrow.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty,7d));
-  w.Resources[scrollBar]=narrow;
   var root=new DockPanel();w.Content=root;
   var side=Child(root,new DockPanel{Width=240,Background=Paint("#080916",.36)});
   var brand=Child(side,new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(23,23,10,20),Background=Brushes.Transparent});
@@ -110,7 +106,7 @@ internal sealed partial class Aura {
   var leave=ActionButton(bottom,demo?"Завершить демо":"Вернуть панель Windows",()=>{if(!demo)Startup=false;Quit();});
   leave.Foreground=Paint("#FFBAAC");leave.Background=Brushes.Transparent;leave.FontSize=13;
   nav=new StackPanel{Margin=new Thickness(14,0,10,0)};
-  Child(side,new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+  var menuView=Child(side,new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   for(int n=0;n<pages.Length;n++){
    int i=n;
    var btn=ActionButton(nav,pages[i],()=>Navigate(i,Math.Max(0,MatchPart(i,search.Text.Trim().ToLowerInvariant().Replace('ё','е')))));
@@ -135,6 +131,11 @@ internal sealed partial class Aura {
   scope=Label(foot,"",13);scope.Opacity=.73;
   groups=new StackPanel{Margin=new Thickness(26,0,21,6)};
   view=Child(body,new ScrollViewer{Content=groups,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(0,0,5,0)});
+  foreach(var viewer in new[]{view,menuView}){
+   viewer.ApplyTemplate();
+   var rail=viewer.Template.FindName("PART_VerticalScrollBar",viewer) as System.Windows.Controls.Primitives.ScrollBar;
+   if(rail!=null)rail.Width=7;
+  }
   w.PreviewKeyDown+=(s,e)=>{
    if(Keyboard.Modifiers!=ModifierKeys.Control)return;
    if(e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;}
