@@ -59,14 +59,15 @@ public static class AuraAudio {
   void GetPropertyValue();void SetPropertyValue();
   [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)]string id,int role);
  }
- public sealed class Output {public string Name,Id; public bool Current; }
- public static Output[] Outputs(){
+ public sealed class AudioDevice {public string Name,Id; public bool Current; }
+ public static AudioDevice[] Devices(bool input){
+  int flow=input?1:0;
   IEnum audio=null;ICollection devices=null;IDevice current=null;
-  var result=new List<Output>();
+  var result=new List<AudioDevice>();
   try{
    audio=(IEnum)new Enumerator();
-   string selected=audio.GetDefaultAudioEndpoint(0,1,out current)>=0?DeviceId(current):"";
-   Marshal.ThrowExceptionForHR(audio.EnumAudioEndpoints(0,1,out devices));
+   string selected=audio.GetDefaultAudioEndpoint(flow,1,out current)>=0?DeviceId(current):"";
+   Marshal.ThrowExceptionForHR(audio.EnumAudioEndpoints(flow,1,out devices));
    uint count;Marshal.ThrowExceptionForHR(devices.GetCount(out count));
    for(uint i=0;i<count;i++){
     IDevice dev=null;IStore store=null;
@@ -76,24 +77,25 @@ public static class AuraAudio {
      var key=new Property{fmt=new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"),index=14};
      if(store.GetValue(ref key,pv)<0 || Marshal.ReadInt16(pv)!=31)continue;
      string id=DeviceId(dev);
-     result.Add(new Output{Id=id,Name=Marshal.PtrToStringUni(Marshal.ReadIntPtr(pv,8)),Current=id==selected});
+     result.Add(new AudioDevice{Id=id,Name=Marshal.PtrToStringUni(Marshal.ReadIntPtr(pv,8)),Current=id==selected});
     }finally{PropVariantClear(pv);Marshal.FreeCoTaskMem(pv);Release(store);Release(dev);}
    }
    return result.ToArray();
   }finally{Release(current);Release(devices);Release(audio);}
  }
- public static void ChooseOutput(string id){
+ public static void ChooseDevice(string id){
   IPolicy policy=(IPolicy)new Policy();
   try{
    Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id,1));
    Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id,0));
   }finally{Release(policy);}
  }
- public static bool Microphone(bool toggle){
+ public static bool Microphone(bool toggle,out string deviceId){
   IEnum audio=null;IDevice device=null;object value=null;
   try{
    audio=(IEnum)new Enumerator();
    Marshal.ThrowExceptionForHR(audio.GetDefaultAudioEndpoint(1,1,out device));
+   deviceId=DeviceId(device);
    Guid id=typeof(IEndpoint).GUID,context=Guid.Empty;
    Marshal.ThrowExceptionForHR(device.Activate(ref id,23,IntPtr.Zero,out value));
    IEndpoint endpoint=(IEndpoint)value;bool muted;

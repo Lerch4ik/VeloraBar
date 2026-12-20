@@ -28,7 +28,7 @@ internal sealed partial class Aura {
   string path=String.IsNullOrEmpty(row.Path)&&app!=null?app.path:row.Path;
   string id="mixer:"+row.Key+":"+row.Pid+":"+row.IconPath;
   Action<BitmapSource> render=bmp=>{
-   icon.Children.Clear();Child(icon,new Image{Source=bmp,Stretch=Stretch.Uniform,Width=21,Height=21});
+   icon.Children.Clear();Child(icon,new Image{Source=bmp,Stretch=Stretch.Uniform,Width=24,Height=24});
   };
   BitmapSource image;
   if((app!=null&&icons.TryGetValue(app.id,out image))||icons.TryGetValue(id,out image)||
@@ -37,83 +37,113 @@ internal sealed partial class Aura {
   mixerImages[id]=render;
   if(pending.Add(id))AuraNative.QueueIcon(id,path,window,row.Pid,row.IconPath??"");
  }
+ Button DeviceButton(Panel parent,bool input,out TextBlock name,out TextBlock arrow){
+  var button=Child(parent,new Button{Margin=new Thickness(0),MinHeight=36,Padding=new Thickness(10,4,10,4),
+   HorizontalContentAlignment=HorizontalAlignment.Stretch});
+  var line=new DockPanel();button.Content=line;
+  arrow=Single(line,"\uE70D",12);arrow.FontFamily=new FontFamily("Segoe MDL2 Assets");DockPanel.SetDock(arrow,Dock.Right);
+  var icon=Single(line,input?"\uE720":"\uE767",16);icon.FontFamily=arrow.FontFamily;icon.Foreground=Paint(Accent);icon.Width=26;
+  var label=Single(line,input?"Ввод":"Вывод",13,true);label.Width=56;
+  name=Single(line,input?"Выбрать микрофон":"Выбрать устройство",13);
+  name.Margin=new Thickness(0,0,8,0);name.Opacity=.86;
+  return button;
+ }
  void Sound(FrameworkElement target,AuraAudio.Row[] sample=null){
-  var body=Card(target,"Звук",334,()=>{CloseCard();Open("ms-settings:sound");});
+  var body=Card(target,"Звук",382,()=>{CloseCard();Open("ms-settings:sound");});
   if(body==null)return;
   var host=card;mixer=true;
   host.Closed+=delegate{mixerImages.Clear();};
-  var toolbar=Child(body,new DockPanel{Margin=new Thickness(0,0,0,3)});
+  TextBlock inputName,outputName,inputArrow,outputArrow;
+  var output=DeviceButton(body,false,out outputName,out outputArrow);
+  var toolbar=Child(body,new DockPanel{Margin=new Thickness(0,5,0,4)});
   var mic=Mini(toolbar,"\uE720","Микрофон",()=>{});
-  DockPanel.SetDock(mic,Dock.Right);mic.Width=34;mic.Height=30;mic.Margin=new Thickness(6,0,0,0);
-  var output=ActionButton(toolbar,"",()=>{});output.Margin=new Thickness(0);output.MinHeight=30;output.Padding=new Thickness(9,3,9,3);
-  output.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-  var deviceCaption=new DockPanel();output.Content=deviceCaption;
-  var arrow=Single(deviceCaption,"\uE70D",11);arrow.FontFamily=mic.FontFamily;DockPanel.SetDock(arrow,Dock.Right);
-  var headphone=Single(deviceCaption,"\uE7F6",14);headphone.FontFamily=mic.FontFamily;headphone.Margin=new Thickness(0,0,8,0);
-  var deviceName=Single(deviceCaption,"Устройство вывода",12);
+  DockPanel.SetDock(mic,Dock.Right);mic.Width=38;mic.Height=36;mic.Margin=new Thickness(6,0,0,0);
+  var input=DeviceButton(toolbar,true,out inputName,out inputArrow);
   var main=Child(body,new StackPanel());
   var divider=Child(body,new Border{Height=1,Margin=new Thickness(1,4,1,4),Background=Paint("#22FFFFFF")});
-  var list=Child(body,new ScrollViewer{MaxHeight=200,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,CanContentScroll=false});
+  var list=Child(body,new ScrollViewer{MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,CanContentScroll=false});
   var rows=new StackPanel();list.Content=rows;
-  var outputRows=new StackPanel();
+  var deviceRows=new StackPanel();
   var note=Single(body,"",12);note.Visibility=Visibility.Collapsed;
   Action<string> message=text=>{note.Text=text;note.ToolTip=text;note.Visibility=V(text!="");};
   var fields=new Dictionary<string,Action<AuraAudio.Row>>();
   bool sync=false;Action load=null;
+  string micId=null;
   Action<bool> updateMic=toggle=>{
    try{
-    bool off=AuraAudio.Microphone(toggle);mic.Content=off?"\uEC54":"\uE720";
-    mic.Foreground=off?Brushes.LightCoral:Brushes.White;
-    HintButton(mic,off?"Включить основной микрофон":"Выключить основной микрофон");
-   }catch{mic.Content="\uEC54";mic.Foreground=Brushes.Gray;HintButton(mic,"Микрофон недоступен");}
+    bool off=AuraAudio.Microphone(toggle,out micId);mic.Content=off?"\uEC54":"\uE720";
+    mic.IsEnabled=true;mic.Foreground=off?Brushes.LightCoral:Brushes.White;
+    HintButton(mic,off?"Включить микрофон":"Выключить микрофон");
+   }catch{micId=null;mic.IsEnabled=false;mic.Content="\uEC54";mic.Foreground=Brushes.Gray;HintButton(mic,"Микрофон недоступен");}
   };
-  mic.Click+=delegate{updateMic(true);};
-  Action<bool> showOutputs=on=>{
-   list.Content=on?outputRows:rows;arrow.Text=on?"\uE70E":"\uE70D";list.ScrollToTop();
-   divider.Visibility=V(on||rows.Children.Count>0);
+  Button expanded=null;
+  Action<Button> showList=button=>{
+   expanded=button;list.Content=button==null?rows:deviceRows;list.ScrollToTop();
+   inputArrow.Text=button==input?"\uE70E":"\uE70D";
+   outputArrow.Text=button==output?"\uE70E":"\uE70D";
+   divider.Visibility=V(button!=null||rows.Children.Count>0);
   };
-  Action<bool> devices=expand=>{
-   outputRows.Children.Clear();
-   try{
-    foreach(var dev in AuraAudio.Outputs()){
-     if(dev.Current){deviceName.Text=dev.Name;output.ToolTip=dev.Name;}
-     if(!expand)continue;
-     var b=ActionButton(outputRows,"",()=>{
-      try{AuraAudio.ChooseOutput(dev.Id);deviceName.Text=dev.Name;output.ToolTip=dev.Name;AuraAudio.StopMeter();showOutputs(false);load();}
-      catch{message("Не удалось сменить устройство вывода");}
-     });
-     b.Content=new TextBlock{Text=(dev.Current?"✓  ":"")+dev.Name,TextTrimming=TextTrimming.CharacterEllipsis};
-     b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.ToolTip=dev.Name;b.FontSize=12;
-     b.Padding=new Thickness(8,3,8,3);b.MinHeight=29;b.Margin=new Thickness(0,2,4,2);
-     if(dev.Current)b.Background=Paint(Accent,.24);
-    }
-   }catch{}
-   if(expand){if(outputRows.Children.Count==0)message("Нет доступных устройств вывода");else showOutputs(true);}
+  Action<bool,bool> devices=null;
+  devices=(capture,expand)=>{
+   var selector=capture?input:output;
+   var caption=capture?inputName:outputName;
+   string kind=capture?"ввода":"вывода";
+   if(expand){message("");deviceRows.Children.Clear();}
+   AuraAudio.AudioDevice[] options;
+   try{options=AuraAudio.Devices(capture);}
+   catch{if(expand){showList(null);message("Не удалось получить устройства "+kind);}return;}
+   var current=options.FirstOrDefault(x=>x.Current);
+   caption.Text=current!=null?current.Name:options.Length==0?"Нет устройств":"Выбрать устройство";
+   HintButton(selector,"Устройство "+kind+" · "+caption.Text);
+   if(!expand)return;
+   if(options.Length==0){showList(null);message("Нет доступных устройств "+kind);return;}
+   foreach(var dev in options){
+    var b=ActionButton(deviceRows,"",()=>{
+     try{
+      AuraAudio.ChooseDevice(dev.Id);
+      showList(null);message("");
+      if(capture)updateMic(false);
+      else{AuraAudio.StopMeter();load();}
+      devices(capture,false);
+     }catch{message("Не удалось сменить устройство "+kind);}
+    });
+    b.Content=new TextBlock{Text=(dev.Current?"✓  ":"")+dev.Name,TextTrimming=TextTrimming.CharacterEllipsis};
+    b.HorizontalContentAlignment=HorizontalAlignment.Stretch;HintButton(b,dev.Name);b.FontSize=13;
+    b.Padding=new Thickness(10,5,10,5);b.MinHeight=36;b.Margin=new Thickness(0,2,4,2);
+    if(dev.Current)b.Background=Paint(Accent,.24);
+   }
+   showList(selector);
   };
-  output.Click+=delegate{if(list.Content==outputRows)showOutputs(false);else devices(true);};
+  Action<bool> refreshMic=toggle=>{
+   string previous=micId;updateMic(toggle);
+   if(previous!=micId)devices(true,expanded==input);
+  };
+  mic.Click+=delegate{refreshMic(true);};
+  input.Click+=delegate{if(expanded==input)showList(null);else devices(true,true);};
+  output.Click+=delegate{if(expanded==output)showList(null);else devices(false,true);};
   load=()=>{
    fields.Clear();rows.Children.Clear();main.Children.Clear();mixerImages.Clear();message("");
    try{
     var data=sample??AuraAudio.Open(AuraNative.ProcessFile);
     foreach(var r in data.OrderByDescending(x=>x.Key=="master").ThenByDescending(x=>x.Active).ThenBy(x=>x.Name)){
      string key=r.Key;bool master=key=="master",system=key=="system";
-     var row=Child(master?main:rows,new DockPanel{Height=master?43:40,Margin=new Thickness(1,0,4,0)});
+     var row=Child(master?main:rows,new DockPanel{Height=master?50:46,Margin=new Thickness(1,0,4,0)});
      var mute=Mini(row,"\uE767","Звук",()=>{
       try{AuraAudio.Mute(key,!r.Muted);r.Muted=!r.Muted;fields[key](r);}catch{load();}
      });
-     DockPanel.SetDock(mute,Dock.Right);mute.Width=27;mute.Background=Brushes.Transparent;
+     DockPanel.SetDock(mute,Dock.Right);mute.Width=32;mute.Background=Brushes.Transparent;
      if(!master&&!system){
       var pick=Mini(row,"\uE9D9","Источник индикатора плеера",()=>{
        C.studio["App"]=Profile.Get(C.studio,"App")==r.Name?"":r.Name;C.options["AudioMeter"]=true;
        Save();RefreshSong();if(settings!=null&&page==3)RefreshPage();load();
       });
-      pick.Width=26;DockPanel.SetDock(pick,Dock.Right);
+      pick.Width=31;DockPanel.SetDock(pick,Dock.Right);
       bool selected=Profile.Get(C.studio,"App")==r.Name;
       pick.Background=selected?Paint(Accent,.23):Brushes.Transparent;
       pick.Foreground=selected?Paint(Accent):Paint("#A7ADBC");
       if(selected)HintButton(pick,"Вернуть весь звук в индикатор");
      }
-     var icon=Child(row,new Grid{Width=21,Height=21,Margin=new Thickness(1,0,9,0)});
+     var icon=Child(row,new Grid{Width=24,Height=24,Margin=new Thickness(1,0,9,0)});
      var mark=Single(icon,master?"\uE994":system?"\uE782":"\uE8B7",16);
      mark.FontFamily=mic.FontFamily;mark.HorizontalAlignment=HorizontalAlignment.Center;mark.Foreground=master?Paint(Accent):Paint("#BBC1CF");
      if(!master&&!system){
@@ -127,9 +157,9 @@ internal sealed partial class Aura {
      }
      var stack=Child(row,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
      var header=Child(stack,new DockPanel());
-     var percentage=Single(header,"",11,true);percentage.MinWidth=36;percentage.TextAlignment=TextAlignment.Right;
+     var percentage=Single(header,"",12,true);percentage.MinWidth=36;percentage.TextAlignment=TextAlignment.Right;
      DockPanel.SetDock(percentage,Dock.Right);
-     var name=Single(header,r.Name,master?13:12,master);name.ToolTip=r.Name;
+     var name=Single(header,r.Name,master?14:13,master);name.ToolTip=r.Name;
      var slider=MediaSlider(stack,host,r.Name,100);slider.IsSnapToTickEnabled=true;slider.TickFrequency=1;
      var percentColor=Paint(Accent);
      fields[key]=val=>{
@@ -146,17 +176,17 @@ internal sealed partial class Aura {
       AuraAudio.SetLevel(key,(int)slider.Value);percentage.Text=(int)slider.Value+"%";
      }catch{message("Устройство недоступно");}};
     }
-    divider.Visibility=V(list.Content==outputRows||rows.Children.Count>0);
+    divider.Visibility=V(list.Content==deviceRows||rows.Children.Count>0);
    }catch{message("Устройство вывода недоступно");}
   };
   load();if(sample!=null)return;
-  updateMic(false);devices(false);
+  updateMic(false);devices(true,false);devices(false,false);
   int tickNumber=0;Action tick=null;tick=()=>{
    if(card!=host)return;
    if(!body.IsMouseCaptureWithin)try{
     if(++tickNumber%5==0){
-     updateMic(false);
-     if(AuraAudio.OutputChanged()){showOutputs(false);devices(false);load();}
+     refreshMic(false);
+     if(AuraAudio.OutputChanged()){devices(false,expanded==output);load();}
      else if(AuraAudio.SessionsChanged())load();
     }
     foreach(var pair in fields)pair.Value(AuraAudio.ReadLevel(pair.Key));

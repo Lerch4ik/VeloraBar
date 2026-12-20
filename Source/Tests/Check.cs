@@ -51,8 +51,9 @@ internal sealed partial class Aura {
   var rows=Enumerable.Range(0,19).Select(i=>new AuraAudio.Row{Key=i==0?"master":"pid:"+i,
    Name=i==0?"Общая громкость":"Длинное название приложения "+i,Percent=35,Muted=i%2==1}).ToArray();
   Sound(anchorButton,rows);card.Show();card.UpdateLayout();
-  var viewport=Inspect<ScrollViewer>(card).FirstOrDefault(v=>v.MaxHeight==200);
-  if(viewport==null||viewport.ScrollableHeight<=0||viewport.ActualHeight>202||card.ActualHeight>375||
+  var viewport=Inspect<ScrollViewer>(card).FirstOrDefault(v=>v.MaxHeight==230);
+  if(viewport==null||viewport.ScrollableHeight<=0||viewport.ActualHeight>232||card.ActualHeight>460||card.ActualWidth<380||
+     !new[]{"Ввод","Вывод"}.All(label=>Inspect<TextBlock>(card).Any(t=>t.IsVisible&&t.Text==label))||
      Inspect<Slider>(card).Count()!=19)throw new InvalidDataException("Размер микшера");
   CloseCard();
   track="Длинное название композиции для проверки переноса слов в плеере";
