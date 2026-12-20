@@ -25,10 +25,10 @@ internal sealed partial class Aura {
    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
    using(var f=File.Create(name+".png"))png.Save(f);
   };
-  for(int n=0;n<pages.Length;n++){a.Page(n);save("page"+n);}
+  for(int n=0;n<pages.Length;n++){a.Navigate(n);save("page"+n);for(int k=1;k<parts[n].Length;k++){a.Navigate(n,k);save("tab"+n+k);}}
   a.search.Text="миниатюры";save("search");
   if(a.page!=1)throw new Exception("Search failed");
-  a.search.Clear();w.Width=800;w.Height=580;a.Page(0);save("small");
+  a.search.Clear();w.Width=800;w.Height=580;a.Navigate(0);save("small");a.Navigate(0,2);save("widgets");
  }
 }
 class PreviewEntry {
