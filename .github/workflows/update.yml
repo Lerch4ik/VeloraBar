@@ -1,0 +1,24 @@
+name: Check update button
+on:
+  push:
+    branches: ['release/v0.2.9']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/Perf.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          $path='Source/Updates/Updates.cs'
+          (Get-Content $path -Raw).Replace('UpdatePackage.Latest(Installed)','FakeCheck()').Replace('release.DownloadInstaller(Path.Combine(root,"Updates"))','FakeDownload()').Replace('release.Download(root,RuntimeFiles())','FakeDownload()') | Set-Content $path -Encoding utf8
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content perf.txt
+          if ($proc.ExitCode) {throw 'Test failed'}
