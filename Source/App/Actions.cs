@@ -11,22 +11,8 @@ using System.Collections.Generic;
 using Microsoft.Win32;
 
 internal sealed partial class Aura {
- bool editing,bright;
- string wall="#BCACFF";
+ bool editing;
  static string Wallpaper{get{return Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop","WallPaper","") as string??"";}}
- void UpdateWall(){
-  bright=false;wall=Accent;
-  if(!C.Rule("Adaptive"))return;
-  try{
-   var pic=new System.Windows.Media.Imaging.BitmapImage();
-   using(var stream=File.OpenRead(Wallpaper)){
-    pic.BeginInit();pic.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-    pic.DecodePixelWidth=32;pic.StreamSource=stream;pic.EndInit();
-   }
-   var brush=(LinearGradientBrush)Gradient(pic);var col=brush.GradientStops[0].Color;
-   bright=col.R+col.G+col.B>180;wall=Color.FromRgb((byte)(col.R+95),(byte)(col.G+95),(byte)(col.B+95)).ToString();
-  }catch{}
- }
  void ClockInfo(){
   string info=C.Rule("Info")?String.Join("   ·   ",new[]{temperature,charge,track}.Where(s=>!String.IsNullOrEmpty(s)&&s!="—")):"";
   AuraDepth.UpdateInfo(info);
