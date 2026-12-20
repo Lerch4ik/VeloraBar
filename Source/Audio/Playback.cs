@@ -172,11 +172,12 @@ internal sealed partial class Aura {
    frames=new DispatcherTimer(DispatcherPriority.Background,ui){Interval=TimeSpan.FromMilliseconds(30)};
    frames.Tick+=delegate{
     bool ok=AuraAudio.ReadBands(bands);
-    frames.Interval=TimeSpan.FromMilliseconds(ok?30:750);
+    var interval=TimeSpan.FromMilliseconds(ok?30:750);
+    if(frames.Interval!=interval)frames.Interval=interval;
     foreach(var bar in bars)if(bar.VisiblePlayer)bar.Bands(bands);
    };
   }
-  if(!frames.IsEnabled)frames.Start();
+  if(!frames.IsEnabled){frames.Interval=TimeSpan.FromMilliseconds(30);frames.Start();}
  }
  Action playerCard,playerTime;
  Button TransportButton(StackPanel row,string label,string command,string shape,bool primary=false){
@@ -276,12 +277,16 @@ internal sealed partial class Aura {
  }
  sealed partial class Bar {
   internal bool VisiblePlayer{get{return !closed&&!hidden&&!tucked&&E("PlayerCapsule").Visibility==Visibility.Visible;}}
+  static Geometry PlayShape(bool pause){
+   var g=Geometry.Parse(pause?"M1,0 H5 V14 H1 Z M9,0 H13 V14 H9 Z":"M1,0 L12,7 L1,14 Z");g.Freeze();return g;
+  }
+  static readonly Geometry pauseShape=PlayShape(true),playShape=PlayShape(false);
   internal void Music(){
    bool song=a.session!=null;
    Show("PlayerCapsule",c.PlayerVisible(primary,song));
    int mode=c.Rule("Music")&&a.playing?0:c.N("PlayerMode",0,0,2);
    var pic=Find<Image>("BarPicture");
-   if(pic.Source!=a.art&&a.art!=null&&a.Effects)pic.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.25,1,TimeSpan.FromMilliseconds(210)));
+   if(pic.Source!=a.art&&a.art!=null&&a.Effects&&SystemParameters.ClientAreaAnimation)pic.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.25,1,TimeSpan.FromMilliseconds(210)){FillBehavior=FillBehavior.Stop});
    pic.Source=a.art;Show("BarPicture",a.art!=null);Show("BarNote",a.art==null);
    Find<Border>("PlayerCapsule").Background=c.On("CoverColor")&&a.gradient!=null?a.gradient:Paint("#24FFFFFF");
    Txt("BarTitle").Text=a.track;Txt("BarArtist").Text=a.artist;
@@ -291,7 +296,7 @@ internal sealed partial class Aura {
    foreach(string id in new[]{"BarBack","BarNext","BarPlay"})Show(id,song);
    Show("LevelBars",song&&c.On("AudioMeter",false)&&a.Effects&&a.playing);
    HintButton(Btn("BarPlay"),a.playing?"Пауза":"Воспроизвести");
-   Find<System.Windows.Shapes.Path>("PlaySymbol").Data=Geometry.Parse(a.playing?"M1,0 H5 V14 H1 Z M9,0 H13 V14 H9 Z":"M1,0 L12,7 L1,14 Z");
+   Find<System.Windows.Shapes.Path>("PlaySymbol").Data=a.playing?pauseShape:playShape;
    Fit();
   }
   internal void Bands(double[] levels){

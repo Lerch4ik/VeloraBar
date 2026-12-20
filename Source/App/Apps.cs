@@ -205,7 +205,8 @@ internal sealed partial class Aura {
    var size=Profile.Number(c.data,"iconSize",25,20,30);
    var image=button.Content as Image;
    if(image==null){image=new Image{Stretch=Stretch.Uniform};button.Content=image;}
-   image.Source=bmp;image.Width=size;image.Height=size;
+   if(image.Source!=bmp)image.Source=bmp;
+   if(image.Width!=size||image.Height!=size){image.Width=size;image.Height=size;}
   }
   void Folder(string name,Button source){
    var list=a.Card(source,name,336);
@@ -227,7 +228,7 @@ internal sealed partial class Aura {
    var it=btn.Tag as Item;List<IntPtr> list;
    if(it==null||!handles.TryGetValue(it.id,out list))return;
    if(list.Count==0&&Profile.SafePin(it.launch)){
-    if(a.Effects&&c.N("LaunchEffect",0,0,5)!=5){
+    if(a.Effects&&SystemParameters.ClientAreaAnimation&&c.N("LaunchEffect",0,0,5)!=5){
      btn.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.32,1,TimeSpan.FromMilliseconds(c.N("LaunchTime",200,100,800))){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
     }
     Open(it.launch);return;
@@ -337,20 +338,23 @@ internal sealed partial class Aura {
    AuraIconMotion.Reflow(row,c.Rule("Flow",true)&&a.Effects);Mark();Fit();
   }
   internal void Mark(){
+   if(tiles.Count==0)return;
+   var accent=Paint(a.Accent);var highlight=Paint(a.Accent,.3);
+   var radius=new CornerRadius(c.N("TileRadius",10,0,20));
+   int mode=c.N("MarkMode",0,0,3);
    foreach(var pair in tiles){
     var btn=pair.Value;var list=handles[pair.Key];bool on=list.Contains(a.active);
-    btn.Background=on?Paint(a.Accent,.3):Brushes.Transparent;btn.BorderBrush=Paint(a.Accent);
+    btn.Background=on?highlight:Brushes.Transparent;btn.BorderBrush=accent;
     btn.BorderThickness=new Thickness(on&&c.On("TileOutline",false)?1:0);
     btn.ApplyTemplate();if(btn.Template==null)continue;
     var mark=btn.Template.FindName("RunningMark",btn) as Border;if(mark==null)continue;
-    var tile=(Border)btn.Template.FindName("Tile",btn);tile.CornerRadius=new CornerRadius(c.N("TileRadius",10,0,20));
-    int mode=c.N("MarkMode",0,0,3);
+    var tile=(Border)btn.Template.FindName("Tile",btn);tile.CornerRadius=radius;
     mark.Visibility=V(list.Count>0&&mode!=3&&(mode!=2||on));mark.Width=mode==1?4:on?c.N("MarkWidth",20,4,36):6;
-    mark.Background=on?Paint(a.Accent):Brushes.LightSlateGray;
+    mark.Background=on?accent:Brushes.LightSlateGray;
     var count=(TextBlock)btn.Template.FindName("WindowCount",btn);
     count.Text=list.Count.ToString();count.Visibility=V(list.Count>1&&c.On("Badges"));
     if(on&&btn.IsLoaded&&!btn.IsMouseOver&&!(btn.Resources["AuraActive"] is bool&&(bool)btn.Resources["AuraActive"]))btn.BringIntoView();
-    btn.Resources["AuraActive"]=on;
+    if(on!=true.Equals(btn.Resources["AuraActive"]))btn.Resources["AuraActive"]=on;
    }
   }
  }

@@ -244,7 +244,7 @@ internal sealed partial class Aura {
   var tint=(Color)ColorConverter.ConvertFromString(Accent);
   var wash=new LinearGradientBrush(Color.FromArgb(47,tint.R,tint.G,tint.B),Colors.Transparent,55);
   var frame=new Border{BorderBrush=Paint(Accent,.22),BorderThickness=new Thickness(1),Background=wash};
-  bool smooth=Profile.Flag(C.data,"motion",true)&&!C.On("Economy",false)&&SystemParameters.ClientAreaAnimation&&!checking;
+  bool smooth=Effects&&SystemParameters.ClientAreaAnimation&&!checking;
   w.AllowsTransparency=true;w.Background=Brushes.Transparent;w.Opacity=0;w.WindowStartupLocation=WindowStartupLocation.Manual;
   frame.CornerRadius=new CornerRadius(18);
   var shell=new Border{Child=frame,CornerRadius=new CornerRadius(18),Background=Paint(Surface),Opacity=smooth?0:1};

@@ -18,8 +18,14 @@ internal sealed partial class Aura {
  WinEvent listener;
  static Window Load(string name){return (Window)XamlReader.Parse(File.ReadAllText(ResourceFile(name+".xaml")));}
  static Visibility V(bool on){return on?Visibility.Visible:Visibility.Collapsed;}
+ [ThreadStatic] static Dictionary<KeyValuePair<string,double>,SolidColorBrush> paints;
  static Brush Paint(string hex,double opacity=1){
-  var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)){Opacity=Math.Max(0,Math.Min(1,opacity))};brush.Freeze();return brush;
+  if(paints==null)paints=new Dictionary<KeyValuePair<string,double>,SolidColorBrush>();
+  var key=new KeyValuePair<string,double>(hex,opacity);
+  SolidColorBrush cached;
+  if(paints.TryGetValue(key,out cached))return cached;
+  if(paints.Count>=256)paints.Clear();
+  var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)){Opacity=Math.Max(0,Math.Min(1,opacity))};brush.Freeze();paints[key]=brush;return brush;
  }
  static string ColorKey(string s,string fallback){return System.Text.RegularExpressions.Regex.IsMatch(s,@"^#[\da-fA-F]{6}$")?s:fallback;}
  string Accent{get{return ColorKey(Profile.Get(C.options,"AccentHex"),Profile.Get(C.data,"theme")=="Ocean"?"#70E3DF":Profile.Get(C.data,"theme")=="Rose"?"#FFACC9":"#BCACFF");}}
@@ -149,8 +155,22 @@ internal sealed partial class Aura {
   Defer("Сверка",hooks.Count<6?2000:game?30000:15000,Safety);
  }
  void Clock(){
-  foreach(var b in bars)b.Time();
   var now=DateTime.Now;
+  string clock=now.ToString(C.On("ClockSeconds",false)?"HH:mm:ss":"HH:mm");
+  string date=now.ToString("dd.MM.yyyy"),language=null;
+  bool? iconsHidden=null;
+  foreach(var b in bars){
+   if(b.closed)continue;
+   if(b.E("CalendarButton").Visibility==Visibility.Visible)b.ShowTime(clock,date);
+   if(b.E("Language").Visibility==Visibility.Visible){
+    if(language==null)language=AuraNative.InputLanguage(InputWindow());
+    b.Lang(language);
+   }
+   if(b.E("DesktopIcons").Visibility==Visibility.Visible){
+    if(!iconsHidden.HasValue)iconsHidden=AuraDesk.DesktopIconState()==0;
+    b.Show("DesktopSlash",iconsHidden.Value);
+   }
+  }
   string minute=now.ToString("yyyyMMddHHmm");
   if(lastMinute!=minute){
    lastMinute=minute;ClockInfo();AuraDepth.Refresh();
@@ -169,6 +189,7 @@ internal sealed partial class Aura {
   if(p.Rule("AutoIcons")||autoIcons)Defer("Ярлыки",autoIcons?600:4000,Idle,true);
  }
  void UpdateActive(){
+  var previousActive=active;
   var fg=AuraNative.GetForegroundWindow();
   bool external=fg!=IntPtr.Zero&&AuraNative.ProcessId(fg)!=Pid;
   if(external){active=fg;activeOwner=AuraNative.ProcessId(fg);}
@@ -193,7 +214,7 @@ internal sealed partial class Aura {
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
    if(hide!=b.hidden){b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();}
-   b.Mark();b.Lang();
+   if(active!=previousActive)b.Mark();b.Lang();
    if(prev!=scene||C.N("Skin",1,0,5)==5)b.Style();
    b.Align();
   }
@@ -207,7 +228,7 @@ internal sealed partial class Aura {
   Meter();
  }
  void Motion(){
-  AuraIconMotion.Configure(Effects,C.N("Skin",1,0,5)==4,C.N("IconEffect",0,0,5),C.N("Duration",155,60,400),C.N("Lift",4,0,5),C.N("ZoomPct",15,0,24));
+  AuraIconMotion.Configure(Effects&&SystemParameters.ClientAreaAnimation,C.N("Skin",1,0,5)==4,C.N("IconEffect",0,0,5),C.N("Duration",155,60,400),C.N("Lift",4,0,5),C.N("ZoomPct",15,0,24));
  }
  sealed partial class Bar {
   internal Window w;internal IntPtr h,cover;
@@ -227,7 +248,7 @@ internal sealed partial class Aura {
   int gap{get{return skin==0||skin==3?0:c.N("BottomGap",8,0,32);}}
   double scale{get{return Math.Max(1,HwndSource.FromHwnd(h).CompositionTarget.TransformToDevice.M11);}}
   internal T Find<T>(string id)where T:class{return w.FindName(id) as T;}
-  FrameworkElement E(string id){return Find<FrameworkElement>(id);}
+  internal FrameworkElement E(string id){return Find<FrameworkElement>(id);}
   internal Button Btn(string id){return Find<Button>(id);}
   internal TextBlock Txt(string id){return Find<TextBlock>(id);}
   internal void Show(string id,bool on){E(id).Visibility=V(on);}
@@ -288,7 +309,7 @@ internal sealed partial class Aura {
    }
    if(msg==0x2e0||(!a.positioning&&(msg==0x7e||(msg==AppBar&&wp.ToInt32()==1))))a.Defer("Мониторы",130,a.Displays,true);
    if(primary&&msg==0x219)a.Defer("Заряд",1300,a.ScanDevices,true);
-   if(msg==0x51)a.Defer("Язык",40,Lang);
+   if(msg==0x51)a.Defer("Язык",40,()=>Lang());
    return IntPtr.Zero;
   }
   bool OwnEdge{get{return !primary&&a.Replacing&&(c.On("ExtHideNative")||
@@ -404,6 +425,9 @@ internal sealed partial class Aura {
    Grid.SetRowSpan(shell,floating?1:2);
    Find<RowDefinition>("BottomSpace").Height=new GridLength(gap);
    E("Strip").Opacity=c.Rule("Night")&&Profile.IsNight(DateTime.Now.Hour)?.8:1;
+    var baseColor=((SolidColorBrush)Paint(bg)).Color;var accent=((SolidColorBrush)Paint(c.Rule("Adaptive")?a.wall:a.Accent)).Color;
+    var tint=skin==2?.27:.1;
+    var top=Color.FromRgb((byte)(baseColor.R*(1-tint)+accent.R*tint),(byte)(baseColor.G*(1-tint)+accent.G*tint),(byte)(baseColor.B*(1-tint)+accent.B*tint));
    foreach(string id in new[]{"Quick","Center","Tray"}){
     string prefix=key+":"+id+":";
     var plate=Find<Border>(id+"Plate");plate.Visibility=V(floating);
@@ -412,15 +436,17 @@ internal sealed partial class Aura {
     plate.Height=Profile.Number(c.studio,prefix+"height",Math.Max(46,height-6),46,height);
     plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",c.N("PanelRadius",17,0,24),0,32));
     plate.BorderThickness=new Thickness(a.editing?1:0);plate.BorderBrush=Paint(a.Accent);
-    var baseColor=((SolidColorBrush)Paint(bg)).Color;var accent=((SolidColorBrush)Paint(c.Rule("Adaptive")?a.wall:a.Accent)).Color;
-    var tint=skin==2?.27:.1;
-    var top=Color.FromRgb((byte)(baseColor.R*(1-tint)+accent.R*tint),(byte)(baseColor.G*(1-tint)+accent.G*tint),(byte)(baseColor.B*(1-tint)+accent.B*tint));
-    plate.Background=new LinearGradientBrush(top,baseColor,90){Opacity=amount};
+    var old=plate.Background as LinearGradientBrush;
+    if(old!=null&&old.Opacity==amount&&old.GradientStops.Count==2&&old.GradientStops[0].Color==top&&old.GradientStops[1].Color==baseColor)continue;
+    var background=new LinearGradientBrush(top,baseColor,90){Opacity=amount};
+    background.Freeze();plate.Background=background;
    }
   }
   internal void Style(){
    if(closed)return;
-   w.Resources["Accent"]=Paint(a.Accent);w.Resources["Tint"]=Paint(a.Accent,.22);w.Resources["Surface"]=Paint(a.Surface);
+   var accent=Paint(a.Accent);var surface=Paint(a.Surface);
+   if(w.Resources["Accent"]!=accent){w.Resources["Accent"]=accent;w.Resources["Tint"]=Paint(a.Accent,.22);}
+   if(w.Resources["Surface"]!=surface)w.Resources["Surface"]=surface;
    var scroll=Find<ScrollViewer>("AppScroll");
    merged=c.Rule("Merge",true)&&scroll.ExtentWidth-scroll.ViewportWidth>1;
    PaintBackground();
@@ -454,9 +480,13 @@ internal sealed partial class Aura {
    // Fixed widths here used to clip the last tile when a neighbouring widget resized.
    Show("StartDivider",E("Apps").Visibility==Visibility.Visible&&E("Start").Visibility==Visibility.Visible&&Find<Panel>("Apps").Children.Count>0);
   }
+  internal void ShowTime(string clock,string date){
+   var text=Txt("Clock");if(text.Text!=clock)text.Text=clock;
+   text=Txt("Date");if(text.Text!=date)text.Text=date;
+  }
   internal void Time(){
-   Txt("Clock").Text=DateTime.Now.ToString(c.On("ClockSeconds",false)?"HH:mm:ss":"HH:mm");
-   Txt("Date").Text=DateTime.Now.ToString("dd.MM.yyyy");Lang();
+   var now=DateTime.Now;
+   ShowTime(now.ToString(c.On("ClockSeconds",false)?"HH:mm:ss":"HH:mm"),now.ToString("dd.MM.yyyy"));Lang();
    Show("DesktopSlash",AuraDesk.DesktopIconState()==0);
   }
   internal void Battery(){
@@ -477,10 +507,10 @@ internal sealed partial class Aura {
     arc.Data=new PathGeometry(new[]{figure});
    }
   }
-  internal void Lang(){
+  internal void Lang(string current=null){
    if(closed||a.windowsPanel||!c.Widget(primary,"Language"))return;
    var button=Btn("Language");
-   string code=AuraNative.InputLanguage(a.InputWindow());
+   string code=current??AuraNative.InputLanguage(a.InputWindow());
    if((string)button.Content!=code)button.Content=code;
   }
   internal void ReleaseArea(){
