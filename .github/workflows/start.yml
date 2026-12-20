@@ -1,0 +1,36 @@
+name: Check Start menu position
+on:
+  push:
+    branches: ['release/v0.2.8']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: v0.2.7
+          path: baseline
+      - shell: pwsh
+        run: |
+          foreach ($dir in 'baseline','.') {
+            Copy-Item Tools/Perf.cs "$dir/Source/Tests/"
+            Push-Location $dir
+            (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+            $path="Source/App/Launcher.cs"
+            $src=Get-Content $path -Raw
+            if (!$src.Contains('&&SystemParameters.ClientAreaAnimation&&!checking;')) {throw 'Expected animation guard'}
+            $src.Replace('&&SystemParameters.ClientAreaAnimation&&!checking;',';') | Set-Content $path -Encoding utf8
+            $audio="Source/Audio/Playback.cs"
+            (Get-Content $audio -Raw).Replace('bool song=a.session!=null;', 'bool song=a.playing;').Replace('session!=null&&length>0', 'playing&&length>0') | Set-Content $audio -Encoding utf8
+            ./Build.cmd
+            if ($LASTEXITCODE) {throw 'Build failed'}
+            $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+            Get-Content perf.txt
+            if ($proc.ExitCode) {throw 'Test failed'}
+            Pop-Location
+          }
