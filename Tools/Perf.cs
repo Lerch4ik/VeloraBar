@@ -1,0 +1,49 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+
+class Perf {
+ [STAThread] static int Main(){
+  try{LogicTests.Run();Aura.PerfCheck();return 0;}
+  catch(Exception e){File.AppendAllText("perf.txt",e.ToString());return 1;}
+ }
+}
+internal sealed partial class Aura {
+ static void LogPerf(string s){File.AppendAllText("perf.txt",UpdatePackage.CurrentVersion+" "+s+"\n");}
+ static void Measure(string name,int count,Action run){
+  run();var samples=new long[5];
+  for(int n=0;n<5;n++){
+   var sw=Stopwatch.StartNew();
+   for(int i=0;i<count;i++)run();
+   samples[n]=sw.ElapsedMilliseconds;
+  }
+  LogPerf(name+" x"+count+" median "+samples.OrderBy(v=>v).ElementAt(2)+" ms");
+ }
+ internal static void PerfCheck(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var a=new Aura{checking=true,demo=true,p=new Profile("{}")};
+  var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
+  var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
+  var other=d;other.Flags=0;other.Name="Simulated";var second=new Bar(a,other);a.bars.Add(second);second.Style();
+  var start=b.Btn("Start");
+  Measure("two backgrounds",500,()=>{b.PaintBackground();second.PaintBackground();});
+  Measure("weather icons",300,()=>WeatherArt.Draw(WeatherData.Sky.Partly,false));
+  Measure("hover cycles",300,()=>{foreach(bool on in new[]{true,false})AuraIconMotion.Animate(start,on,false,0,155,4,15,false,false);});
+  Measure("two music layouts",150,()=>{b.Music();second.Music();});
+  Measure("idle clock pair",150,()=>{b.Time();second.Time();});
+  foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start"})){
+   if(id=="PlayerCapsule")continue;
+   var tile=b.Find<FrameworkElement>(id);
+   if(tile is Button)((Button)tile).ApplyTemplate();
+   for(int i=0;i<6;i++)foreach(bool on in new[]{true,false})AuraIconMotion.Animate(tile,on,false,i,155,4,15,false,false);
+  }
+  LogPerf("widget motion passed");
+  a.bars.Remove(second);second.Dispose();
+  LogPerf(a.TestUI(b));
+  a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
+ }
+}

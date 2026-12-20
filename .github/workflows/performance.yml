@@ -1,0 +1,30 @@
+name: Compare WPF performance
+on:
+  push:
+    branches: ['release/v0.2.5']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: v0.2.4
+          path: baseline
+      - shell: pwsh
+        run: |
+          foreach ($dir in 'baseline','.') {
+            Copy-Item Tools/Perf.cs "$dir/Source/Tests/"
+            Push-Location $dir
+            (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+            ./Build.cmd
+            if ($LASTEXITCODE) {throw 'Build failed'}
+            $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+            Get-Content perf.txt
+            if ($proc.ExitCode) {throw 'Test failed'}
+            Pop-Location
+          }
