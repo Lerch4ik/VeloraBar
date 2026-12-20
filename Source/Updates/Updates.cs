@@ -67,7 +67,7 @@ internal sealed partial class Aura {
    var release=await Task.Run(()=>UpdatePackage.Latest(Installed));
    if(ending||settings!=owner)return;
    if(release==null){status.Text="Установлена последняя версия";return;}
-   stage="загрузка";button.Content="Загрузка…";status.Text="Найдена beta "+release.Version;
+   stage="загрузка";button.Content="Загрузка…";status.Text= "Найдена версия "+release.Version;
    var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
    if(Installed){
     var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
@@ -106,9 +106,9 @@ internal sealed partial class Aura {
   w.WindowStartupLocation=WindowStartupLocation.CenterScreen;
   if(!automatic&&settings!=null){w.Owner=settings;w.WindowStartupLocation=WindowStartupLocation.CenterOwner;}
   var list=new StackPanel{Margin=new Thickness(22)};w.Content=list;
-  Label(list,"VELORABAR     /     BETA "+UpdatePackage.Build,12,true).Foreground=Paint(Accent);
+  Label(list,"VELORABAR     /     "+UpdatePackage.CurrentVersion,12,true).Foreground=Paint(Accent);
   Label(list,"Что нового",25,true);
-  var notes=File.ReadAllLines(Path.Combine(Dir,"README.txt")).SkipWhile(x=>!x.StartsWith("Что изменилось в beta ")).Skip(1).TakeWhile(x=>!x.StartsWith("Из beta ")).Where(x=>x.Trim().Length>0);
+  var notes=File.ReadAllLines(Path.Combine(Dir,"README.txt")).SkipWhile(x=>!x.StartsWith("Что изменилось в ")).Skip(1).TakeWhile(x=>!x.StartsWith("Из версии ")).Where(x=>x.Trim().Length>0);
   var body=new StackPanel();
   Child(list,new ScrollViewer{Content=body,MaxHeight=Math.Min(330,SystemParameters.WorkArea.Height*.48),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   foreach(var note in notes)Label(body,note.TrimStart('•',' '),15).Margin=new Thickness(5,9,5,9);

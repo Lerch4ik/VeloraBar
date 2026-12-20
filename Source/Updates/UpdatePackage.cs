@@ -11,19 +11,21 @@ using System.Web.Script.Serialization;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class UpdatePackage {
- internal const int Build=130;
+ // Internal build IDs keep portable restart and profile migration independent of public tags.
+ internal const int Build=131;
+ internal const string CurrentVersion="0.2.3";
  internal const string Repo="Lerch4ik/VeloraBar";
  const int Limit=16*1024*1024;
- internal int Version;
+ internal System.Version Version;
  internal string Url,Digest;
  internal static UpdatePackage Select(string text,bool installed=false){
   var release=new JavaScriptSerializer().Deserialize<Map>(text);
   if(!false.Equals(release["draft"])||!false.Equals(release["prerelease"]))throw new InvalidDataException("Версия не опубликована.");
   var tag=(string)release["tag_name"];
-  var m=Regex.Match(tag,@"\Av1\.0-beta([1-9][0-9]{0,5})\z");
-  if(!m.Success)throw new InvalidDataException("Неизвестная версия VeloraBar.");
-  int number=int.Parse(m.Groups[1].Value);
-  if(number<=Build)return null;
+  if(tag==null||!Regex.IsMatch(tag,@"\Av(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z"))
+   throw new InvalidDataException("Неизвестная версия VeloraBar.");
+  var number=new System.Version(tag.Substring(1));
+  if(number<=new System.Version(CurrentVersion))return null;
   var file=installed?"VeloraBar-Setup.exe":"VeloraBar-Portable.zip";
   foreach(Map asset in (System.Collections.IEnumerable)release["assets"]){
    if((string)asset["name"]!=file)continue;
@@ -33,7 +35,7 @@ internal sealed class UpdatePackage {
    if(digest==null||!Regex.IsMatch(digest,@"\Asha256:[0-9a-f]{64}\z"))break;
    return new UpdatePackage{Version=number,Url=url,Digest=digest};
   }
-  throw new InvalidDataException("Не найден архив VeloraBar с контрольной суммой GitHub.");
+  throw new InvalidDataException("Не найден файл VeloraBar с контрольной суммой GitHub.");
  }
  internal static string HttpError(int status,bool limited){
   if(status==429||status==403&&limited)return "Исчерпан лимит запросов GitHub. Повтори проверку позже.";
@@ -63,7 +65,7 @@ internal sealed class UpdatePackage {
   var handler=new HttpClientHandler{AllowAutoRedirect=false};
   if(compatible)handler.SslProtocols=System.Security.Authentication.SslProtocols.Tls12;
   using(var client=new HttpClient(handler)){
-   client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta"+Build);
+   client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/"+CurrentVersion);
    client.Timeout=TimeSpan.FromSeconds(max==Limit?30:12);client.MaxResponseContentBufferSize=max;
    return await Request(client,url,!compatible).ConfigureAwait(false);
   }
@@ -117,7 +119,7 @@ internal sealed class UpdatePackage {
  }
  internal string Extract(byte[] data,string root,string[] files){
   Verify(data);
-  var folder=Path.Combine(root,"beta"+Version+"-"+Guid.NewGuid().ToString("N"));
+  var folder=Path.Combine(root,"v"+Version+"-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(folder);
   try{
    using(var zip=new ZipArchive(new MemoryStream(data),ZipArchiveMode.Read)){

@@ -68,22 +68,25 @@ internal sealed partial class Aura {
    if(preview&&card==current&&anchor==button&&!button.IsMouseOver&&!current.IsMouseOver)CloseCard();
   },true);
  }
- StackPanel Card(FrameworkElement target,string title,int width=368,Action preferences=null){
+ StackPanel Card(FrameworkElement target,string title,int width=368,Action preferences=null,Action<DockPanel> header=null){
   CloseLauncher();
   bool same=target==anchor;CloseCard();if(same)return null;
   anchor=target;preview=false;
   var w=card=Frame(title,width);w.ShowActivated=true;
-  bool compact=preferences!=null;
+  bool compact=preferences!=null||header!=null;
   var root=new DockPanel{Margin=compact?new Thickness(13,10,13,12):new Thickness(14,12,14,14)};w.Content=root;
   var head=Child(root,new DockPanel{Margin=new Thickness(0,0,0,7)});DockPanel.SetDock(head,Dock.Top);
-  if(compact){
+  if(header!=null)header(head);
+  else if(compact){
    var x=Mini(head,"\uE8BB","Закрыть",CloseCard);x.Width=28;x.Background=Brushes.Transparent;DockPanel.SetDock(x,Dock.Right);
    var gear=Mini(head,"\uE713",title=="Звук"?"Параметры звука Windows":"Настройки плеера",preferences);
    gear.Width=28;gear.Background=Brushes.Transparent;DockPanel.SetDock(gear,Dock.Right);
   }else{
    var x=ActionButton(head,"×",CloseCard);x.Padding=new Thickness(10,4,10,4);DockPanel.SetDock(x,Dock.Right);
   }
-  var caption=Label(head,title,compact?15:18,true);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+  if(header==null){
+   var caption=Label(head,title,compact?15:18,true);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+  }
   var list=new StackPanel();var screen=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Window.GetWindow(target)).Handle).Bounds;
   var dpi=PresentationSource.FromVisual(target).CompositionTarget.TransformToDevice.M11;
   var scroll=Child(root,new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(120,screen.Height/dpi-190)});

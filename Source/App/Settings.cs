@@ -294,7 +294,7 @@ internal sealed partial class Aura {
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");
     Heading("Диагностика",1);
     Hint("Клавиша Win · "+(winTap==null?"управляет Windows":winTap.Status));
-    Label(content,"Панели и переключение окон · beta 130",15,true);
+    Label(content,"Панели и переключение окон · "+UpdatePackage.CurrentVersion,15,true);
     Hint("Здесь видны последние действия с окнами за этот запуск. Можно выделить и скопировать текст.");
     var report=Child(content,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=13,
      MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

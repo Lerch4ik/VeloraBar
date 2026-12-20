@@ -20,6 +20,11 @@ public static class AuraDesk {
   SetWindowLongW(h,-20,GetWindowLongW(h,-20)|0x08000000|0x80|0x20);
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
+ public static void SettingsFrame(IntPtr h){
+  int dark=1,none=-2; // DWMWA_COLOR_NONE on Windows 11
+  DwmSetWindowAttribute(h,20,ref dark,4);
+  DwmSetWindowAttribute(h,34,ref none,4);
+ }
  public static void RoundPreview(IntPtr h){int mode=2;DwmSetWindowAttribute(h,33,ref mode,4);}
  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
  public static bool RouteStart(IntPtr menu,IntPtr panel){
