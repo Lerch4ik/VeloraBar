@@ -7,3 +7,5 @@ settings*.json*
 .vs/
 obj/
 bin/
+dist/
+__pycache__/

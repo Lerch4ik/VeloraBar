@@ -1,20 +1,3 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-set "FX=%ProgramFiles(x86)%\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
-if not exist "%FX%\mscorlib.dll" (
- echo Install the .NET Framework 4.8 Developer Pack.
- exit /b 2
-)
-set "METADATA=%ProgramFiles(x86)%\Windows Kits\10\UnionMetadata"
-if not defined WINMD for /f "delims=" %%D in ('dir /ad /b /o-n "%METADATA%\10.*"') do if exist "%METADATA%\%%D\Windows.winmd" if not defined WINMD set "WINMD=%METADATA%\%%D\Windows.winmd"
-if not exist "%WINMD%" (
- echo Install the Windows 11 SDK or set WINMD to its Windows.winmd.
- exit /b 2
-)
-set "COMMON=/nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 /noconfig /nostdlib /lib:"%FX%" /r:mscorlib.dll,System.dll,System.Core.dll"
-"%CSC%" %COMMON% /out:VeloraGuard.exe Guard.cs ShellIntegration.cs Desktop.cs
-if errorlevel 1 exit /b 1
-"%CSC%" %COMMON% /out:VeloraBar.exe /r:"%WINMD%" /r:"%FX%\Facades\System.Runtime.dll" /r:"%FX%\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" /r:System.IO.Compression.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Management.dll,System.Net.Http.dll,System.Web.Extensions.dll,System.Xml.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationTypes.dll,UIAutomationClient.dll /main:Aura *.cs
+call "%~dp0Source\Build.cmd"
 exit /b %errorlevel%

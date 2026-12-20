@@ -2,7 +2,7 @@
 
 Настраиваемая панель задач для Windows 11 x64. В VeloraBar есть меню «Пуск» с папками, предпросмотр окон, микшер, плеер, часы на рабочем столе и отдельные настройки мониторов.
 
-[Скачать последнюю сборку](https://github.com/Lerch4ik/VeloraBar/releases/latest) · [Инструкция и история изменений](README.txt)
+[Скачать последнюю сборку](https://github.com/Lerch4ik/VeloraBar/releases/latest) · [Инструкция и история изменений](Docs/README.txt)
 
 ## Первый запуск
 
@@ -20,10 +20,25 @@
 
 Обновлённая копия находится в `%LOCALAPPDATA%\Programs\VeloraBar`. Запускайте её через «Пуск» → VeloraBar. Старые ярлыки могут вести в предыдущую папку. После обновления раздел «Что нового» откроется один раз. Он также доступен из настроек.
 
+## Структура проекта
+
+| Папка | Содержимое |
+| --- | --- |
+| [Source/App](Source/App) | Панель задач, меню «Пуск», настройки и профили |
+| [Source/Shell](Source/Shell) | Интеграция с Windows, трей, клавиатура и восстановление панели |
+| [Source/UI](Source/UI) | Разметка XAML и тема оформления |
+| [Source/Audio](Source/Audio) | Микшер и управление плеером |
+| [Source/Widgets](Source/Widgets) | Часы, погода, устройства и системные показатели |
+| [Source/Updates](Source/Updates) | Загрузка и проверка обновлений |
+| [Source/Tests](Source/Tests) | Самопроверка приложения и тесты логики |
+| [Scripts](Scripts) | Команды запуска, установки и восстановления |
+| [Docs](Docs) | Инструкция и история изменений |
+| [Tools](Tools) | Создание ZIP для GitHub Releases |
+
 ## Сборка
 
-Нужны Windows 11 x64, .NET Framework 4.8 Developer Pack и Windows SDK с Windows.winmd. Запустите `Build.cmd` из корня репозитория и проверьте результат через `Check.cmd`. Для нестандартного SDK задайте переменную WINMD с путём к Windows.winmd.
+Нужны Windows 11 x64, .NET Framework 4.8 Developer Pack и Windows SDK с Windows.winmd. Запустите `Build.cmd` из корня репозитория. Готовое приложение и команды запуска появятся в `bin/`. Для проверки запустите `bin\Check.cmd`. Для нестандартного SDK задайте переменную WINMD с путём к Windows.winmd.
 
 ## Выпуск новой версии
 
-Обновите номер сборки в UpdatePackage.cs и связанных именах файлов, добавьте перенос предыдущего профиля в Model.cs и новый раздел «Что изменилось в beta N» перед «Из beta …» в README.txt. После сборки выполните `python package.py`. Создайте обычный выпуск GitHub с тегом `v1.0-betaN`, прикрепите `VeloraBar-Win11-v1.0-betaN.zip` и отметьте выпуск Latest. Черновики и выпуски с флагом Pre-release не попадают в канал обновлений.
+Обновите номер сборки в `Source/Updates/UpdatePackage.cs` и связанных именах файлов, добавьте перенос предыдущего профиля в `Source/App/Model.cs` и новый раздел «Что изменилось в beta N» перед «Из beta …» в `Docs/README.txt`. После сборки выполните `python Tools/package.py`. Создайте обычный выпуск GitHub с тегом `v1.0-betaN`, прикрепите `dist/VeloraBar-Win11-v1.0-betaN.zip` и отметьте выпуск Latest. Черновики и выпуски с флагом Pre-release не попадают в канал обновлений.
