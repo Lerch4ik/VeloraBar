@@ -34,13 +34,23 @@ internal sealed partial class Aura {
   Measure("weather icons",300,()=>WeatherArt.Draw(WeatherData.Sky.Partly,false));
   Measure("hover cycles",300,()=>{foreach(bool on in new[]{true,false})AuraIconMotion.Animate(start,on,false,0,155,4,15,false,false);});
   Measure("two music layouts",150,()=>{b.Music();second.Music();});
-  Measure("idle clock pair",150,()=>{b.Time();second.Time();});
+  Measure("clock with two panels",500,a.Clock);
+  Measure("two styles",200,()=>{b.Style();second.Style();});
   foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start"})){
    if(id=="PlayerCapsule")continue;
    var tile=b.Find<FrameworkElement>(id);
    if(tile is Button)((Button)tile).ApplyTemplate();
    for(int i=0;i<6;i++)foreach(bool on in new[]{true,false})AuraIconMotion.Animate(tile,on,false,i,155,4,15,false,false);
   }
+  var presenter=(FrameworkElement)start.Template.FindName("MotionContent",start);
+  for(int mode=0;mode<5;mode++){
+   AuraIconMotion.Animate(start,true,false,mode,60,4,15,false,false);
+   var group=presenter.RenderTransform as TransformGroup;
+   if(group==null||!group.Children.Any(t=>t.HasAnimatedProperties))throw new Exception("No animation: "+mode);
+   AuraIconMotion.Animate(start,false,false,mode,60,4,15,false,false);
+  }
+  AuraIconMotion.Animate(start,true,false,5,60,4,15,false,false);
+  if(!presenter.RenderTransform.Value.IsIdentity)throw new Exception("Disabled motion");
   LogPerf("widget motion passed");
   a.bars.Remove(second);second.Dispose();
   LogPerf(a.TestUI(b));
