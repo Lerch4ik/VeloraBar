@@ -36,6 +36,12 @@ internal sealed partial class Aura {
   var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
   var other=d;other.Flags=0;other.Name="Simulated";var second=new Bar(a,other);a.bars.Add(second);second.Style();
   var start=b.Btn("Start");
+  Pump(400);
+  using(var process=Process.GetCurrentProcess()){
+   var cpu=process.TotalProcessorTime;
+   Pump(3000);
+   LogPerf("idle CPU ms in 3s "+(process.TotalProcessorTime-cpu).TotalMilliseconds);
+  }
   Measure("two backgrounds",500,()=>{b.PaintBackground();second.PaintBackground();});
   Measure("weather icons",300,()=>WeatherArt.Draw(WeatherData.Sky.Partly,false));
   Measure("hover cycles",300,()=>{foreach(bool on in new[]{true,false})AuraIconMotion.Animate(start,on,false,0,155,4,15,false,false);});
@@ -59,6 +65,7 @@ internal sealed partial class Aura {
   if(!presenter.RenderTransform.Value.IsIdentity)throw new Exception("Disabled motion");
   AuraIconMotion.Animate(start,true,false,1,65,4,15,false,false);
   Pump(120);
+  if(presenter.RenderTransform.Value.M11!=presenter.RenderTransform.Value.M22)throw new Exception("Zoom mismatch");
   AuraIconMotion.Animate(start,true,false,2,65,4,15,false,false);
   Pump(200);
   LogPerf("pulse after zoom: "+presenter.RenderTransform.Value.M11);
