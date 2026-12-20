@@ -80,7 +80,7 @@ internal sealed partial class Aura {
   ((Button)row.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   if(card==null)throw new Exception("Folder click");CloseCard();
   LogPerf("PASS marker, leave, drop, separators, folder, reload and click");
-  var slot1=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(row.Children[1]);
+  var slot1=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot((FrameworkElement)row.Children[1]);
   bar.MenuCheck(new Point(slot1.Left,10),1);
   redraw();
   bar.MenuCheck(new Point(-40,10),items.Count);
