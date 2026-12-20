@@ -68,7 +68,7 @@
  </Style>
  <ControlTemplate x:Key="SettingsScroll" TargetType="ScrollViewer">
   <DockPanel Background="Transparent">
-   <ScrollBar x:Name="PART_VerticalScrollBar" DockPanel.Dock="Right" Width="7" Orientation="Vertical"
+   <ScrollBar x:Name="PART_VerticalScrollBar" DockPanel.Dock="Right" MinWidth="0" Width="7" MaxWidth="7" Orientation="Vertical"
     Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableHeight}"
     ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
    <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Content="{TemplateBinding Content}"
