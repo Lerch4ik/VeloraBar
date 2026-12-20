@@ -33,6 +33,8 @@ internal sealed partial class Aura {
 }
 class PreviewEntry {
  [STAThread] static int Main(){
+  try{var pkg=UpdatePackage.Latest(false).GetAwaiter().GetResult(); File.WriteAllText("update.txt",pkg==null?"Current":"Available "+pkg.Version);}
+  catch(Exception e){File.WriteAllText("update.txt",e.ToString());}
   try{Aura.CaptureSettings();return 0;}
   catch(Exception e){File.WriteAllText("failure.txt",e.ToString());return 1;}
  }

@@ -18,6 +18,7 @@ jobs:
           ./Build.cmd
           if ($LASTEXITCODE) {throw 'Build failed'}
           $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content update.txt
           if ($proc.ExitCode) {Get-Content failure.txt; throw 'Preview failed'}
       - uses: actions/upload-artifact@v4
         with:
