@@ -117,8 +117,16 @@ internal sealed partial class Aura {
   var body=Card(target,"Центр управления",382);if(body==null)return;
   var bar=bars.FirstOrDefault(b=>b.w==Window.GetWindow(target));
   var tiles=Child(body,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
+  var hub=card;
+  Func<Action,Action> next=run=>()=>{CloseCard();Post(()=>{
+   if(ending||card!=null||!target.IsLoaded)return;
+   try{run();}catch(Exception ex){Log(ex);Error(ex.Message);}
+  });};
   Action<Panel,string,string,string,Action> shortcut=(parent,code,title,detail,run)=>{
-   var button=ActionButton(parent,"",()=>{CloseCard();run();});
+   var button=ActionButton(parent,"",()=>{
+    if(card!=hub)return;
+    run();if(card==hub)CloseCard();
+   });
    button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
    button.Padding=new Thickness(12,10,12,10);
    HintButton(button,title);
@@ -134,14 +142,14 @@ internal sealed partial class Aura {
     var sub=Single(labels,detail,12);sub.Opacity=.68;sub.Margin=new Thickness(0,3,0,0);
    }
   };
-  shortcut(tiles,"\uE767","Звук","Микшер и вход",()=>Sound(target));
-  shortcut(tiles,"\uE701","Сеть","Wi-Fi и Ethernet",()=>Open("ms-settings:network-status"));
+  shortcut(tiles,"\uE767","Звук","Микшер и вход",next(()=>Sound(target)));
+  shortcut(tiles,"\uE701","Сеть","Wi-Fi и Ethernet",next(()=>Network(target)));
   shortcut(tiles,"\uE702","Bluetooth","Устройства",()=>Open("ms-settings:bluetooth"));
   shortcut(tiles,"\uE706","Экран","Яркость и цвет",()=>Open("ms-settings:display"));
   Child(body,new Border{Height=1,Margin=new Thickness(6,10,6,10),Background=Paint("#22FFFFFF")});
-  shortcut(body,"\uE70F","Редактор панели",null,()=>Settings(0,bar));
+  shortcut(body,"\uE70F","Редактор панели",null,next(()=>Settings(0,bar)));
   shortcut(body,"\uE9D9","Диспетчер задач",null,()=>Open("taskmgr.exe"));
-  shortcut(body,"\uE7F4","Показать рабочий стол",null,()=>{dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();});
+  shortcut(body,"\uE7F4","Показать рабочий стол",null,next(()=>{dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();}));
  }
  void SwitchIcons(){
   MarkIcons(false);

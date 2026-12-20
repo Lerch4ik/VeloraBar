@@ -320,6 +320,18 @@ public static class AuraDesk {
   IntPtr id;
   return DwmRegisterThumbnail(dest,src,out id)==0 ? id : IntPtr.Zero;
  }
+ public static bool LookBounds(IntPtr source,IntPtr thumb,int l,int t,int r,int b,out int x,out int y,out int width,out int height){
+  x=y=width=height=0;
+  Size size;
+  if(thumb==IntPtr.Zero||DwmQueryThumbnailSourceSize(thumb,out size)!=0||size.w<1||size.h<1)return false;
+  double scale=Math.Min(1,Math.Min((double)(r-l)/size.w,(double)(b-t)/size.h));
+  width=(int)Math.Round(size.w*scale);height=(int)Math.Round(size.h*scale);
+  Rect original;
+  if(!IsIconic(source)&&GetWindowRect(source,out original)&&original.r>l&&original.l<r&&original.b>t&&original.t<b){
+   x=Fit(original.l,width,l,r);y=Fit(original.t,height,t,b);
+  }else{x=l+(r-l-width)/2;y=t+(b-t-height)/2;}
+  return width>0&&height>0;
+ }
  public static double PreviewRatio(IntPtr id){
   Size s;
   if(id!=IntPtr.Zero && DwmQueryThumbnailSourceSize(id,out s)==0 && s.w>0 && s.h>0)

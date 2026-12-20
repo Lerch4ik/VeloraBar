@@ -245,7 +245,8 @@ internal sealed partial class Aura {
     var hover=Toggle("Миниатюры при наведении","Hover");
     var delay=SliderRow("Задержка",o,"HoverWait",100,1200,300," мс");
     ((FrameworkElement)delay.Parent).SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=hover});
-    Hint("При наведении на соседний значок открытая миниатюра переключается быстрее. Несколько окон можно листать колёсиком.");
+    Toggle("Показывать окно на экране без переключения","WindowLook");
+    Hint("Для одного окна задержи курсор на значке. Для нескольких — на нужной миниатюре. Щелчок откроет окно.");
     Toggle("Сдвигать миниатюру, если её перекрыл системный «Пуск»","StartPreviewFit");
     Hint("Сначала карточка появляется над значком. При перекрытии VeloraBar ищет свободное место рядом с меню на этом же экране.");
     Heading("Кнопки звонка Discord",2);

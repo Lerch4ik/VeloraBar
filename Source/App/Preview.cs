@@ -60,10 +60,16 @@ internal sealed partial class Aura {
   Window host;
   IntPtr thumb,hwnd;
   Image logo,large;
-  TextBlock letter,caption,counter;
+  TextBlock letter,caption;
   Border box;
   StackPanel fallback;
-  DockPanel navigation;
+  readonly List<WindowPreview> cells=new List<WindowPreview>();
+  WindowPreview root;
+  ScrollViewer viewport;
+  Window look;
+  IntPtr lookThumb;
+  int lookTicket;
+  bool Active{get{return !disposed&&a.peek==root;}}
   Button mute;
   List<IntPtr> group;
   bool placing,disposed,panelOnly,retried;
@@ -77,28 +83,27 @@ internal sealed partial class Aura {
   IntPtr PanelHandle{get{return new WindowInteropHelper(Owner).Handle;}}
   int audio=-1;
   internal WindowPreview(Aura app,Button source,Window owner,Item it,IntPtr h,uint process){
-   a=app;tile=source;item=it;Owner=owner;Handle=h;pid=process;
+   root=this;a=app;tile=source;item=it;Owner=owner;Handle=h;pid=process;
   }
   internal bool Valid(){
    return !disposed&&a.titles.ContainsKey(Handle.ToInt64())&&AuraNative.ProcessId(Handle)==pid;
   }
   internal void Icon(BitmapSource image){
    if(image==null||disposed)return;
+   foreach(var cell in cells)if(cell!=this)cell.Icon(image);
    logo.Source=large.Source=image;letter.Visibility=Visibility.Collapsed;
   }
   internal void Sync(List<IntPtr> windows){
-   group=windows;
-   int index=group.IndexOf(Handle);
-   counter.Text=(index+1)+"  /  "+group.Count;
-   navigation.Visibility=V(group.Count>1);
-   string title;
-   if(a.titles.TryGetValue(Handle.ToInt64(),out title)){caption.Text=title;caption.ToolTip=title;}
+   if(group.Count!=windows.Count||cells.Any(c=>!windows.Contains(c.Handle)||!c.Valid())){
+    if(windows.Count==0)a.CloseCard();
+    else a.Preview(tile,(Item)tile.Tag,windows);
+    return;
+   }
+   foreach(var cell in cells){
+    string title;
+    if(a.titles.TryGetValue(cell.Handle.ToInt64(),out title)){cell.caption.Text=title;cell.caption.ToolTip=title;}
+   }
    Reposition();
-  }
-  void Step(int delta){
-   if(group.Count<2||a.peek!=this)return;
-   int at=(group.IndexOf(Handle)+group.Count+delta)%group.Count;
-   a.Preview(tile,(Item)tile.Tag,group,at);
   }
   internal bool CheckLayout(){
    if(disposed||logo.Source==null||host.ActualWidth>248||box.ActualWidth<192||box.ActualHeight<86||
@@ -110,7 +115,8 @@ internal sealed partial class Aura {
   }
   void Closed(object sender,EventArgs e){
    disposed=true;
-   tile.Unloaded-=TileGone;Owner.LocationChanged-=OwnerMoved;Release();
+   tile.Unloaded-=TileGone;Owner.LocationChanged-=OwnerMoved;
+   foreach(var cell in cells){cell.disposed=true;cell.StopLook();cell.Release();}
    if(a.peek!=this)return;
    a.card=null;a.peek=null;a.anchor=null;a.preview=false;
    if(!a.switchingPreview&&!a.checking&&!a.ending)a.Defer("После миниатюры",60,a.UpdateActive,true);
@@ -119,16 +125,16 @@ internal sealed partial class Aura {
   void TileGone(object s,RoutedEventArgs e){if(a.peek==this)a.CloseCard();}
   void OwnerMoved(object s,EventArgs e){Reposition();}
   void Activate(){
-   if(a.peek!=this)return;
+   if(!Active)return;
    bool ok=Valid();a.CloseCard();
    if(ok&&AuraNative.ProcessId(Handle)==pid)a.Focus(Handle,false,a.bars.FirstOrDefault(b=>b.w==Owner),IntPtr.Zero);
   }
   async void Sound(int desired){
-   if(!Valid()||a.peek!=this)return;
+   if(!Valid()||!Active)return;
    mute.IsEnabled=false;
    try{
     int result=await Task.Run(()=>AuraNative.ProcessId(Handle)==pid?AuraAudio.AppSound(item.path,desired):-1);
-    if(a.peek!=this||!Valid())return;
+    if(!Active||!Valid())return;
     audio=result;mute.Visibility=V(audio>=0);mute.IsEnabled=audio>=0;
     mute.Content=audio==1?"\uE74F":"\uE767";
     mute.Foreground=audio==1?Brushes.LightCoral:Brushes.White;
@@ -136,18 +142,10 @@ internal sealed partial class Aura {
     System.Windows.Automation.AutomationProperties.SetName(mute,(string)mute.ToolTip);
    }catch(Exception e){Log(e);}
   }
-  internal void Open(List<IntPtr> windows,bool forcePanel,IntPtr observedMenu,WindowPreview previous){
-   a.preview=true;a.anchor=tile;
+  StackPanel BuildCell(){
    string title=a.titles[Handle.ToInt64()];
-   host=a.card=a.Frame(title,244);
-   host.ShowActivated=false;host.Focusable=false;panelOnly=forcePanel;
-   host.Closed+=Closed;
-   host.MouseLeave+=delegate{a.HidePreview(tile);};
-   host.PreviewMouseWheel+=(s,e)=>{if(group.Count>1){e.Handled=true;Step(e.Delta>0?-1:1);}};
-   tile.Unloaded+=TileGone;Owner.LocationChanged+=OwnerMoved;
    var body=new StackPanel{Margin=new Thickness(9,6,9,9)};
-   layout=new Border{Child=body,Width=244};
-   host.Content=layout;
+   body.Background=Brushes.Transparent;
    var header=Child(body,new DockPanel{Height=28,Margin=new Thickness(2,0,0,5)});
    var icon=Child(header,new Grid{Width=18,Height=18,Margin=new Thickness(0,0,8,0)});
    letter=Child(icon,new TextBlock{Text="\uECAA",FontFamily=new FontFamily("Segoe MDL2 Assets"),Foreground=Paint(a.Accent),FontSize=17});
@@ -169,11 +167,6 @@ internal sealed partial class Aura {
    Child(fallback,new TextBlock{Text="Открыть окно",Opacity=.76,FontSize=12,Margin=new Thickness(0,8,0,0)});
    BitmapSource bmp;if(a.icons.TryGetValue(ItemId,out bmp))Icon(bmp);
    else if(tile.Content is Image)Icon(((Image)tile.Content).Source as BitmapSource);
-   navigation=Child(body,new DockPanel{Margin=new Thickness(0,6,0,0)});
-   Mini(navigation,"\uE76B","Предыдущее окно",()=>Step(-1)).Width=42;
-   var right=Mini(navigation,"\uE76C","Следующее окно",()=>Step(1));right.Width=42;DockPanel.SetDock(right,Dock.Right);
-   counter=Child(navigation,new TextBlock{FontSize=12,Opacity=.8,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
-   Sync(windows);
    var tools=Child(body,new StackPanel());
    var style=new Style(typeof(Button),(Style)host.FindResource(typeof(Button)));
    style.Setters.Add(new Setter(Control.MinHeightProperty,27d));style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(1)));
@@ -183,10 +176,45 @@ internal sealed partial class Aura {
    tools.Resources[typeof(Button)]=style;
    if(Regex.IsMatch(item.path??"",@"\\Discord(?:Canary|PTB|Development)?\.exe$",RegexOptions.IgnoreCase))Discord(tools);
    else a.QuickControls(tools,item,Handle,pid);
-   // Compute the first frame from the owner's actual monitor and scale.
-   body.Measure(new Size(host.Width,Double.PositiveInfinity));
+   caption.Text=title;caption.ToolTip=title;
+   body.MouseEnter+=delegate{QueueLook(false);};
+   body.MouseLeave+=delegate{StopLook();};
+   return body;
+  }
+  internal void Open(List<IntPtr> windows,bool forcePanel,IntPtr observedMenu,WindowPreview previous){
+   a.preview=true;a.anchor=tile;
+   string title=a.titles[Handle.ToInt64()];
+   host=a.card=a.Frame(title,244);
+   host.ShowActivated=false;host.Focusable=false;panelOnly=forcePanel;
+   host.Closed+=Closed;
+   host.MouseLeave+=delegate{foreach(var cell in cells)cell.StopLook();a.HidePreview(tile);};
+   tile.Unloaded+=TileGone;Owner.LocationChanged+=OwnerMoved;
+   group=windows.ToList();
    var transform=PresentationSource.FromVisual(tile).CompositionTarget;
-   ArrangeAnchor(host.Width,body.DesiredSize.Height,transform.TransformToDevice);
+   var screen=System.Windows.Forms.Screen.FromHandle(PanelHandle).Bounds;
+   double available=(screen.Width-24)/transform.TransformToDevice.M11;
+   int columns=Math.Max(1,Math.Min(group.Count,(int)(available/208)));
+   double width=Math.Min(244,Math.Floor(available/columns));
+   host.Width=columns*width;
+   var grid=new UniformGrid{Columns=columns};
+   foreach(var h in group){
+    var cell=h==Handle?this:new WindowPreview(a,tile,Owner,item,h,AuraNative.ProcessId(h));
+    cell.root=this;cell.host=host;cells.Add(cell);
+    grid.Children.Add(cell.BuildCell());
+   }
+   viewport=new ScrollViewer{Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(170,screen.Height/transform.TransformToDevice.M22-120)};
+   viewport.ScrollChanged+=delegate{Reposition();};
+   viewport.PreviewMouseWheel+=(s,e)=>{
+    if(viewport.ScrollableHeight<=0)return;
+    viewport.ScrollToVerticalOffset(viewport.VerticalOffset+(e.Delta>0?-1:1)*grid.ActualHeight/Math.Ceiling((double)group.Count/columns));
+    e.Handled=true;
+   };
+   layout=new Border{Child=viewport,Width=host.Width};
+   host.Content=layout;
+   // Compute the first frame from the owner's actual monitor and scale.
+   layout.Measure(new Size(host.Width,Double.PositiveInfinity));
+   ArrangeAnchor(host.Width,layout.DesiredSize.Height,transform.TransformToDevice);
    // Keep the Aura bar as the layout anchor. Only the native owner of
    // our new popup changes, and only on an actual overlap with Start.
    MenuOwner=FindStart();
@@ -198,11 +226,11 @@ internal sealed partial class Aura {
    if(a.launcher!=null&&a.launchBar!=null&&a.launchBar.w==Owner&&a.launcher.IsVisible)host.Owner=a.launcher;
    else if(MenuOwner==IntPtr.Zero||panelOnly)host.Owner=Owner;
    else new WindowInteropHelper(host).Owner=MenuOwner;
-   // Keep navigation controls under the pointer when cycling a window group.
+   // Preserve the offset when recreating the popup for the Start menu.
    if(previous!=null&&previous.Offset&&previous.tile==tile&&previous.ItemId==ItemId&&
       MenuOwner!=IntPtr.Zero&&previous.MenuOwner==MenuOwner&&a.C.On("StartPreviewFit")){
     Offset=true;offsetX=previous.offsetX;offsetY=previous.offsetY;zoom=previous.zoom;
-    layout.LayoutTransform=new ScaleTransform(zoom,zoom);host.Width=244*zoom;
+    layout.LayoutTransform=new ScaleTransform(zoom,zoom);host.Width=layout.Width*zoom;
    }
    var initial=transform.TransformFromDevice.Transform(Offset?new Point(offsetX,offsetY):new Point(anchorX,anchorY));
    host.Left=initial.X;host.Top=initial.Y;
@@ -215,6 +243,7 @@ internal sealed partial class Aura {
    host.ContentRendered+=delegate{Reposition();};
    host.Show();Reposition();
    if(a.checking)return;
+   if(group.Count==1&&tile.IsMouseOver)QueueLook(true);
    if(MenuOwner!=IntPtr.Zero)
     a.SwitchNote(AuraNative.OwnedBy(hwnd,MenuOwner)?"Миниатюра VeloraBar · связь с Пуском установлена":"Миниатюра VeloraBar · Windows не подтвердила связь с Пуском");
    a.Defer("Слой миниатюры",50,CheckLayer,true);
@@ -255,7 +284,7 @@ internal sealed partial class Aura {
    if(Offset&&left==offsetX&&top==offsetY&&factor==zoom)return false;
    Offset=true;offsetX=left;offsetY=top;zoom=factor;
    layout.LayoutTransform=new ScaleTransform(zoom,zoom);
-   host.Width=244*zoom;
+   host.Width=layout.Width*zoom;
    host.UpdateLayout();
    Reposition();
    a.SwitchNote("Пуск перекрыл карточку · перенос на свободное место, "+Math.Round(zoom*100)+"%");
@@ -305,21 +334,64 @@ internal sealed partial class Aura {
      int y=AuraDesk.Fit(Math.Min(anchorY,offsetY),anchorHeight,monitor.Top+pad,monitor.Bottom-pad);
      AuraDesk.RaisePreview(hwnd,x,y,anchorWidth,anchorHeight);
     }else AuraDesk.RaisePreview(hwnd,anchorX,anchorY,anchorWidth,anchorHeight);
-    if(!Valid()||box.ActualWidth<8||box.ActualHeight<8)return;
+    foreach(var cell in cells)cell.Draw(src);
+   }finally{placing=false;}
+  }
+  void Draw(Matrix src){
+    if(!Valid()||box.ActualWidth<8||box.ActualHeight<8){Release();StopLook();return;}
+    var bounds=box.TranslatePoint(new Point(),root.viewport);
+    if(bounds.Y< -1||bounds.Y+box.ActualHeight>root.viewport.ActualHeight+1){Release();StopLook();return;}
     if(thumb==IntPtr.Zero){
-     thumb=AuraDesk.RegisterPreview(hwnd,Handle);
+     thumb=AuraDesk.RegisterPreview(root.hwnd,Handle);
      if(thumb!=IntPtr.Zero){
       double aspect=AuraDesk.PreviewRatio(thumb);
       double height=Math.Max(88,Math.Min(132,Math.Round(218/aspect)+8));
-      if(box.Height!=height){box.Height=height;a.Defer("Пропорции окна",15,Reposition,true);}
+      if(root.group.Count==1&&box.Height!=height){box.Height=height;a.Defer("Пропорции окна",15,Reposition,true);}
      }
     }
     var p=box.TranslatePoint(new Point(4,4),host);
     bool ok=AuraDesk.ShowPreview(thumb,(int)Math.Round(p.X*src.M11),(int)Math.Round(p.Y*src.M22),
-     (int)Math.Round((box.ActualWidth-8)*zoom*src.M11),(int)Math.Round((box.ActualHeight-8)*zoom*src.M22));
+     (int)Math.Round((box.ActualWidth-8)*root.zoom*src.M11),(int)Math.Round((box.ActualHeight-8)*root.zoom*src.M22));
     fallback.Visibility=V(!ok);
     if(!ok)Release();
-   }finally{placing=false;}
+  }
+  void QueueLook(bool fromTile){
+   if(!a.C.On("WindowLook")||a.checking||look!=null)return;
+   int ticket=++lookTicket;
+   a.Defer("Просмотр окна",fromTile?420:230,()=>{
+    if(!Active||ticket!=lookTicket||!Valid()||a.drag!=null||Mouse.LeftButton!=MouseButtonState.Released)return;
+    if(fromTile?!tile.IsMouseOver:!((FrameworkElement)box.Parent).IsMouseOver)return;
+    ShowLook();
+   },true);
+  }
+  internal void StopLook(){
+   ++lookTicket;
+   if(lookThumb!=IntPtr.Zero){AuraDesk.DwmUnregisterThumbnail(lookThumb);lookThumb=IntPtr.Zero;}
+   var old=look;look=null;
+   if(old!=null)old.Close();
+  }
+  internal void ShowLook(){
+   if(!Active||!Valid()||look!=null||AuraNative.GetForegroundWindow()==Handle)return;
+   try{
+    // Only the DWM copy is placed on screen. Never restore or activate the source.
+    var area=System.Windows.Forms.Screen.FromHandle(PanelHandle).WorkingArea;
+    int bottom=Math.Min(area.Bottom,(int)Owner.PointToScreen(new Point(0,20)).Y);
+    if(bottom-area.Top<100)return;
+    var overlay=look=a.Frame("",1,false);
+    overlay.ShowActivated=false;overlay.Focusable=false;overlay.IsHitTestVisible=false;
+    overlay.SizeToContent=SizeToContent.Manual;overlay.Height=1;
+    var dest=new WindowInteropHelper(overlay).EnsureHandle();
+    AuraDesk.PassiveToast(dest);
+    lookThumb=AuraDesk.RegisterPreview(dest,Handle);
+    int left,top,width,height;
+    if(!AuraDesk.LookBounds(Handle,lookThumb,area.Left,area.Top,area.Right,bottom,out left,out top,out width,out height)){
+     StopLook();return;
+    }
+    overlay.Show();
+    AuraDesk.RaisePreview(dest,left,top,width,height);
+    if(!AuraDesk.ShowPreview(lookThumb,0,0,width,height)){StopLook();return;}
+    root.Reposition();
+   }catch(Exception e){StopLook();Log(e);}
   }
   void Discord(StackPanel panel){
    var tools=Child(panel,new UniformGrid{Rows=1});
