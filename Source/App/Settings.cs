@@ -22,6 +22,13 @@ internal sealed partial class Aura {
   if(settings==null)return;
   screen=b.key;block=id;search.Clear();Navigate(0,1);
  }
+ bool SettingsVisible{get{return settings!=null&&settings.IsVisible&&settings.WindowState!=WindowState.Minimized;}}
+ void OpenSettings(Bar origin){
+  if(settings!=null&&settings.WindowState==WindowState.Minimized){
+   CloseLauncher();CloseCard();settings.WindowState=WindowState.Normal;settings.Activate();return;
+  }
+  Settings(0,origin);
+ }
  void Settings(int section,Bar origin=null){
   CloseLauncher();
   CloseCard();
@@ -41,6 +48,18 @@ internal sealed partial class Aura {
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
   };
   SettingsLayout(w,commit);
+  w.Activated+=delegate{w.Topmost=true;};
+  w.Deactivated+=delegate{
+   w.Topmost=false;
+   // Foreground can briefly be null while a fullscreen game regains focus.
+   Defer("Возврат из настроек",90,()=>{if(settings==w&&!w.IsActive)UpdateActive();},true);
+  };
+  w.StateChanged+=delegate{
+   if(ending||settings!=w)return;
+   editing=SettingsVisible&&page==0&&!emptySearch;
+   foreach(var bar in bars){bar.Style();bar.Music();}
+   Defer("Видимость настроек",1,UpdateActive,true);
+  };
   w.Closed+=delegate{
    tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
    if(ending)return;
@@ -102,7 +121,7 @@ internal sealed partial class Aura {
  void Page(int i){
   if(settings==null)return;
   if(i!=page)part=0;
-  emptySearch=false;page=i;editing=i==0;displayList=null;
+  emptySearch=false;page=i;editing=i==0&&settings.WindowState!=WindowState.Minimized;displayList=null;
   pageTitle.Text=pages[i];groups.Children.Clear();view.ScrollToTop();BuildTabs();
   scope.Text=demo?"Демо · профиль не записывается":editing&&part==2?"Перетаскивай виджеты прямо на панели.":"«Готово» сохранит изменения   ·   Ctrl + S";
   foreach(var b in bars)b.Style();
