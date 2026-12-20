@@ -1,0 +1,38 @@
+name: Test Windows setup and portable release
+on:
+  push:
+    branches: ['release/v1.0-beta129']
+    paths: ['.github/workflows/verify129.yml', 'dist/**', 'Source/**', 'Tools/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, check files, reinstall and remove VeloraBar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:LOCALAPPDATA\Programs\VeloraBar\Installed"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VeloraBar"
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'VeloraBar.lnk'
+          Expand-Archive dist/VeloraBar-Portable.zip portable
+          function RunInstaller($file) {
+            $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
+            if ($p.ExitCode -ne 0) {throw "Setup failed $($p.ExitCode)"}
+          }
+          RunInstaller dist/VeloraBar-Setup.exe
+          RunInstaller dist/VeloraBar-Setup.exe
+          if (!(Test-Path $link) -or (Get-ItemProperty $key).DisplayVersion -ne '1.0 beta 129') {throw 'Registration failed'}
+          Get-ChildItem portable/VeloraBar -File -Recurse | ForEach-Object {
+            $file = [IO.Path]::GetRelativePath("$PWD\portable\VeloraBar", $_.FullName)
+            if ((Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$app\$file").Hash) {throw $file}
+          }
+          Set-Content "$app\user.txt" 'keep'
+          RunInstaller "$app\Uninstall.exe"
+          if ((Test-Path $key) -or (Test-Path $link) -or (Test-Path "$app\VeloraBar.exe") -or !(Test-Path "$app\user.txt")) {throw 'Removal failed'}
+      - name: Compile the Windows project
+        shell: cmd
+        run: Build.cmd
