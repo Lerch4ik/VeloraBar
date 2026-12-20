@@ -210,7 +210,7 @@ internal sealed partial class Aura {
    gaming|=full;
    if(full){b.lastGame=fg;b.lastGamePid=AuraNative.ProcessId(fg);}
    b.cover=full?fg:b.primary||!C.On("ExtFullHide")?IntPtr.Zero:AuraDesk.SecondaryCover(d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top,Pid,fg);
-   bool hide=b.cover!=IntPtr.Zero&&C.On(b.primary?"FullHide":"ExtFullHide")&&settings==null;
+   bool hide=b.cover!=IntPtr.Zero&&C.On(b.primary?"FullHide":"ExtFullHide")&&!SettingsVisible;
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
@@ -219,6 +219,8 @@ internal sealed partial class Aura {
    if(prev!=scene||C.N("Skin",1,0,5)==5)b.Style();
    b.Align();
   }
+  if(gaming&&SettingsVisible&&!settings.IsActive&&settings.IsEnabled&&settings.OwnedWindows.Count==0)
+   settings.WindowState=WindowState.Minimized;
   gaming&=C.On("GameMode")&&C.Rule("QuietGame",true);
   if(gaming!=game){
    game=gaming;if(game&&toast!=null)toast.Close();Motion();
@@ -406,7 +408,7 @@ internal sealed partial class Aura {
    return false;
   }
   internal void Wings(){
-   bool rest=a.launchBar!=this&&openMenu==null&&!w.IsMouseCaptureWithin&&!w.IsMouseOver&&a.settings==null&&a.card==null&&a.drag==null&&a.traySource!=this;
+   bool rest=a.launchBar!=this&&openMenu==null&&!w.IsMouseCaptureWithin&&!w.IsMouseOver&&!a.SettingsVisible&&a.card==null&&a.drag==null&&a.traySource!=this;
    bool previous=tucked;tucked=c.On("AutoHide",false)&&rest;
    if(previous!=tucked&&a.ready)a.Defer("Видимость",5,()=>{a.Meter();a.Progress();});
    E("Stage").Visibility=tucked?Visibility.Hidden:Visibility.Visible;

@@ -56,7 +56,7 @@ internal sealed partial class Aura {
   var cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Windows\Themes\TranscodedWallpaper");
   settings.Topmost=false;
   try{new AuraDepth().Edit(settings,ResourceFile("Depth.xaml"),demo?"":DepthFile,new[]{Wallpaper,cache},live,bars.First(b=>b.primary).w,plain);}
-  finally{if(settings!=null)settings.Topmost=true;}
+  finally{if(settings!=null)settings.Topmost=settings.IsActive;}
  }
  void Stats(FrameworkElement target){
   var list=Card(target,"Нагрузка",356);if(list==null)return;
@@ -145,7 +145,7 @@ internal sealed partial class Aura {
  sealed partial class Bar {
   void Click(string name,Action action){Btn(name).Click+=delegate{try{action();}catch(Exception e){Log(e);Error(e.Message);}};}
   void Wire(){
-   Click("Settings",()=>a.Settings(0,this));Click("Stats",()=>a.Stats(E("Stats")));
+   Click("Settings",()=>a.OpenSettings(this));Click("Stats",()=>a.Stats(E("Stats")));
    Click("Hub",()=>a.Hub(E("Hub")));Click("Add",a.AddPin);Click("CalendarButton",()=>a.Calendar(E("CalendarButton")));
    Click("Sound",()=>a.Sound(E("Sound")));Click("Network",()=>a.Network(E("Network")));
    Click("Devices",()=>a.BatteryCard(E("Devices")));Click("Weather",()=>a.Forecast(E("Weather")));
