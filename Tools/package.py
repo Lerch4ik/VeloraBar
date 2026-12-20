@@ -1,4 +1,4 @@
-"""Build the portable bundle and the separate beta 128 compatibility asset."""
+"""Build the portable Windows release alongside the NSIS installer."""
 import hashlib
 from pathlib import Path
 import re
@@ -9,10 +9,10 @@ source, build, dist = root / "Source", root / "bin", root / "dist"
 dist.mkdir(exist_ok=True)
 core = (source / "App/Core.cs").read_text(encoding="utf-8-sig")
 update = (source / "Updates/UpdatePackage.cs").read_text(encoding="utf-8-sig")
-version = int(re.search(r'const int Build\s*=\s*(\d+)', update)[1])
+version = re.search(r'const string CurrentVersion\s*=\s*"([0-9.]+)"', update)[1]
 files = re.search(r'var files=new\[\]\{([^}]*)\}', core)[1]
 runtime = {name: (build / name).read_bytes() for name in re.findall(r'"([^"]+)"', files)}
-if f"beta {version}" not in runtime["README.txt"].decode("utf-8-sig"):
+if version not in runtime["README.txt"].decode("utf-8-sig").splitlines()[0]:
     raise ValueError("Update Docs/QuickStart.txt and rebuild")
 
 
@@ -28,11 +28,3 @@ def pack(filename, payload):
 
 
 pack("VeloraBar-Portable.zip", runtime)
-# beta 128 requests this exact name and extracts a fixed list of flat paths.
-legacy = {Path(name).name: data for name, data in runtime.items()}
-legacy["Start.cmd"] = (root / "Scripts/Start.cmd").read_bytes()
-for name in legacy:
-    if name.endswith(".cmd"):
-        legacy[name] = legacy[name].replace(b"%~dp0..", b"%~dp0")
-legacy["README.txt"] = legacy["README.txt"].replace(b"Tools\\", b"")
-pack(f"VeloraBar-Win11-v1.0-beta{version}.zip", legacy)

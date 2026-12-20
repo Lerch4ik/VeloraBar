@@ -78,7 +78,7 @@ internal static class LogicTests {
   Check(sample!=null&&sample.Temperature=="-2°C","partial current conditions");
   Check(WeatherData.Parse(new Map{{"current",new Map{{"temperature_2m",null}}}})==null,"no invented temperature");
   var backup=WeatherData.Parse(new Map{{"current_weather",new Map{{"temperature",0},{"windspeed",15}}}});
-  Check(backup!=null&&backup.Temperature=="0°C"&&backup.Details.Contains("15"),"simple weather endpoint");
+  Check(backup!=null&&backup.Temperature=="0°C"&&backup.Wind=="15 км/ч","simple weather endpoint");
   Console.WriteLine("PASS: audio icon resources, CPU normalization, memory counter selection, localized, partial and missing weather");
   Check(WeatherData.MetUrl("latitude=-33.51321&longitude=151.2503").EndsWith("lat=-33.51&lon=151.25"),"city precision");
   Check(WeatherData.Failure(new WeatherHttpError(429)).Contains("429")&&
@@ -86,7 +86,7 @@ internal static class LogicTests {
   var at=new DateTime(2026,1,1,12,0,0,DateTimeKind.Utc);
   var met=new Profile(@"{""properties"":{""timeseries"":[{""time"":""2026-01-01T12:00:00Z"",""data"":{""instant"":{""details"":{""air_temperature"":0,""wind_speed"":5}}}}]}}");
   var reading=WeatherData.ParseMet(met.data,at);
-  Check(reading!=null&&reading.Temperature=="0°C"&&reading.Details.Contains("18 км/ч")&&WeatherData.ParseMet(met.data,at.AddHours(5))==null,"MET units and stale data");
+  Check(reading!=null&&reading.Temperature=="0°C"&&reading.Wind=="18 км/ч"&&WeatherData.ParseMet(met.data,at.AddHours(5))==null,"MET units and stale data");
   Console.WriteLine("PASS: alternate source coordinates, DNS vs HTTP diagnostics, MET units and stale conditions");
   var cfg=new Profile("{}");
   foreach(int skin in Enumerable.Range(0,6)){

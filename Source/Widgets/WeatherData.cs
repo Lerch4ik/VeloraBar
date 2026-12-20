@@ -6,7 +6,47 @@ using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class WeatherData {
- internal string Temperature,Details,Source="Open-Meteo",Error;
+ internal string Temperature,Feels,Wind,Humidity,Source="Open-Meteo",Error;
+ internal enum Sky {Unknown,Clear,Partly,Cloud,Fog,Drizzle,Rain,Snow,Storm,Sleet}
+ internal Sky Condition;
+ internal bool Night;
+ internal sealed class Period {
+  internal DateTime Time;
+  internal double Low,High;
+  internal Sky Condition;
+  internal bool Night;
+ }
+ internal readonly List<Period> Days=new List<Period>(),Hours=new List<Period>();
+ static Sky Wmo(object raw){
+  double value;
+  if(!Number(raw,0,99,out value)||value!=Math.Truncate(value))return Sky.Unknown;
+  switch((int)value){
+   case 0:return Sky.Clear;
+   case 1:case 2:return Sky.Partly;
+   case 3:return Sky.Cloud;
+   case 45:case 48:return Sky.Fog;
+   case 51:case 53:case 55:case 56:case 57:return Sky.Drizzle;
+   case 61:case 63:case 65:case 66:case 67:case 80:case 81:case 82:return Sky.Rain;
+   case 71:case 73:case 75:case 77:case 85:case 86:return Sky.Snow;
+   case 95:case 96:case 99:return Sky.Storm;
+   default:return Sky.Unknown;
+  }
+ }
+ static Sky MetSky(Map row,out bool night){
+  string code=Profile.Get(Child(Child(row,"next_1_hours"),"summary"),"symbol_code");
+  night=code.EndsWith("_night")||code.EndsWith("_polartwilight");
+  if(code.Contains("thunder"))return Sky.Storm;
+  if(code.Contains("snow"))return Sky.Snow;
+  if(code.Contains("sleet"))return Sky.Sleet;
+  if(code.Contains("rain"))return Sky.Rain;
+  switch(code.Split('_')[0]){
+   case "clearsky":return Sky.Clear;
+   case "fair":case "partlycloudy":return Sky.Partly;
+   case "cloudy":return Sky.Cloud;
+   case "fog":return Sky.Fog;
+   default:return Sky.Unknown;
+  }
+ }
  internal static string MetUrl(string coords){
   // MET requests a maximum of four decimal places. Two are enough for a city.
   string[] parts=coords.Split('=','&');
@@ -21,13 +61,13 @@ internal sealed class WeatherData {
   if(properties==null)return null;
   Map units=Child(Child(properties,"meta"),"units");
   if(Profile.Get(units,"air_temperature","celsius")!="celsius")return null;
-  var readings=new List<Tuple<DateTime,double,Map>>();
+  var readings=new List<Tuple<DateTime,double,Map,Map>>();
   foreach(var row in Profile.List(properties,"timeseries").OfType<Map>()){
    DateTime time;double value;
    var details=Child(Child(Child(row,"data"),"instant"),"details");
    if(details==null||!DateTime.TryParse(Profile.Get(row,"time"),inv,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time)||
       !Field(details,"air_temperature",-120,90,out value))continue;
-   readings.Add(Tuple.Create(time,value,details));
+   readings.Add(Tuple.Create(time,value,details,Child(row,"data")));
   }
   var now=readings.OrderBy(r=>Math.Abs((r.Item1-utc).TotalMinutes)).FirstOrDefault();
   if(now==null||Math.Abs((now.Item1-utc).TotalHours)>3)return null;
@@ -37,11 +77,14 @@ internal sealed class WeatherData {
   if(Profile.Get(units,"wind_speed","m/s")=="m/s"&&Field(now.Item3,"wind_speed",0,150,out n))current["wind_speed_10m"]=n*3.6;
   var data=Parse(new Map{{"current",current}});
   data.Source="MET Norway";
-  foreach(int hours in new[]{3,6,12}){
+  data.Condition=MetSky(now.Item4,out data.Night);
+  foreach(int hours in new[]{1,3,6,12}){
    var next=readings.FirstOrDefault(r=>r.Item1==now.Item1.AddHours(hours));
-   if(next!=null)data.Details+="\r\nЧерез "+hours+" ч    "+next.Item2.ToString("0.#",ru)+" °C";
+   if(next==null||next.Item1<=utc)continue;
+   var period=new Period{Time=next.Item1,Low=next.Item2,High=next.Item2};
+   period.Condition=MetSky(next.Item4,out period.Night);
+   data.Hours.Add(period);
   }
-  data.Details=data.Details.Trim();
   return data;
  }
  internal static IEnumerable<Map> Cities(Map response,bool photon){
@@ -122,7 +165,7 @@ internal sealed class WeatherData {
  }
  internal static string Url(string coords,bool simple){
   return "https://api.open-meteo.com/v1/forecast?"+coords+(simple?"&current_weather=true":
-   "&current=temperature_2m,apparent_temperature,wind_speed_10m,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4");
+   "&current=temperature_2m,apparent_temperature,wind_speed_10m,relative_humidity_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=4");
  }
  static bool Field(Map item,string key,double min,double max,out double value){
   object raw;item.TryGetValue(key,out raw);return Number(raw,min,max,out value);
@@ -134,21 +177,23 @@ internal sealed class WeatherData {
    current=Profile.Sub(response,"current_weather");
    if(!Field(current,"temperature",-120,90,out t))return null;
   }
-  var lines=new List<string>();
-  if(Field(current,"apparent_temperature",-150,150,out x))lines.Add("Ощущается как "+x.ToString("0.#",ru)+" °C");
-  if(Field(current,"relative_humidity_2m",0,100,out x))lines.Add("Влажность   "+x.ToString("0",ru)+"%");
-  if(Field(current,"wind_speed_10m",0,550,out x)||Field(current,"windspeed",0,550,out x))lines.Add("Ветер   "+x.ToString("0.#",ru)+" км/ч");
+  var data=new WeatherData{Temperature=Math.Round(t,MidpointRounding.AwayFromZero).ToString("0",ru)+"°C"};
+  object code;
+  if(current.TryGetValue("weather_code",out code)||current.TryGetValue("weathercode",out code))data.Condition=Wmo(code);
+  data.Night=Field(current,"is_day",0,1,out x)&&x==0;
+  if(Field(current,"apparent_temperature",-150,150,out x))data.Feels=x.ToString("0.#",ru)+"°";
+  if(Field(current,"relative_humidity_2m",0,100,out x))data.Humidity=x.ToString("0",ru)+"%";
+  if(Field(current,"wind_speed_10m",0,550,out x)||Field(current,"windspeed",0,550,out x))data.Wind=x.ToString("0.#",ru)+" км/ч";
   var daily=Profile.Sub(response,"daily");
   var lo=Profile.List(daily,"temperature_2m_min");var hi=Profile.List(daily,"temperature_2m_max");
-  var days=Profile.List(daily,"time");bool first=true;
+  var days=Profile.List(daily,"time");var codes=Profile.List(daily,"weather_code");
   for(int i=0;i<4&&i<days.Length&&i<lo.Length&&i<hi.Length;i++){
    double a,b;DateTime day;
    if(!DateTime.TryParseExact(days[i] as string,"yyyy-MM-dd",inv,DateTimeStyles.None,out day)||
       !Number(lo[i],-120,90,out a)||!Number(hi[i],-120,90,out b)||a>b)continue;
-   if(first){lines.Add("");first=false;}
-   lines.Add(day.ToString("ddd, dd MMM",ru)+"      "+a.ToString("0.#",ru)+"°  /  "+b.ToString("0.#",ru)+"°");
+   data.Days.Add(new Period{Time=day,Low=a,High=b,Condition=i<codes.Length?Wmo(codes[i]):Sky.Unknown});
   }
-  return new WeatherData{Temperature=Math.Round(t,MidpointRounding.AwayFromZero).ToString("0",ru)+"°C",Details=String.Join("\r\n",lines)};
+  return data;
  }
 }
 

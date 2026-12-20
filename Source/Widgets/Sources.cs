@@ -39,7 +39,7 @@ internal sealed partial class Aura {
   var handler=new HttpClientHandler{AutomaticDecompression=System.Net.DecompressionMethods.GZip|System.Net.DecompressionMethods.Deflate,
    UseCookies=false,AllowAutoRedirect=false};
   var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7),MaxResponseContentBufferSize=1048576};
-  client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/1.0-beta130 (Windows 11; desktop weather widget)");
+  client.DefaultRequestHeaders.UserAgent.ParseAdd("VeloraBar/"+UpdatePackage.CurrentVersion+" (Windows 11; desktop weather widget)");
   client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
   return client;
  });
@@ -50,7 +50,8 @@ internal sealed partial class Aura {
    return new JavaScriptSerializer().DeserializeObject(json) as Map;
   }
  }
- string temperature="—",charge="—",forecast="",locationKey="",weatherStatus="",weatherSource="";
+ WeatherData forecast;
+ string temperature="—",charge="—",locationKey="",weatherStatus="",weatherSource="";
  int weatherMode=-1;
  static int WeatherMode(Profile profile){return Profile.Number(profile.data,"WeatherProvider",0,0,2);}
  DateTime weatherTime;
@@ -76,7 +77,7 @@ internal sealed partial class Aura {
   int mode=WeatherMode(p);
   Func<bool> valid=()=>!ending&&mode==WeatherMode(p)&&coords==WeatherData.Coordinates(Profile.Sub(p.data,"location"));
   if(locationKey!=coords||weatherMode!=mode){
-   locationKey=coords;weatherMode=mode;temperature="—";forecast=weatherStatus=weatherSource="";weatherTime=DateTime.MinValue;
+   locationKey=coords;weatherMode=mode;temperature="—";forecast=null;weatherStatus=weatherSource="";weatherTime=DateTime.MinValue;
    WeatherChanged();
   }
   if(coords==""){
@@ -99,10 +100,10 @@ internal sealed partial class Aura {
    if(!valid()||data==null)return;
    success=data.Error==null;
    if(success){
-    temperature=data.Temperature;forecast=data.Details;weatherTime=DateTime.UtcNow;
+    temperature=data.Temperature;forecast=data;weatherTime=DateTime.UtcNow;
     weatherStatus="";weatherSource=data.Source;
    }else{
-    if((DateTime.UtcNow-weatherTime).TotalHours>=3){temperature="—";forecast="";weatherTime=DateTime.MinValue;}
+    if((DateTime.UtcNow-weatherTime).TotalHours>=3){temperature="—";forecast=null;weatherTime=DateTime.MinValue;}
     weatherStatus=data.Error+"\r\nПовтор через 3 мин.";
    }
   }finally{
@@ -116,21 +117,6 @@ internal sealed partial class Aura {
     }
    }
   }
- }
- void Forecast(FrameworkElement target){
-  var list=Card(target,"Погода");if(list==null)return;
-  var city=Label(list,"",17,true);var text=Label(list,"");
-  var stamp=Label(list,"",12);stamp.Opacity=.75;
-  var refresh=ActionButton(list,"Обновить",()=>RefreshWeather(true));
-  ActionButton(list,"Город и источник погоды",()=>Settings(4));
-  weatherCard=()=>{
-   city.Text=WeatherLabel()+(temperature=="—"?"":"   ·   "+temperature);
-   text.Text=forecast;text.Visibility=V(forecast!="");
-   stamp.Text=(weatherTime==DateTime.MinValue?"":weatherSource+"   ·   "+weatherTime.ToLocalTime().ToString("dd.MM HH:mm")+"\r\n")+weatherStatus;
-   refresh.IsEnabled=!fetching&&locationKey!="";
-  };
-  card.Closed+=delegate{weatherCard=null;};weatherCard();
-  if(!fetching&&(weatherTime==DateTime.MinValue||(DateTime.UtcNow-weatherTime).TotalMinutes>=20))RefreshWeather(true);
  }
  void City(Panel parent){
   var currentCity=Label(parent,"Погода   ·   "+Profile.Get(Profile.Sub(C.data,"location"),"label","город не выбран"),16,true);

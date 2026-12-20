@@ -70,7 +70,13 @@ internal sealed partial class Aura {
   if(emptySearch||page!=match||part!=sub)Navigate(match,sub);
  }
  void SettingsLayout(Window w,Action commit){
-  w.ResizeMode=ResizeMode.CanResizeWithGrip;w.MinWidth=Math.Min(800,w.Width);w.MinHeight=Math.Min(555,w.Height);
+  w.ResizeMode=ResizeMode.CanResize;
+  System.Windows.Shell.WindowChrome.SetWindowChrome(w,new System.Windows.Shell.WindowChrome{
+   CaptionHeight=0,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(6),
+   UseAeroCaptionButtons=false,CornerRadius=new CornerRadius(0)
+  });
+  w.SourceInitialized+=delegate{AuraDesk.SettingsFrame(new System.Windows.Interop.WindowInteropHelper(w).Handle);};
+  w.MinWidth=Math.Min(800,w.Width);w.MinHeight=Math.Min(555,w.Height);
   w.Resources[typeof(CheckBox)]=w.FindResource("SettingsSwitch");
   var root=new DockPanel();w.Content=root;
   var side=Child(root,new DockPanel{Width=240,Background=Paint("#080916",.36)});
@@ -79,7 +85,7 @@ internal sealed partial class Aura {
   brand.MouseLeftButtonDown+=delegate{w.DragMove();};
   Child(brand,new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,2 L7,2 14,17 21,2 28,2 17,25 11,25 Z M10,2 L18,2 14,11 Z"),Fill=Paint(Accent),VerticalAlignment=VerticalAlignment.Center});
   Label(brand,"VeloraBar",20,true).Margin=new Thickness(10,0,6,0);
-  Label(brand,"β "+UpdatePackage.Build,12,true).Foreground=Paint(Accent);
+  Label(brand,UpdatePackage.CurrentVersion,12,true).Foreground=Paint(Accent);
   var field=Child(side,new Border{BorderThickness=new Thickness(1),BorderBrush=Paint("#23FFFFFF"),CornerRadius=new CornerRadius(10),Margin=new Thickness(14,0,14,18),Background=Paint("#0EFFFFFF")});
   DockPanel.SetDock(field,Dock.Top);
   var box=new DockPanel{Height=38};field.Child=box;
