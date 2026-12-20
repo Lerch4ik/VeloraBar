@@ -1,0 +1,26 @@
+name: Check mixer controls
+on:
+  push:
+    branches: ['release/v0.2.10']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/Perf.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          $path='Source/Audio/MixerView.cs'
+          (Get-Content $path -Raw).Replace('AuraAudio.Devices(','FakeDevices(').Replace('AuraAudio.ChooseDevice(','FakeChoose(').Replace('AuraAudio.Microphone(','FakeMic(').Replace('load();if(sample!=null)return;', 'load();').Replace('int tickNumber=0;', 'if(sample!=null)return;int tickNumber=0;') | Set-Content $path -Encoding utf8
+          $check='Source/Tests/Check.cs'
+          (Get-Content $check -Raw).Replace('Exception("Размер микшера");','Exception("Размер микшера "+card.ActualHeight);MixerChecks();') | Set-Content $check -Encoding utf8
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content perf.txt
+          if ($proc.ExitCode) {throw 'Test failed'}
