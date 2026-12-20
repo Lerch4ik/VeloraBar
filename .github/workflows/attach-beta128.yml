@@ -16,7 +16,7 @@ jobs:
         run: |
           set -eu
           file=VeloraBar-Win11-v1.0-beta128.zip
-          gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$file"
+          gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" --jq .content | base64 --decode > "$file"
           echo "4fdbda5ad5c320c6d50183c65fd9df5b7d74f269313e52ca282e27496b7c603c  $file" | sha256sum --check
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/489931682" --jq .draft)" = true
           gh release upload v1.0-beta128 "$file" --repo "$GITHUB_REPOSITORY"
