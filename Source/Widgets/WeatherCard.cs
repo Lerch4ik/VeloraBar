@@ -104,7 +104,10 @@ internal sealed partial class Aura {
    foreach(var button in new[]{close,gear,refresh}){
     button.Width=29;button.Height=30;button.Background=Brushes.Transparent;DockPanel.SetDock(button,Dock.Right);
    }
-   var pin=Child(head,Glyph("\uE707",16));pin.Foreground=Paint(Accent);pin.Margin=new Thickness(4,0,3,0);
+   Child(head,new System.Windows.Shapes.Path{
+    Data=Geometry.Parse("M8,18 C6,15 1,11 1,7 A7,7 0 0 1 15,7 C15,11 10,15 8,18 Z M10.5,7 A2.5,2.5 0 1 1 5.5,7 A2.5,2.5 0 1 1 10.5,7"),
+    Stroke=Paint(Accent),StrokeThickness=1.5,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,3,0)});
+
    city=Label(head,"",16,true);city.TextWrapping=TextWrapping.NoWrap;city.TextTrimming=TextTrimming.CharacterEllipsis;
   });
   if(list==null)return;
@@ -132,7 +135,7 @@ internal sealed partial class Aura {
    }
    if(located&&!fetching&&weatherStatus!=""){
     var notice=Label(list,weatherStatus,13);notice.Foreground=Paint("#FFD59D");
-    notice.Margin=new Thickness(5,9,5,3);
+    notice.Margin=new Thickness(5,9,5,3);notice.TextAlignment=TextAlignment.Center;
     if(forecast==null)ActionButton(list,"Попробовать снова",()=>RefreshWeather(true));
    }
   };

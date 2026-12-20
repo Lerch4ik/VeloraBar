@@ -77,6 +77,9 @@ internal static class LogicTests {
   var sample=WeatherData.Parse(new Map{{"current",new Map{{"temperature_2m",-1.5}}}});
   Check(sample!=null&&sample.Temperature=="-2°C","partial current conditions");
   Check(WeatherData.Parse(new Map{{"current",new Map{{"temperature_2m",null}}}})==null,"no invented temperature");
+  var forecast=WeatherData.Parse(new Profile(@"{""current"":{""temperature_2m"":0,""is_day"":0,""weather_code"":71,""relative_humidity_2m"":0},""daily"":{""time"":[""2026-02-01"",""2026-02-02"",""2026-02-03""],""temperature_2m_min"":[-7,1,2],""temperature_2m_max"":[0,0,2],""weather_code"":[95]}}").data);
+  Check(forecast.Night&&forecast.Condition==WeatherData.Sky.Snow&&forecast.Humidity=="0%"&&forecast.Feels==null,"night and partial metrics");
+  Check(forecast.Days.Count==2&&forecast.Days[0].Condition==WeatherData.Sky.Storm&&forecast.Days[1].Condition==WeatherData.Sky.Unknown,"invalid range and short weather code array");
   var backup=WeatherData.Parse(new Map{{"current_weather",new Map{{"temperature",0},{"windspeed",15}}}});
   Check(backup!=null&&backup.Temperature=="0°C"&&backup.Wind=="15 км/ч","simple weather endpoint");
   Console.WriteLine("PASS: audio icon resources, CPU normalization, memory counter selection, localized, partial and missing weather");
@@ -88,6 +91,8 @@ internal static class LogicTests {
   var reading=WeatherData.ParseMet(met.data,at);
   Check(reading!=null&&reading.Temperature=="0°C"&&reading.Wind=="18 км/ч"&&WeatherData.ParseMet(met.data,at.AddHours(5))==null,"MET units and stale data");
   Console.WriteLine("PASS: alternate source coordinates, DNS vs HTTP diagnostics, MET units and stale conditions");
+  var hourly=WeatherData.ParseMet(new Profile(@"{""properties"":{""timeseries"":[{""time"":""2026-01-01T12:00:00Z"",""data"":{""instant"":{""details"":{""air_temperature"":0}},""next_1_hours"":{""summary"":{""symbol_code"":""partlycloudy_night""}}}},{""time"":""2026-01-01T15:00:00Z"",""data"":{""instant"":{""details"":{""air_temperature"":5}},""next_1_hours"":{""summary"":{""symbol_code"":""rainshowersandthunder_day""}}}}]}}").data,at);
+  Check(hourly.Night&&hourly.Condition==WeatherData.Sky.Partly&&hourly.Hours.Count==1&&hourly.Hours[0].Condition==WeatherData.Sky.Storm,"MET hourly conditions");
   var cfg=new Profile("{}");
   foreach(int skin in Enumerable.Range(0,6)){
    cfg.options["Skin"]=skin;
