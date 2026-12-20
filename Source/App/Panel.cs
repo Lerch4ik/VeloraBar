@@ -30,7 +30,8 @@ internal sealed partial class Aura {
  static string ColorKey(string s,string fallback){return System.Text.RegularExpressions.Regex.IsMatch(s,@"^#[\da-fA-F]{6}$")?s:fallback;}
  string Accent{get{return ColorKey(Profile.Get(C.options,"AccentHex"),Profile.Get(C.data,"theme")=="Ocean"?"#70E3DF":Profile.Get(C.data,"theme")=="Rose"?"#FFACC9":"#BCACFF");}}
  string Surface{get{return ColorKey(Profile.Get(C.options,"BaseHex"),"#171A25");}}
- bool Effects{get{return Profile.Flag(C.data,"motion",true)&&!C.On("Economy",false)&&!game;}}
+ bool UiMotion{get{return Profile.Flag(C.data,"motion",true)&&!C.On("Economy",false);}}
+ bool Effects{get{return UiMotion&&!game;}}
  // WinEvent runs on the dispatcher. Only target Explorer taskbar windows.
  // The tray popup, Start menu and flyouts are separate top-level windows.
  readonly HashSet<IntPtr> nativeBars=new HashSet<IntPtr>();
@@ -195,7 +196,7 @@ internal sealed partial class Aura {
   if(external){active=fg;activeOwner=AuraNative.ProcessId(fg);}
   var prev=scene;
   if(external)scene=C.Rule("Desktop")||C.Rule("Browser")?AuraNative.Scene():"";
-  bool gaming=false,launcher=false;
+  bool gaming=false,launcher=false,visibilityChanged=false;
   if(external&&!checking){
    switch(AuraNative.WindowClass(fg)){
     case "Windows.UI.Core.CoreWindow":case "Windows.UI.Composition.DesktopWindowContentBridge":
@@ -213,7 +214,7 @@ internal sealed partial class Aura {
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
-   if(hide!=b.hidden){b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();}
+   if(hide!=b.hidden){visibilityChanged=true;b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();}
    if(active!=previousActive)b.Mark();b.Lang();
    if(prev!=scene||C.N("Skin",1,0,5)==5)b.Style();
    b.Align();
@@ -223,7 +224,7 @@ internal sealed partial class Aura {
    game=gaming;if(game&&toast!=null)toast.Close();Motion();
    foreach(var b in bars){b.Style();b.Music();}
    Progress();if(!game){ScanDevices();Weather();}
-  }
+  }else if(visibilityChanged)Progress();
   if(peek!=null)peek.Reposition();
   Meter();
  }
@@ -408,7 +409,7 @@ internal sealed partial class Aura {
    bool rest=a.launchBar!=this&&openMenu==null&&!w.IsMouseCaptureWithin&&!w.IsMouseOver&&a.settings==null&&a.card==null&&a.drag==null&&a.traySource!=this;
    bool previous=tucked;tucked=c.On("AutoHide",false)&&rest;
    if(previous!=tucked&&a.ready)a.Defer("Видимость",5,()=>{a.Meter();a.Progress();});
-   E("Stage").Visibility=V(!tucked);
+   E("Stage").Visibility=tucked?Visibility.Hidden:Visibility.Visible;
    E("RevealEdge").Height=tucked?5:Math.Max(5,gap+1);
    Show("RevealEdge",c.On("AutoHide",false));
    foreach(string id in new[]{"QuickWrap","TrayWrap"})E(id).Opacity=rest&&c.Rule("Minimal")?0:1;

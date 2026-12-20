@@ -93,10 +93,11 @@ internal sealed partial class Aura {
  void Progress(){
   bool update=false;
   foreach(var b in bars){
-   bool show=b.VisiblePlayer&&session!=null&&length>0&&!game&&C.Rule("Progress",true);
+   // Keep the same layout on every display even when no frames are needed.
+   bool show=session!=null&&length>0&&C.Rule("Progress",true);
    bool compact=b.Find<StackPanel>("BarDetails").Visibility!=Visibility.Visible;
    b.Show("TrackLine",show&&!compact);b.Show("CompactLine",show&&compact);
-   if(show){
+   if(show&&b.VisiblePlayer){
     var fill=b.Find<Border>(compact?"CompactFill":"TrackFill");
     var scale=fill.RenderTransform as ScaleTransform;
     if(scale==null||scale.IsFrozen)fill.RenderTransform=scale=new ScaleTransform();
@@ -164,8 +165,9 @@ internal sealed partial class Aura {
  void RefreshSong(){foreach(var b in bars)b.Music();if(playerCard!=null)playerCard();Progress();Meter();ClockInfo();}
  DispatcherTimer frames;
  readonly double[] bands=new double[5];
+ bool MeterEnabled{get{return C.On("AudioMeter",false)&&!C.On("Economy",false);}}
  void Meter(){
-  bool on=!ending&&playing&&Effects&&C.On("AudioMeter",false)&&bars.Any(b=>b.VisiblePlayer);
+  bool on=!ending&&playing&&MeterEnabled&&bars.Any(b=>b.VisiblePlayer);
   if(!on){if(frames!=null&&frames.IsEnabled){frames.Stop();AuraAudio.StopMeter();Array.Clear(bands,0,5);}return;}
   AuraAudio.MeterApp(Profile.Get(C.studio,"App"));
   if(frames==null){
@@ -294,7 +296,7 @@ internal sealed partial class Aura {
    E("BarDetails").Width=size;E("Media").Width=song&&mode!=2?size+44:34;
    Show("BarDetails",song&&mode!=2);Show("BarArtist",mode==0&&!String.IsNullOrWhiteSpace(a.artist));
    foreach(string id in new[]{"BarBack","BarNext","BarPlay"})Show(id,song);
-   Show("LevelBars",song&&c.On("AudioMeter",false)&&a.Effects&&a.playing);
+   Show("LevelBars",song&&a.MeterEnabled&&a.playing);
    HintButton(Btn("BarPlay"),a.playing?"Пауза":"Воспроизвести");
    Find<System.Windows.Shapes.Path>("PlaySymbol").Data=a.playing?pauseShape:playShape;
    Fit();
