@@ -1,0 +1,25 @@
+name: Attach verified beta 129 packages to the draft
+on:
+  push:
+    branches: ['release/v1.0-beta129']
+    paths: ['.github/workflows/attach129.yml']
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate the Windows-tested release files and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/489940598" --jq .draft)" = true
+          for file in VeloraBar-Portable.zip VeloraBar-Setup.exe VeloraBar-Win11-v1.0-beta129.zip; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/dist/$file?ref=$GITHUB_SHA" --jq .content | base64 --decode > "$file"
+          done
+          echo '71195c287f622aee9ac8e2fd32bf18907e824f5313c9d864dab3b989cc787a02  VeloraBar-Portable.zip' | sha256sum --check
+          echo '7151a06827a2a89e8c1e094aa5bc462b1ffacbf4fc9ce1965a2de2907af68835  VeloraBar-Setup.exe' | sha256sum --check
+          echo '017464cc2aa5e2d94230b7edc076996180f01966657c8502cfb01e70a2903a0c  VeloraBar-Win11-v1.0-beta129.zip' | sha256sum --check
+          gh release upload v1.0-beta129 VeloraBar-Portable.zip VeloraBar-Setup.exe VeloraBar-Win11-v1.0-beta129.zip --repo "$GITHUB_REPOSITORY"
