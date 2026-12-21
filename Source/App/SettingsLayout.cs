@@ -108,6 +108,7 @@ internal sealed partial class Aura {
   BindUpdate(w,update,status,commit);
   foreach(Button b in updates.Children){b.Padding=new Thickness(2,7,2,7);b.FontSize=13;}
   var leave=ActionButton(bottom,demo?"Завершить демо":"Вернуть панель Windows",()=>{if(!demo)Startup=false;Quit();});
+  if(!demo)leave.ToolTip="Закрыть VeloraBar и отключить её автозапуск";
   leave.Foreground=Paint("#FFBAAC");leave.Background=Brushes.Transparent;leave.FontSize=13;
   nav=new StackPanel{Margin=new Thickness(14,0,10,0)};
   var menuView=Child(side,new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
