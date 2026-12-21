@@ -1,0 +1,22 @@
+name: Check tray layout and DPI
+on:
+  push:
+    branches: ['release/v0.2.23']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/Perf.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content perf.txt
+          if ($proc.ExitCode) {Write-Host $proc.ExitCode; throw 'Test failed'}
