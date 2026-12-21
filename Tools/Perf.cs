@@ -83,7 +83,7 @@ internal sealed partial class Aura {
   gs.Charging=false;gs.Status="wake";
   ApplyHidPads(measurements);render();
   if(!visible("Нет ответа")||visible("Заряжается"))throw new Exception("offline");
-  gs.Percent=62;measurements.RemoveAt(0);ApplyHidPads(measurements);render();
+  gs.Percent=62;ApplyHidPads(new System.Collections.Generic.List<AuraBatteryHid.Reading>{gs});render();
   if(!visible("62%")||visible(hid.Name)||visible(xbox.Name)||visible("Нет данных"))throw new Exception("extra HID");
   hid.Charging=true;render();if(!visible("Заряжается"))throw new Exception("charging without percentage");
   devices.Clear();found.Clear();ApplyHidPads(new System.Collections.Generic.List<AuraBatteryHid.Reading>{new AuraBatteryHid.Reading{Id="hid",Name="HID"}});render();
