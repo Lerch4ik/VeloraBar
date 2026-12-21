@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.17.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.2.17.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.18.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.18.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -31,7 +31,7 @@ internal sealed partial class Aura {
   String.Equals(Dir.TrimEnd(Path.DirectorySeparatorChar),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar","Installed"),StringComparison.OrdinalIgnoreCase);
  static void Error(string s){MessageBox.Show(s,"VeloraBar · "+UpdatePackage.CurrentVersion,MessageBoxButton.OK,MessageBoxImage.Warning);}
  static void Log(Exception e){try{var f=Path.Combine(Profile.Home,"native.log");if(File.Exists(f)&&new FileInfo(f).Length>98304)File.Delete(f);File.AppendAllText(f,DateTime.Now+" "+e+"\r\n");}catch{}}
- static void Open(string file,string args=""){try{Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true});}catch(Exception e){Error(e.Message);}}
+ static bool Open(string file,string args=""){try{Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true});return true;}catch(Exception e){Error(e.Message);return false;}}
  static bool ReturnRunning(){EventWaitHandle ev;if(!EventWaitHandle.TryOpenExisting(Signal,out ev))return false;using(ev)return ev.Set();}
  static bool RestorePrevious(){
   if(!File.Exists(State))return true;

@@ -64,6 +64,8 @@ internal sealed partial class Aura {
   }
   var taskbar=AuraShell.Taskbar();
   Func<string,bool> pinned=key=>byId.ContainsKey(key)&&byId[key].pin!=null;
+  var current=new Dictionary<long,uint>();
+  var opened=new Dictionary<long,Item>();
   foreach(var row in titles){
    IntPtr h=new IntPtr(row.Key);uint owner=AuraNative.ProcessId(h);
    if(owner==0||owner==Pid||h==taskbar)continue;
@@ -77,7 +79,10 @@ internal sealed partial class Aura {
    }
    if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;
    it.windows.Add(h);
+   current[row.Key]=owner;
+   opened[row.Key]=it;
   }
+  TrackRecent(current,opened);
   var order=Profile.Order(Profile.List(p.data,"layoutOrder").OfType<string>(),aliases).ToList();
   foreach(var id in order.Where(x=>x.StartsWith("sep:")).Distinct().Take(48))items.Add(new Item{id=id,folder="",name=""});
   ArrangeFolders(order);

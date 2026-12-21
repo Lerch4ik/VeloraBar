@@ -23,6 +23,7 @@ internal sealed partial class Aura {
  readonly Dictionary<string,BitmapSource> launchIcons=new Dictionary<string,BitmapSource>();
  readonly Dictionary<string,List<Image>> launchImages=new Dictionary<string,List<Image>>();
  sealed class Entry {
+  public bool recent;
   public string title,path,key,appName,folder="";
   public IntPtr handle;
   public uint pid;
@@ -341,8 +342,7 @@ internal sealed partial class Aura {
    if(entry.handle!=IntPtr.Zero){
     if(AuraNative.ProcessId(entry.handle)==entry.pid)Focus(entry.handle,false,b,IntPtr.Zero);
    }else if(Profile.SafePin(entry.path)){
-    if(entry.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase))Open("explorer.exe",entry.path);
-    else Open(entry.path);
+    if(entry.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)?Open("explorer.exe",entry.path):Open(entry.path))RememberApp(entry.path);
    }
   };
   var saved=Profile.List(p.data,"launcherPins").OfType<Map>().Select(x=>new Entry{path=Profile.Get(x,"path"),title=Profile.Get(x,"name"),folder=Profile.Get(x,"folder")}).Where(x=>Profile.SafePin(x.path)&&!String.IsNullOrWhiteSpace(x.title)).ToList();
@@ -487,7 +487,7 @@ internal sealed partial class Aura {
   };
   Func<Entry,Entry> resolve=source=>source.handle==IntPtr.Zero?source:RunningPin(saved,catalog,source.key,source.path,source.appName,PinKey);
   Action<Button,Entry> wire=(button,item)=>{
-   if(item.handle==IntPtr.Zero)tiles.Add(new KeyValuePair<Button,Entry>(button,item));
+   if(item.handle==IntPtr.Zero&&!item.recent)tiles.Add(new KeyValuePair<Button,Entry>(button,item));
    button.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((sender,e)=>{
     if(origin==button&&!button.IsMouseCaptured)reset();
    }),true);
@@ -508,7 +508,7 @@ internal sealed partial class Aura {
     item=resolve(item);
     if(item==null||origin!=button||!button.IsMouseCaptured)return;
     moving=item;caption=moving.title;
-    bool showZone=fromWindow||folder!=""||all||input.Text.Trim()!="";
+    bool showZone=fromWindow||item.recent||folder!=""||all||input.Text.Trim()!="";
     zone.Visibility=V(showZone);
     if(showZone){
      hot=null;highlight(false);
@@ -591,6 +591,9 @@ internal sealed partial class Aura {
      LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
       if(pin!=null)saved.RemoveAll(x=>SameApp(x,app));else AssignFolder(saved,app,"");
       commit();
+     });
+     if(entry.recent)LaunchAction(ctx,"\uE711","Убрать из недавних",()=>{
+      recentApps.Remove(entry.path);SaveRecent();refreshLaunch();
      });
      if(pin!=null&&pin.folder!="")LaunchAction(ctx,"\uE74A","Вернуть в «Закреплено»",()=>{AssignFolder(saved,app,"");commit();});
      LaunchAction(ctx,"\uE8F4","В новую папку…",()=>editFolder("",app));
@@ -718,6 +721,23 @@ internal sealed partial class Aura {
      grid.Children.Clear();foreach(var child in tiles)grid.Children.Add(child.Key);
     }
     if(pins.Count==0&&folders.Count==0)Label(flow,indexing?"Загрузка приложений…":"Закрепи приложения через меню правой кнопки.",14);
+    if(folder==""&&LoadRecent()){
+     int columns=Math.Min(6,grid.Columns);
+     var recent=recentApps.Where(AvailableRecent).Take(columns).ToList();
+     if(recent.Count>0){
+      var header=Child(flow,new DockPanel{Margin=new Thickness(8,10,3,4)});
+      var clearRecent=ActionButton(header,"Очистить",()=>{ClearRecent();refreshLaunch();});
+      clearRecent.Height=28;clearRecent.FontSize=12;clearRecent.Padding=new Thickness(9,0,9,0);
+      DockPanel.SetDock(clearRecent,Dock.Right);
+      var recentHeading=Label(header,"Недавно открытые",16,true);
+      recentHeading.VerticalAlignment=VerticalAlignment.Center;recentHeading.Margin=new Thickness(0);
+      var recentRow=Child(flow,new UniformGrid{Columns=columns});
+      foreach(var path in recent){
+       var app=RunningPin(saved,catalog,PinKey(path),path,null,PinKey);
+       if(app!=null)add(recentRow,new Entry{title=app.title,path=path,recent=true},false);
+      }
+     }
+    }
     var running=items.SelectMany(x=>x.windows.Where(h=>titles.ContainsKey(h.ToInt64())).Select(h=>new Entry{title=titles[h.ToInt64()],handle=h,pid=AuraNative.ProcessId(h),key=x.id,path=RunningPath(x.pin!=null?x.launch:null,x.package,x.path),appName=x.pin!=null?x.name:null})).Where(x=>!String.IsNullOrWhiteSpace(x.title)).ToList();
     if(running.Count>0){
      var sub=Label(flow,"Открытые окна",16,true);sub.Margin=new Thickness(8,15,0,7);
