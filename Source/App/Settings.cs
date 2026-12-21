@@ -46,6 +46,7 @@ internal sealed partial class Aura {
    p=draft;
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
+   if(!p.On("RecentApps"))ClearRecent();
   };
   SettingsLayout(w,commit);
   w.Activated+=delegate{w.Topmost=true;};
@@ -256,6 +257,8 @@ internal sealed partial class Aura {
     Toggle("Открывать меню VeloraBar кнопкой «Пуск»","AuraStart");
     Toggle("Открывать меню VeloraBar также клавишей Win","WinLauncher");
     Hint("В режиме замены панели одиночная Win открывает и закрывает «Пуск» VeloraBar. Отключи второй переключатель для системного меню.");
+    Toggle("Показывать недавно открытые приложения","RecentApps");
+    Hint("Список хранится только на этом компьютере. Отключение удалит историю после сохранения. Для работы нужен учёт запусков приложений в Windows.");
     Heading("Папки приложений",3);
     ActionButton(content,"Добавить закрепления Windows",()=>{ImportPins(C);pinsImported=true;Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
     Hint("Укажи названия через запятую. Выбери папку правой кнопкой на закреплённом значке.");
