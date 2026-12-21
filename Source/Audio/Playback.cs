@@ -87,7 +87,7 @@ internal sealed partial class Aura {
    stamp=timeline.LastUpdatedTime.UtcDateTime;
    if(stamp<DateTime.UtcNow.AddDays(-1)||stamp>DateTime.UtcNow)stamp=DateTime.UtcNow;
   }catch{}
-  Progress();
+  Progress();if(syncCaptions!=null)syncCaptions();
  }
  double Fraction(){return Profile.Fraction(position+(playing?(DateTime.UtcNow-stamp).TotalSeconds*rate:0),startTime,startTime+length);}
  void Progress(){
@@ -162,7 +162,7 @@ internal sealed partial class Aura {
    art=image;gradient=Gradient(image);RefreshSong();
   }catch(Exception ex){Log(ex);}
  }
- void RefreshSong(){foreach(var b in bars)b.Music();if(playerCard!=null)playerCard();Progress();Meter();ClockInfo();}
+ void RefreshSong(){if(syncCaptions!=null)syncCaptions();foreach(var b in bars)b.Music();if(playerCard!=null)playerCard();Progress();Meter();ClockInfo();}
  DispatcherTimer frames;
  readonly double[] bands=new double[5];
  bool MeterEnabled{get{return C.On("AudioMeter",false)&&!C.On("Economy",false);}}
@@ -212,7 +212,12 @@ internal sealed partial class Aura {
   var labels=Child(timeline,new DockPanel());
   var total=Single(labels,"",11);DockPanel.SetDock(total,Dock.Right);
   var at=Single(labels,"",11);labels.Opacity=.78;
-  var controls=Child(list,new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,8,0,3)});
+  var transportRow=Child(list,new Grid{Margin=new Thickness(0,8,0,3)});
+  var controls=Child(transportRow,new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center});
+  var cc=ActionButton(transportRow,"CC",()=>ToggleCaptions(host));
+  cc.HorizontalAlignment=HorizontalAlignment.Right;cc.Width=40;cc.Height=32;cc.Padding=new Thickness(2);
+  cc.FontWeight=FontWeights.SemiBold;cc.FontSize=13;
+  HintButton(cc,"Субтитры поверх окон · поиск по названию и исполнителю на LRCLIB");
   var prev=TransportButton(controls,"Предыдущий трек","back","M0,0 H2 V14 H0 Z M3,7 L14,0 V14 Z");
   const string triangle="M1,0 L16,9 L1,18 Z",pause="M0,0 H5 V18 H0 Z M10,0 H15 V18 H10 Z";
   var play=TransportButton(controls,"Воспроизвести","play",triangle,true);
@@ -265,7 +270,7 @@ internal sealed partial class Aura {
    var symbol=(System.Windows.Shapes.Path)play.Content;symbol.Data=Geometry.Parse(playing?pause:triangle);
    symbol.Margin=playing?new Thickness(0):new Thickness(3,0,0,0);
    HintButton(play,playing?"Пауза":"Воспроизвести");
-   controls.Visibility=V(loaded);
+   transportRow.Visibility=V(loaded);
    if(session!=null)try{
     var supported=session.GetPlaybackInfo().Controls;
     prev.IsEnabled=supported.IsPreviousEnabled;next.IsEnabled=supported.IsNextEnabled;
