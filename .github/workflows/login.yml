@@ -1,0 +1,26 @@
+name: Check portable login preferences and delayed Explorer
+on:
+  push:
+    branches: ['release/v0.2.17']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/Perf.cs Source/Tests/
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          $path='Source/App/Login.cs'
+          $src=Get-Content $path -Raw
+          $src=$src.Replace('Software\Microsoft\Windows\CurrentVersion\Run','Software\VeloraBarTest\MockLogin').Replace('var bar=AuraShell.Taskbar();','var bar=TestShell();').Replace('await Task.Delay(250);','await Task.Delay(1);')
+          $src | Set-Content $path -Encoding utf8
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content perf.txt
+          if ($proc.ExitCode) {throw 'Test failed'}
