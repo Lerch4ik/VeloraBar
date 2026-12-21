@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.24.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.2.24.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.25.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.25.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -179,7 +179,7 @@ internal sealed partial class Aura {
  }
  void Quit(){
   if(ending)return;
-  ending=true;ready=false;if(captions!=null)captions.Close();if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
+  ending=true;ready=false;if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();
   try{Unhook();}catch(Exception ex){Log(ex);}

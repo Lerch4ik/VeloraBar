@@ -214,10 +214,10 @@ internal sealed partial class Aura {
   var at=Single(labels,"",11);labels.Opacity=.78;
   var transportRow=Child(list,new Grid{Margin=new Thickness(0,8,0,3)});
   var controls=Child(transportRow,new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center});
-  var cc=ActionButton(transportRow,"CC",()=>ToggleCaptions(host));
+  var cc=Child(transportRow,new Button{Content="CC"});
   cc.HorizontalAlignment=HorizontalAlignment.Right;cc.Width=40;cc.Height=32;cc.Padding=new Thickness(2);
   cc.FontWeight=FontWeights.SemiBold;cc.FontSize=13;
-  HintButton(cc,"Субтитры поверх окон · поиск по названию и исполнителю на LRCLIB");
+  BindCaptions(host,list,cc);
   var prev=TransportButton(controls,"Предыдущий трек","back","M0,0 H2 V14 H0 Z M3,7 L14,0 V14 Z");
   const string triangle="M1,0 L16,9 L1,18 Z",pause="M0,0 H5 V18 H0 Z M10,0 H15 V18 H10 Z";
   var play=TransportButton(controls,"Воспроизвести","play",triangle,true);
