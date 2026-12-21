@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.16.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.2.16.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.17.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.17.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -29,20 +29,12 @@ internal sealed partial class Aura {
  static readonly uint AppBar=AuraShell.RegisterWindowMessage("AuraDesktop.AppBar"),ShellMsg=AuraShell.RegisterWindowMessage("SHELLHOOK"),Explorer=AuraShell.RegisterWindowMessage("TaskbarCreated");
  static readonly bool Installed=File.Exists(Path.Combine(Dir,"Uninstall.exe"))&&
   String.Equals(Dir.TrimEnd(Path.DirectorySeparatorChar),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar","Installed"),StringComparison.OrdinalIgnoreCase);
- static readonly string RunValue=Installed?"VeloraBarInstalled":"VeloraBar"+UpdatePackage.Build;
- static readonly string LoginCommand="\""+Exe+"\" -Login";
- static bool Startup {
-  get{using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))return key!=null&&(string)key.GetValue(RunValue)==LoginCommand;}
-  set{using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
-   if(value)key.SetValue(RunValue,LoginCommand);else if((string)key.GetValue(RunValue)==LoginCommand)key.DeleteValue(RunValue,false);
-  }}
- }
  static void Error(string s){MessageBox.Show(s,"VeloraBar · "+UpdatePackage.CurrentVersion,MessageBoxButton.OK,MessageBoxImage.Warning);}
  static void Log(Exception e){try{var f=Path.Combine(Profile.Home,"native.log");if(File.Exists(f)&&new FileInfo(f).Length>98304)File.Delete(f);File.AppendAllText(f,DateTime.Now+" "+e+"\r\n");}catch{}}
  static void Open(string file,string args=""){try{Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true});}catch(Exception e){Error(e.Message);}}
  static bool ReturnRunning(){EventWaitHandle ev;if(!EventWaitHandle.TryOpenExisting(Signal,out ev))return false;using(ev)return ev.Set();}
- static void RestorePrevious(){
-  if(!File.Exists(State))return;
+ static bool RestorePrevious(){
+  if(!File.Exists(State))return true;
   var snapshot=File.ReadAllText(State);
   var m=(Map)Profile.Json.DeserializeObject(snapshot);
   var state=Convert.ToInt32(m["taskbarState"]);
@@ -50,13 +42,14 @@ internal sealed partial class Aura {
   try{using(var parent=Process.GetProcessById(Convert.ToInt32(m["processId"]))){
    if(parent.StartTime.ToUniversalTime().Ticks==Convert.ToInt64(m["startedTicks"])&&!parent.HasExited)throw new IOException("Закрой работающую VeloraBar перед восстановлением.");
   }}catch(ArgumentException){}
-  AuraShell.Restore(state,Convert.ToBoolean(m["wasVisible"]));
+  if(!AuraShell.Restore(state,Convert.ToBoolean(m["wasVisible"])))return false;
   Guid token;
   if(Guid.TryParseExact(Profile.Get(m,"token"),"N",out token)){
    var marker=State+"."+token.ToString("N")+".icons";
    if(File.Exists(marker)){if(AuraDesk.DesktopIconState()==0)AuraDesk.ToggleDesktopIcons();File.Delete(marker);}
   }
   if(File.Exists(State)&&File.ReadAllText(State)==snapshot)File.Delete(State);
+  return true;
  }
  [STAThread] static int Main(string[] args){
   try{
@@ -68,7 +61,7 @@ internal sealed partial class Aura {
    if(args.Contains("-Restore")){
     Startup=false;
     if(ReturnRunning())return 0;
-    if(File.Exists(State))RestorePrevious();else AuraShell.Restore(AuraShell.State(),true);
+    if(File.Exists(State)){if(!RestorePrevious())throw new IOException("Не удалось восстановить панель Windows. Повтори после запуска Проводника.");}else AuraShell.Restore(AuraShell.State(),true);
     return 0;
    }
    if(args.Contains("-SwitchPanel")&&ReturnRunning()){Startup=false;return 0;}
@@ -76,7 +69,7 @@ internal sealed partial class Aura {
    using(var gate=new Mutex(true,@"Local\AuraDesktop-"+Sid,out created)){
     if(!created){if(!args.Contains("-Login"))Error("VeloraBar уже работает. Сначала закрой предыдущую версию.");return 0;}
     var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-    var host=new Aura{demo=args.Contains("-Demo"),enableLogin=args.Contains("-SwitchPanel")};
+    var host=new Aura{loginLaunch=args.Contains("-Login"),demo=args.Contains("-Demo"),enableLogin=args.Contains("-SwitchPanel")};
     if(args.Contains("-WindowsPanel")&&!host.demo)host.p.data["WindowsPanel"]=true;
     app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;Log(e.Exception);host.Quit();Error(e.Exception.Message);};
     app.Startup+=async (s,e)=>{try{await host.Start();}catch(Exception ex){Log(ex);host.Quit();Error(ex.Message);}};
@@ -97,7 +90,7 @@ internal sealed partial class Aura {
  }
  Profile p=Profile.Load(),draft;
  Profile C{get{return draft??p;}}
- bool demo,enableLogin,ending,armed,ready,game,positioning,autoIcons;
+ bool demo,enableLogin,loginLaunch,ending,armed,ready,game,positioning,autoIcons;
  int saved;
  bool wasVisible;
  string snapshot,iconMark;
@@ -137,10 +130,14 @@ internal sealed partial class Aura {
  async Task Start(){
   if(!demo){
    Directory.CreateDirectory(Profile.Home);
-   for(int i=0;i<60&&AuraShell.Taskbar()==IntPtr.Zero&&!ending;i++)await Task.Delay(150);
+   await WaitForDesktop();
    if(ending)return;
    if(AuraShell.Taskbar()==IntPtr.Zero)throw new IOException("Проводник Windows не запущен.");
-   RestorePrevious();
+   for(int attempt=0;!RestorePrevious();attempt++){
+    if(attempt>=20)throw new IOException("Проводник ещё не восстановил панель Windows. Повтори запуск VeloraBar.");
+    await Task.Delay(250);
+    if(ending)return;
+   }
   }
   windowsPanel=p.WindowsPanel;
   if(!demo&&!windowsPanel)PrepareTray();
@@ -155,7 +152,7 @@ internal sealed partial class Aura {
    guard=Process.Start(new ProcessStartInfo(ResourceFile("VeloraGuard.exe"),String.Join(" ",new object[]{Pid,stamp,main.h.ToInt64(),saved,wasVisible?1:0,token})){UseShellExecute=false});
    guard.EnableRaisingEvents=true;
    guard.Exited+=delegate{Post(()=>{if(armed){Quit();Error("Защита панели завершилась. Возвращена панель Windows.");}});};
-   for(int i=0;i<100&&!File.Exists(flag)&&!guard.HasExited&&!ending;i++)await Task.Delay(50);
+   for(int i=0;i<(loginLaunch?600:100)&&!File.Exists(flag)&&!guard.HasExited&&!ending;i++)await Task.Delay(50);
    if(ending)return;
    if(guard.HasExited||!File.Exists(flag))throw new IOException("Защита панели не готова. Запуск отменён.");
    memory.Include(guard.Id,guard.StartTime.ToUniversalTime().Ticks);
@@ -190,7 +187,7 @@ internal sealed partial class Aura {
   if(exit!=null)exit.Close();
   foreach(var b in bars.ToArray())try{b.Dispose();}catch(Exception ex){Log(ex);}
   bool restored=!armed;
-  try{if(armed){if(!windowsPanel)AuraShell.Restore(saved,wasVisible);restored=true;}}catch(Exception ex){Log(ex);}
+  try{if(armed){restored=windowsPanel||AuraShell.Restore(saved,wasVisible);}}catch(Exception ex){Log(ex);}
   if(autoIcons)try{if(AuraDesk.DesktopIconState()==0)AuraDesk.ToggleDesktopIcons();MarkIcons(false);}catch(Exception ex){Log(ex);}
   if(restored&&snapshot!=null&&File.Exists(State))try{if(File.ReadAllText(State)==snapshot)File.Delete(State);}catch{}
   if(armed)Write();

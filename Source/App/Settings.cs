@@ -335,6 +335,17 @@ internal sealed partial class Aura {
    case 7:
     Heading("Запуск и работа в Windows");
     var login=Child(content,new CheckBox{Content="Запускать при входе в Windows",IsChecked=enableRun,IsEnabled=!demo});login.Click+=delegate{enableRun=login.IsChecked==true;};
+    if(!demo){
+     var status=Label(content,"",13);status.Opacity=.8;status.ToolTip=Exe;
+     Action refreshLogin=()=>{
+      bool disabled=LoginDisabled();
+      status.Text=disabled?"Windows отключила автозапуск. Проверь VeloraBar в списке автозагрузки.":
+       enableRun!=Startup?"Нажми «Готово», чтобы применить изменение.":enableRun?"Автозапуск включён для этой копии.":"Автозапуск этой копии выключен.";
+     };
+     refreshLogin();login.Click+=delegate{refreshLogin();};
+     if(!Installed)Hint("Переносная версия. Если переместишь папку, включи автозапуск из нового места.");
+     ActionButton(content,"Автозагрузка в Windows",()=>Open("ms-settings:startupapps"));
+    }
     Toggle("Экономия ресурсов · без анимаций и индикатора","Economy",false);
     Toggle("Учитывать панель при перемещении окон","WindowSnap");
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");

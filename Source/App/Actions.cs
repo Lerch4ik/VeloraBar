@@ -178,6 +178,7 @@ internal sealed partial class Aura {
    Menu(menu,"Диспетчер задач",()=>Open("taskmgr.exe"),"\uE9D9");
    Menu(menu,"Параметры Windows",()=>Open("ms-settings:taskbar"),"\uE713");
    section();
+   if(!a.demo&&Startup)Menu(menu,"Выйти до следующего входа",a.Quit,"\uE8BB");
    Menu(menu,a.demo?"Завершить проверку":"Вернуть панель Windows",()=>{if(!a.demo)Startup=false;a.Quit();},"\uE7E2");
    return menu;
   }

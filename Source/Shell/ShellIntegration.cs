@@ -320,11 +320,12 @@ public static class AuraShell {
    }else if(RemoveProp(h,Marker)!=IntPtr.Zero)ShowWindow(h,8);
   }
  }
- public static void Restore(int state,bool wasVisible) {
-  var w=Taskbar(); if(w==IntPtr.Zero){Secondary(IntPtr.Zero,false);return;}
+ public static bool Restore(int state,bool wasVisible) {
+  var w=Taskbar(); if(w==IntPtr.Zero){Secondary(IntPtr.Zero,false);return false;}
   ReleaseTrayMask(w);
   if(wasVisible) ShowWindow(w,5);
   SetState(state);Secondary(IntPtr.Zero,false);
+  return Taskbar()==w&&(State()&1)==(state&1);
  }
  public static bool Register(IntPtr window,uint callback) { var d=Data(window); d.Callback=callback; return SHAppBarMessage(0,ref d)!=UIntPtr.Zero; }
  public static void Remove(IntPtr window) { if(window==IntPtr.Zero) return; var d=Data(window); SHAppBarMessage(1,ref d); }

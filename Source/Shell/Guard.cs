@@ -25,13 +25,13 @@ internal static class AuraGuard {
      parent.WaitForExit();
      if(!File.Exists(saved) || File.ReadAllText(saved)!=snapshot)return 0;
      try { AuraShell.Remove(handle); } catch {}
-     AuraShell.Restore(state,visible);
+     bool restored=AuraShell.Restore(state,visible);
      var mark=saved+"."+token.ToString("N")+".icons";
      if(File.Exists(mark)){
       if(AuraDesk.DesktopIconState()==0)AuraDesk.ToggleDesktopIcons();
       File.Delete(mark);
      }
-     File.Delete(saved);
+     if(restored&&File.Exists(saved)&&File.ReadAllText(saved)==snapshot)File.Delete(saved);
     } finally {File.Delete(ready);}
    }
    return 0;

@@ -23,12 +23,7 @@ internal sealed partial class Aura {
  }
  static void CompleteUpdate(){
   if(previousBuild==0)return;
-  using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true)){
-   var name="VeloraBar"+previousBuild;
-   if(key!=null&&(string)key.GetValue(name)=="\""+previousExe+"\" -Login"){
-    Startup=true;key.DeleteValue(name,false);
-   }
-  }
+  using(var key=Registry.CurrentUser.OpenSubKey(RunPath,true))TransferLogin(key,previousExe,Exe);
   var link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VeloraBar.lnk");
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
   dynamic shortcut=shell.CreateShortcut(link);
@@ -128,6 +123,10 @@ internal sealed partial class Aura {
   var body=new StackPanel();
   Child(list,new ScrollViewer{Content=body,MaxHeight=Math.Min(330,SystemParameters.WorkArea.Height*.48),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   foreach(var note in notes)Label(body,note.TrimStart('•',' '),15).Margin=new Thickness(5,9,5,9);
+  if(automatic&&!Installed&&!demo&&!checking&&!Startup&&!LoginDisabled()){
+   var login=ActionButton(list,"Включить запуск при входе в Windows",()=>{Startup=true;w.Close();});
+   login.ToolTip=Exe;login.Margin=new Thickness(0,12,0,0);
+  }
   var ok=ActionButton(list,"Понятно",w.Close);ok.Background=Paint(Accent,.3);ok.Margin=new Thickness(0,14,0,0);
   w.Closed+=delegate{news=null;};
   w.ContentRendered+=delegate{try{File.WriteAllText(marker,"seen");}catch(Exception e){Log(e);}};
