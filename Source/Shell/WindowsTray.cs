@@ -255,6 +255,7 @@ internal sealed partial class Aura {
    button.ToolTip="Скрыть значки";
    hadPopup=true;
    if(arrow!=null){arrow.RenderTransformOrigin=new Point(.5,.5);arrow.RenderTransform=new RotateTransform(180);}
+   var layout=new AuraShell.OverflowLayout();
    int missing=0;IntPtr tracked=AuraShell.OpenOverflow();
    for(int i=0;valid();i++){
     var pop=AuraShell.OpenOverflow();
@@ -271,10 +272,10 @@ internal sealed partial class Aura {
     else if(tracked!=IntPtr.Zero&&tracked!=pop)break;
     else{
      missing=0;
-     if((i==0||i==2||i==6||i==12)&&Replacing&&button.IsLoaded){
+     if((i<14||i%4==0)&&Replacing&&button.IsLoaded){
       var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
       var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
-      AuraShell.PositionOverflow(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom);
+      layout.Position(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
      }
     }
     await Task.Delay(i<13||missing!=0?16:48);

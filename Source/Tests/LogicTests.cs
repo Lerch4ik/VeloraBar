@@ -95,6 +95,13 @@ internal static class LogicTests {
   Check(AuraAudio.SessionKey(false,10,@"C:\a\discord.exe")!=AuraAudio.SessionKey(false,55,@"C:\b\discord.exe"),"different executables");
   Check(AuraAudio.SessionKey(false,10,"")!=AuraAudio.SessionKey(false,55,"")&&AuraAudio.SessionKey(true,2,"")=="system","unresolved sessions and system");
   Check(Profile.DurationText(0)=="0:00"&&Profile.DurationText(123.8)=="2:03"&&Profile.DurationText(3701)=="1:01:41"&&Profile.DurationText(double.NaN)=="0:00","music timing");
+  var trayLayout=new AuraShell.OverflowLayout();
+  Check(!trayLayout.Settled(208,88,0)&&!trayLayout.Settled(208,101,160)&&!trayLayout.Settled(208,101,260)&&trayLayout.Settled(208,101,360),"wait for tray animation");
+  Check(AuraShell.OverflowHeight(208,101,96,101,800)==128&&AuraShell.OverflowHeight(260,126,120,126,800)==160&&AuraShell.OverflowHeight(312,152,144,152,800)==192,"clipped third row at 100/125/150 percent");
+  Check(AuraShell.OverflowHeight(208,88,96,88,800)==88&&AuraShell.OverflowHeight(208,128,96,128,800)==128&&AuraShell.OverflowHeight(208,101,96,101,110)==101&&AuraShell.OverflowHeight(235,101,96,101,800)==101,"preserve full rows, constrained screens and unknown layouts");
+  Check(AuraShell.OverflowHeight(235,110,96,134,800)==134,"child exceeds popup");
+  var bounds=AuraShell.OverflowBounds(208,128,-30,-70,-1920,-1080,0,0);
+  Check(bounds.Right==0&&bounds.Bottom==-70&&bounds.Top==-198,"secondary monitor above and left");
   Check(AuraShell.IsChevron("SystemTray.ChevronIconView","","")&&AuraShell.IsChevron("","HiddenIconsButton","")&&
    AuraShell.IsChevron("","","Меню скрытых значков")&&AuraShell.IsChevron("","","Show hidden icons (Win+B)"),"native chevron");
   Check(!AuraShell.IsChevron("SystemTray.NotifyIconView","SystemTrayIcon","Show hidden icons")&&
