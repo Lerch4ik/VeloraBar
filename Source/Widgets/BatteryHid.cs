@@ -18,6 +18,8 @@ public static class AuraBatteryHid {
  [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(IntPtr h,out IntPtr data);
  [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr data);
  [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data,out Caps caps);
+ [DllImport("hid.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern bool HidD_GetProductString(IntPtr handle,System.Text.StringBuilder text,int bytes);
  [DllImport("hid.dll")] static extern bool HidD_GetFeature(IntPtr h,byte[] buffer,int count);
  [DllImport("hid.dll")] static extern int HidP_GetSpecificValueCaps(int type,ushort page,ushort link,ushort usage,IntPtr caps,ref ushort count,IntPtr data);
  [DllImport("hid.dll")] static extern int HidP_GetUsageValue(int type,ushort page,ushort link,ushort usage,out uint value,IntPtr data,byte[] report,uint count);
@@ -152,6 +154,12 @@ public static class AuraBatteryHid {
     if(!HidD_GetPreparsedData(h,out pp))continue;Caps caps;if(HidP_GetCaps(pp,out caps)!=0x110000)continue;
     if(vxe && caps.Page==0xFF02 && caps.Input==17 && caps.Output==17) {
      if(seen.Add(id))result.Add(Vxe(path,id));
+    } else if(!vxe && caps.Page==1 && (caps.Usage==4||caps.Usage==5)) {
+     var name=new System.Text.StringBuilder(128);
+     var pad=Standard(h,pp,caps,id)??new Reading{Id=id};
+     pad.Source="Gamepad HID";
+     pad.Name=HidD_GetProductString(h,name,256)&&name.Length>0?name.ToString():"Геймпад HID";
+     result.Add(pad);
     } else if(!vxe && caps.Feature>0 && standardChecks++<32) {
      var reading=Standard(h,pp,caps,id);
      if(reading!=null){
