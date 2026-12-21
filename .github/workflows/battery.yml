@@ -19,4 +19,4 @@ jobs:
           if ($LASTEXITCODE) {throw 'Build failed'}
           $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
           Get-Content perf.txt
-          if ($proc.ExitCode) {throw 'Test failed'}
+          if ($proc.ExitCode) {Write-Host $proc.ExitCode; throw 'Test failed'}

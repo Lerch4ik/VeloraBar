@@ -35,15 +35,18 @@ internal sealed partial class Aura {
   var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
   var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
   LogPerf(a.TestUI(b));
+  System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+  AppDomain.CurrentDomain.UnhandledException+=(s,e)=>LogPerf(e.ExceptionObject.ToString());
+  app.DispatcherUnhandledException+=(s,e)=>LogPerf(e.Exception.ToString());
   a.BatteryChecks(b);
   a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
  }
  void BatteryChecks(Bar b){
   game=true;
-  BatteryCard(b.Btn("Start"));card.UpdateLayout();
+  LogPerf("Opening battery");BatteryCard(b.Btn("Start"));card.UpdateLayout();
   for(int n=0;n<100&&scanning;n++)Pump(50);
   if(scanButton==null||!scanButton.IsEnabled||scanFailed)throw new Exception("Initial scan");
-  scanButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  LogPerf("Repeat");scanButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   for(int n=0;n<100&&scanning;n++)Pump(50);
   if(!scanButton.IsEnabled||scanFailed)throw new Exception("Button scan");
   var pad=new ControllerBattery.Pad{Key="pad:x:1",Name="GameSir",Details="XInput"};
