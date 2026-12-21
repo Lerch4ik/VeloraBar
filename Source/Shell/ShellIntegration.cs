@@ -205,15 +205,57 @@ public static class AuraShell {
   }
   return IntPtr.Zero;
  }
- public static bool PositionOverflow(IntPtr h,int center,int edge,int left,int top,int right,int bottom){
-  Rect r;
-  if(h==IntPtr.Zero || h!=OpenOverflow() || !GetWindowRect(h,out r))return false;
-  int width=r.Right-r.Left,height=r.Bottom-r.Top;
+ // Windows 11's five-column overflow has 40 DIP cells and 4 DIP padding.
+ // Only repair a stable, partially visible row on this specific layout.
+ internal static int OverflowHeight(int width,int height,uint dpi,int contentHeight,int available){
+  if(dpi<96||dpi>480||height<=0||available<=height)return height;
+  double scale=dpi/96.0;
+  if(contentHeight>height+1&&contentHeight<=available&&contentHeight-height<=40*scale)
+   return contentHeight;
+  if(Math.Abs(width-208*scale)>2||height<40*scale)return height;
+  double rows=(height/scale-8)/40;
+  double fraction=rows-Math.Floor(rows);
+  if(fraction<.15||fraction>.94)return height;
+  int full=(int)Math.Round((8+40*Math.Ceiling(rows))*scale);
+  return full<=available?full:height;
+ }
+ internal static Rect OverflowBounds(int width,int height,int center,int edge,int left,int top,int right,int bottom){
   int x=Math.Max(left,Math.Min(right-width,center-width/2));
-  int y=Math.Max(top,Math.Min(bottom-height,edge-height));
-  if(Math.Abs(r.Left-x)<=1 && Math.Abs(r.Top-y)<=1)return true;
-  // Leave ownership, z-order, activation and the size of Explorer's popup intact.
-  return SetWindowPos(h,IntPtr.Zero,x,y,0,0,0x4015);
+  int y=Math.Max(top,Math.Min(bottom,edge)-height);
+  return new Rect{Left=x,Top=y,Right=x+width,Bottom=y+height};
+ }
+ internal sealed class OverflowLayout {
+  int lastWidth,lastHeight;
+  long changedAt;
+  bool repaired;
+  internal bool Settled(int width,int height,long now){
+   if(lastWidth!=width||lastHeight!=height){
+    lastWidth=width;lastHeight=height;changedAt=now;return false;
+   }
+   return !repaired&&now-changedAt>=180;
+  }
+  internal void Position(IntPtr h,int center,int edge,int left,int top,int right,int bottom,long now){
+   Rect r;
+   if(h==IntPtr.Zero||!GetWindowRect(h,out r))return;
+   int width=r.Right-r.Left,height=r.Bottom-r.Top;
+   if(width<16||height<16)return;
+   int target=height;
+   if(Settled(width,height,now)){
+    var child=FindWindowEx(h,IntPtr.Zero,"Windows.UI.Composition.DesktopWindowContentBridge",null);
+    if(child!=IntPtr.Zero&&WindowOwner(child)==WindowOwner(h)){
+     Rect content;
+     int extent=GetWindowRect(child,out content)&&Math.Abs(content.Top-r.Top)<=2?
+      content.Bottom-r.Top:0;
+     target=OverflowHeight(width,height,GetDpiForWindow(h),extent,Math.Min(edge,bottom)-top);
+    }
+   }
+   var pos=OverflowBounds(width,target,center,edge,left,top,right,bottom);
+   bool grow=target>height;
+   if(!grow&&Math.Abs(r.Left-pos.Left)<=1&&Math.Abs(r.Top-pos.Top)<=1)return;
+   // Do not activate, reorder, or fight Explorer over repeated resizes.
+   if(h!=OpenOverflow())return;
+   if(SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,width,target,grow?0x4014u:0x4015u)&&grow)repaired=true;
+  }
  }
  public static void ShowPrimary(){
   var bar=Taskbar();
