@@ -272,6 +272,7 @@ internal sealed partial class Aura {
   var foot=Child(root,new Border{Background=Paint("#000000",.17),Padding=new Thickness(21,9,21,9)});
   DockPanel.SetDock(foot,Dock.Bottom);
   var footer=new DockPanel();foot.Child=footer;
+  AddPowerButton(w,footer);
   Action<string,string,Action> link=(glyph,tip,go)=>{
    var btn=Mini(footer,glyph,tip,()=>{CloseLauncher();go();});
    btn.Width=35;btn.Height=34;btn.FontSize=16;btn.Background=Brushes.Transparent;DockPanel.SetDock(btn,Dock.Right);

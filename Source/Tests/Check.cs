@@ -150,6 +150,7 @@ internal sealed partial class Aura {
   ToggleLauncher(bar);
   if(launcher==null||!launcher.IsVisible)throw new InvalidDataException("Открытие Пуска VeloraBar");
   launcher.UpdateLayout();
+  CheckPowerMenu();
   var query=Inspect<TextBox>(launcher).First(t=>t.IsVisible&&System.Windows.Automation.AutomationProperties.GetName(t)=="Поиск приложений");
   var prompt=(TextBlock)query.Template.FindName("Prompt",query);
   double fieldWidth=query.ActualWidth;
@@ -201,5 +202,27 @@ internal sealed partial class Aura {
   host.ending=true;host.settings.Close();panel.Dispose();app.Shutdown();
   MessageBox.Show(report+"\nПанель Windows и профиль не менялись.","VeloraBar");
   return 0;
+ }
+}
+
+internal sealed partial class Aura {
+ void CheckPowerMenu(){
+  var power=Inspect<Button>(launcher).Single(b=>Equals(b.ToolTip,"Питание недоступно в деморежиме"));
+  if(!power.IsVisible||power.IsEnabled||power.ActualWidth<32)throw new InvalidDataException("Кнопка питания");
+  foreach(bool sleep in new[]{false,true})foreach(bool pending in new[]{false,true}){
+   var menu=LaunchMenu(launcher);
+   var calls=new System.Collections.Generic.List<PowerAction>();
+   PowerOptions(menu,sleep,pending,calls.Add);
+   var expected=new System.Collections.Generic.List<PowerAction>{PowerAction.Lock};
+   if(sleep)expected.Add(PowerAction.Sleep);
+   expected.Add(PowerAction.Off);expected.Add(PowerAction.Restart);
+   if(pending){expected.Add(PowerAction.UpdateOff);expected.Add(PowerAction.UpdateRestart);}
+   expected.Add(PowerAction.Updates);
+   foreach(MenuItem item in menu.Items)item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+   if(!calls.SequenceEqual(expected))throw new InvalidDataException("Команды питания");
+  }
+  if(WindowsPower.Flags(PowerAction.Off)!=8||WindowsPower.Flags(PowerAction.Restart)!=4||
+     WindowsPower.Flags(PowerAction.UpdateOff)!=72||WindowsPower.Flags(PowerAction.UpdateRestart)!=68)
+   throw new InvalidDataException("Режимы выключения");
  }
 }
