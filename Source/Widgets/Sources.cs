@@ -246,24 +246,17 @@ internal sealed partial class Aura {
    Label(receiverRow,receiver.Name,14,true);
    if(!receiver.Charging)Label(deviceList,receiver.Status,12).Opacity=.78;
   }
-  var pads=controllers;
-  if(controllers.Count==0){
-   pads=hidPads.Where(x=>x.Source!="GameSir"&&!x.Percent.HasValue).Select(x=>new ControllerBattery.Pad{Name=x.Name,Details="HID · "+x.Id.Split('\\').Skip(1).FirstOrDefault()}).ToList();
-  }
-  foreach(var pad in pads){
-   if(HasHidReading(pad))continue;
-   if(pad.Percent.HasValue||devices.Values.Any(d=>String.Equals(d.Name,pad.Name,StringComparison.OrdinalIgnoreCase)))continue;
+  foreach(var pad in controllers){
+   if(pad.Percent.HasValue||HasHidReading(pad))continue;
+   if(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level))continue;
+   if(devices.Values.Any(d=>String.Equals(d.Name,pad.Name,StringComparison.OrdinalIgnoreCase)))continue;
    var line=Child(deviceList,new DockPanel());
-   var level=Label(line,pad.Level??"Нет данных",13,true);
+   var level=Label(line,pad.Charging?"Заряжается":pad.Level,13,true);
    DockPanel.SetDock(level,Dock.Right);level.Foreground=Paint(Accent);
    Label(line,pad.Name,14,true);
-   var info=Label(deviceList,pad.Level!=null?"XInput передаёт только уровень заряда.":
-    pad.Wired?"Windows видит проводное подключение. Заряд недоступен.":
-    pad.Xbox360?"В режиме Xbox 360 точный заряд не подтверждён.":"Геймпад обнаружен. В этом режиме Windows не сообщает заряд.",12);
-   info.Opacity=.78;
-   var detail=Label(deviceList,pad.Details,11);detail.Opacity=.7;
+   line.ToolTip=pad.Details;
   }
-  if(devices.Count==0&&pads.Count==0&&hidPads.Count==0&&!scanning)Label(deviceList,"Нет данных о заряде. Включи устройство и повтори поиск.");
+  if(deviceList.Children.Count==0&&!scanning)Label(deviceList,"Нет данных о заряде. Включи устройство и повтори поиск.");
  }
  void Reading(string id,string name,int? value,bool charging){
   if(ending||string.IsNullOrEmpty(id)||!value.HasValue||value<0||value>100)return;
