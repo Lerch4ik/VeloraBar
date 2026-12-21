@@ -10,6 +10,12 @@ internal static class LogicTests {
   var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
   Check(AuraSystemBattery.HasBattery(2,1,100)&&AuraSystemBattery.HasBattery(2,8,42)&&AuraSystemBattery.HasBattery(8,4,0),"mobile battery on AC, charging, empty tablet");
   Check(!AuraSystemBattery.HasBattery(1,1,95)&&!AuraSystemBattery.HasBattery(2,128,100)&&!AuraSystemBattery.HasBattery(0,255,22)&&!AuraSystemBattery.HasBattery(2,1,255),"desktop UPS, missing and unknown battery");
+  Check(ControllerBattery.Percent(315,500)==63&&ControllerBattery.Percent(0,500)==0&&ControllerBattery.Percent(500,500)==100,"controller capacity");
+  Check(ControllerBattery.Percent(1,0)==null&&ControllerBattery.Percent(null,1)==null&&ControllerBattery.Percent(101,100)==null,"unknown controller capacity");
+  Check(ControllerBattery.Level(1,3)==null&&ControllerBattery.Level(0,0)==null&&ControllerBattery.Level(2,2)=="Средний"&&ControllerBattery.Level(3,4)==null,"XInput level without fake percent");
+  var pads=new List<ControllerBattery.Pad>{new ControllerBattery.Pad{Name="GameSir",Details="USB"}};
+  var slots=new List<ControllerBattery.Pad>{new ControllerBattery.Pad{Level="Низкий",Details="XInput"}};
+  Check(ControllerBattery.Merge(pads,slots).Single().Level=="Низкий"&&!pads[0].Percent.HasValue,"one wireless receiver");
   for(int threshold=5;threshold<=50;threshold++){
    Check(AuraSystemBattery.Low(threshold,threshold,false)&&!AuraSystemBattery.Low(threshold,threshold,true)&&!AuraSystemBattery.Low(threshold+1,threshold,false),"alert threshold and external power");
    Check(!AuraSystemBattery.Rearm(threshold+1,threshold,false)&&AuraSystemBattery.Rearm(threshold+2,threshold,false)&&AuraSystemBattery.Rearm(0,threshold,true),"alert hysteresis");
