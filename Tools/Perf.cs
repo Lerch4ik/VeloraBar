@@ -1,0 +1,60 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+
+class Perf {
+ [STAThread] static int Main(){
+  try{LogicTests.Run();Aura.PerfCheck();return 0;}
+  catch(Exception e){File.AppendAllText("perf.txt",e.ToString());return 1;}
+ }
+}
+internal sealed partial class Aura {
+ static void LogPerf(string s){File.AppendAllText("perf.txt",UpdatePackage.CurrentVersion+" "+s+"\n");}
+ static void Measure(string name,int count,Action run){
+  run();var samples=new long[5];
+  for(int n=0;n<5;n++){
+   var sw=Stopwatch.StartNew();
+   for(int i=0;i<count;i++)run();
+   samples[n]=sw.ElapsedMilliseconds;
+  }
+  LogPerf(name+" x"+count+" median "+samples.OrderBy(v=>v).ElementAt(2)+" ms");
+ }
+ static void Pump(int ms){
+  var frame=new System.Windows.Threading.DispatcherFrame();
+  var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
+  timer.Tick+=delegate{timer.Stop();frame.Continue=false;};timer.Start();
+  System.Windows.Threading.Dispatcher.PushFrame(frame);
+ }
+ internal static void PerfCheck(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var a=new Aura{checking=true,demo=true,p=new Profile("{}")};
+  var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
+  var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
+  LogPerf(a.TestUI(b));
+  a.BatteryChecks(b);
+  a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
+ }
+ void BatteryChecks(Bar b){
+  game=true;
+  BatteryCard(b.Btn("Start"));card.UpdateLayout();
+  for(int n=0;n<100&&scanning;n++)Pump(50);
+  if(scanButton==null||!scanButton.IsEnabled||scanFailed)throw new Exception("Initial scan");
+  scanButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  for(int n=0;n<100&&scanning;n++)Pump(50);
+  if(!scanButton.IsEnabled||scanFailed)throw new Exception("Button scan");
+  var pad=new ControllerBattery.Pad{Key="pad:x:1",Name="GameSir",Details="XInput"};
+  var found=new System.Collections.Generic.List<ControllerBattery.Pad>{pad};
+  Action render=()=>{ApplyControllers(found);DrawDevices();card.UpdateLayout();};
+  Func<string,bool> visible=s=>Inspect<TextBlock>(card).Any(t=>t.Text==s);
+  render();if(!visible("Нет данных")||!visible("GameSir"))throw new Exception("unknown");
+  pad.Level="Средний";render();if(!visible("Средний")||devices.ContainsKey(pad.Key))throw new Exception("level");
+  pad.Percent=65;render();if(!visible("65%")||visible("Средний"))throw new Exception("percent");
+  found.Clear();render();if(devices.ContainsKey(pad.Key)||visible("GameSir"))throw new Exception("disconnect");
+  CloseCard();game=false;
+  LogPerf("PASS game, initial, rescan, unavailable, coarse level, percent, removal");
+ }
+}
