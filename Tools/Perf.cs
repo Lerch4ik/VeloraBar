@@ -46,7 +46,7 @@ internal sealed partial class Aura {
   TrackRecent(current,opened);
   TrackRecent(current,opened);
   if(recentApps.Count!=0)throw new Exception("Startup snapshot");
-  current[2]=20;opened[2]=new Item{package="NewApp!Test",name="private title"};
+  current=new System.Collections.Generic.Dictionary<long,uint>(current);current[2]=20;opened[2]=new Item{package="NewApp!Test",name="private title"};
   TrackRecent(current,opened);
   if(recentApps.Count!=1||!recentApps[0].EndsWith("NewApp!Test"))throw new Exception("New app");
   for(int i=1;i<=8;i++)RememberApp(@"shell:AppsFolder\Test"+i+"!Test");
