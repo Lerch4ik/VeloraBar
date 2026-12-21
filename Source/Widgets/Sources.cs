@@ -191,14 +191,25 @@ internal sealed partial class Aura {
   if(workers.Count!=0||ending)return;
   scanning=false;lastScan=DateTime.UtcNow;ScanStatus();
  }
+ void ForgetBattery(string id){
+  devices.Remove(id);alerts.Remove(id);
+  if(toast!=null&&toastKey==id)toast.Close();
+ }
+ bool HasHidReading(ControllerBattery.Pad pad){
+  return hidPads.Count(x=>pad.Matches(x.Id))==1&&controllers.Count(x=>x.Hardware==pad.Hardware)==1&&
+   hidPads.Any(x=>pad.Matches(x.Id)&&x.Percent.HasValue);
+ }
  void ApplyControllers(List<ControllerBattery.Pad> found){
   controllers=found;
-  if(found.Count==1&&hidPads.Count==1&&found[0].Percent.HasValue)devices.Remove(hidPads[0].Id);
-  foreach(var id in devices.Keys.Where(k=>k.StartsWith("pad:")&&!found.Any(x=>x.Key==k&&x.Percent.HasValue)).ToArray()){
-   devices.Remove(id);alerts.Remove(id);
-   if(toast!=null&&toastKey==id)toast.Close();
-  }
-  foreach(var pad in found)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging);
+  var measured=found.Where(x=>x.Percent.HasValue&&!HasHidReading(x)).ToList();
+  foreach(var id in devices.Keys.Where(k=>k.StartsWith("pad:")&&!measured.Any(x=>x.Key==k)).ToArray())ForgetBattery(id);
+  foreach(var pad in measured)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging);
+ }
+ void ApplyHidPads(List<AuraBatteryHid.Reading> found){
+  foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
+  hidPads=found;
+  foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging);
+  ApplyControllers(controllers);
  }
 
  Window toast;
@@ -230,13 +241,15 @@ internal sealed partial class Aura {
    pads=hidPads.Where(x=>!x.Percent.HasValue).Select(x=>new ControllerBattery.Pad{Name=x.Name,Details="HID · "+x.Id.Split('\\').Skip(1).FirstOrDefault()}).ToList();
   }
   foreach(var pad in pads){
-   if(controllers.Count==1&&hidPads.Count==1&&hidPads[0].Percent.HasValue)continue;
+   if(HasHidReading(pad))continue;
    if(pad.Percent.HasValue||devices.Values.Any(d=>String.Equals(d.Name,pad.Name,StringComparison.OrdinalIgnoreCase)))continue;
    var line=Child(deviceList,new DockPanel());
    var level=Label(line,pad.Level??"Нет данных",13,true);
    DockPanel.SetDock(level,Dock.Right);level.Foreground=Paint(Accent);
    Label(line,pad.Name,14,true);
-   var info=Label(deviceList,pad.Level!=null?"XInput передаёт только уровень заряда.":"Геймпад обнаружен. В этом режиме Windows не сообщает заряд.",12);
+   var info=Label(deviceList,pad.Level!=null?"XInput передаёт только уровень заряда.":
+    pad.Wired?"Windows видит проводное подключение. Заряд недоступен.":
+    pad.Xbox360?"В режиме Xbox 360 точный заряд не подтверждён.":"Геймпад обнаружен. В этом режиме Windows не сообщает заряд.",12);
    info.Opacity=.78;
    var detail=Label(deviceList,pad.Details,11);detail.Opacity=.7;
   }
@@ -339,16 +352,19 @@ internal sealed partial class Aura {
     Sensor(special?"VXE":"HID",async ()=>{
      var results=await AuraBatteryHid.ScanAsync(special);
      if(!special){
-      hidPads=results.Where(r=>r.Source=="Gamepad HID").ToList();
+      ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID").ToList());
      }
      foreach(var r in results){
-      if(r.Source=="Gamepad HID"&&controllers.Count==1&&hidPads.Count==1&&controllers[0].Percent.HasValue)continue;
+      if(r.Source=="Gamepad HID")continue;
       Reading(r.Id,r.Name,r.Percent,r.Charging);
      }
     });
    }
    Sensor("Windows",async ()=>{
-    foreach(var r in await AuraSystemBattery.ScanAsync(true))Reading(r.Id,r.Name,r.Percent,r.Charging);
+    foreach(var r in await AuraSystemBattery.ScanAsync(true)){
+     if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100)continue;
+     Reading(r.Id,r.Name,r.Percent,r.Charging);
+    }
    });
    foreach(string id in devices.Keys.Where(k=>(DateTime.UtcNow-devices[k].Updated).TotalMinutes>7).ToArray())devices.Remove(id);
   }

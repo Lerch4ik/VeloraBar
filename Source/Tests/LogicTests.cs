@@ -16,6 +16,18 @@ internal static class LogicTests {
   var pads=new List<ControllerBattery.Pad>{new ControllerBattery.Pad{Name="GameSir",Details="USB"}};
   var slots=new List<ControllerBattery.Pad>{new ControllerBattery.Pad{Level="Низкий",Details="XInput"}};
   Check(ControllerBattery.Merge(pads,slots).Single().Level=="Низкий"&&!pads[0].Percent.HasValue,"one wireless receiver");
+  var xbox=new ControllerBattery.Pad{Name="Контроллер Xbox 360 для Windows",Percent=100};
+  var hid=new ControllerBattery.Pad{Name="HID",Hardware="vid_0079&pid_0006"};
+  var pair=new List<ControllerBattery.Pad>{hid,xbox};
+  Check(ControllerBattery.Merge(pair,slots).Count==2&&xbox.Percent==null&&xbox.Level=="Низкий"&&hid.Level==null,"Xbox 360 plus second HID");
+  Check(hid.Matches(@"HID\VID_0079&PID_0006&MI_00")&&!hid.Matches(@"HID\VID_045E&PID_028E"),"HID identity");
+  var wired=new List<ControllerBattery.Pad>{new ControllerBattery.Pad{Wired=true}};
+  xbox.Percent=100;
+  ControllerBattery.Merge(pair,wired);
+  Check(xbox.Wired&&xbox.Percent==null&&xbox.Level==null,"receiver emulating wired Xbox");
+  hid.Percent=100;
+  ControllerBattery.Merge(pair,slots);
+  Check(hid.Percent==100,"unrelated full HID");
   for(int threshold=5;threshold<=50;threshold++){
    Check(AuraSystemBattery.Low(threshold,threshold,false)&&!AuraSystemBattery.Low(threshold,threshold,true)&&!AuraSystemBattery.Low(threshold+1,threshold,false),"alert threshold and external power");
    Check(!AuraSystemBattery.Rearm(threshold+1,threshold,false)&&AuraSystemBattery.Rearm(threshold+2,threshold,false)&&AuraSystemBattery.Rearm(0,threshold,true),"alert hysteresis");

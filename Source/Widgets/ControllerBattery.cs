@@ -9,7 +9,12 @@ internal static class ControllerBattery {
  internal sealed class Pad {
   internal string Key,Name,Details,Level;
   internal int? Percent;
-  internal bool Charging;
+  internal bool Charging,Wired;
+  internal string Hardware;
+  internal bool Xbox360{get{return Is360(Name,Hardware);}}
+  internal bool Matches(string id){
+   return !String.IsNullOrEmpty(Hardware)&&id!=null&&id.IndexOf(Hardware,StringComparison.OrdinalIgnoreCase)>=0;
+  }
  }
  [StructLayout(LayoutKind.Sequential)]
  struct Info { public byte Type,Level; }
@@ -28,10 +33,15 @@ internal static class ControllerBattery {
   if((type!=2&&type!=3)||level>3)return null;
   return new[]{"Разряжен","Низкий","Средний","Полный"}[level];
  }
+ internal static bool Is360(string name,string id){
+  return (name??"").IndexOf("Xbox 360",StringComparison.OrdinalIgnoreCase)>=0||
+   (id??"").IndexOf("vid_045e&pid_028e",StringComparison.OrdinalIgnoreCase)>=0;
+ }
  static Pad Read(RawGameController raw,int index){
   var pad=new Pad{Key="pad:raw:"+index,Name="Геймпад",Details="Windows Gaming Input"};
   try{
    if(!String.IsNullOrWhiteSpace(raw.DisplayName))pad.Name=raw.DisplayName.Trim();
+   pad.Hardware="vid_"+raw.HardwareVendorId.ToString("X4")+"&pid_"+raw.HardwareProductId.ToString("X4");
    pad.Details+=" · VID "+raw.HardwareVendorId.ToString("X4")+" · PID "+raw.HardwareProductId.ToString("X4");
    if(!String.IsNullOrEmpty(raw.NonRoamableId))pad.Key="pad:raw:"+raw.NonRoamableId;
   }catch(Exception){}
@@ -61,28 +71,34 @@ internal static class ControllerBattery {
      if(XInputGetCapabilities(i,0,new byte[20])!=0)continue;
      data=new Info();
     }
-    slots.Add(new Pad{Key="pad:x:"+i,Name="Геймпад "+(i+1),Details="XInput · "+(data.Type==1?"определён как проводной":"слот "+(i+1)),Level=Level(data.Type,data.Level)});
+    slots.Add(new Pad{Key="pad:x:"+i,Name="Геймпад "+(i+1),Details="XInput · "+(data.Type==1?"определён как проводной":"слот "+(i+1)),Wired=data.Type==1,Level=Level(data.Type,data.Level)});
    }
   }catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
   return Merge(raw,slots);
  }
  internal static List<Pad> Merge(List<Pad> raw,List<Pad> slots){
-  // The slot order need not match WinRT enumeration. Never assign a level by index.
+  // Xbox 360 emulation can expose a synthetic full battery even on a USB receiver.
+  // Leave native HID readings intact. XInput only reports four discrete levels.
+  var xbox=raw.Where(x=>x.Xbox360).ToList();
+  foreach(var pad in xbox){
+   pad.Percent=null;pad.Charging=false;
+  }
   if(raw.Count==0)return slots;
   if(slots.Count==0)return raw;
-  if(raw.Count==1&&slots.Count==1){
-   if(!raw[0].Percent.HasValue){
-    raw[0].Level=slots[0].Level;
-    raw[0].Details+=" · "+slots[0].Details;
+  if(slots.Count==1&&(raw.Count==1||xbox.Count==1)){
+   var pad=xbox.Count==1?xbox[0]:raw[0];
+   var slot=slots[0];
+   if(slot.Wired&&pad.Percent==100&&!pad.Charging)pad.Percent=null;
+   if(!pad.Percent.HasValue){
+    pad.Level=slot.Level;pad.Wired=slot.Wired;
+    pad.Details+=" · "+slot.Details;
    }
    return raw;
   }
-  if(raw.All(x=>!x.Percent.HasValue)&&slots.Count>=raw.Count&&slots.Any(x=>x.Level!=null))return slots;
-  if(slots.Count>raw.Count&&slots.All(x=>x.Level==null)){
-   raw.AddRange(slots.Skip(raw.Count));return raw;
-  }
+  // With ambiguous slot ownership keep levels labelled by slot.
   if(slots.Count>raw.Count||raw.Any(x=>!x.Percent.HasValue))
    raw.AddRange(slots.Where(x=>x.Level!=null));
+  if(slots.Count>raw.Count)raw.AddRange(slots.Where(x=>x.Level==null).Take(slots.Count-raw.Count));
   return raw;
  }
 }
