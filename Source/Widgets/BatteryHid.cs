@@ -1,4 +1,4 @@
-﻿// Windows HID transport. Only known VXE battery query and standard battery feature reads.
+﻿// Windows HID transport. Known VXE and GameSir battery queries and standard battery feature reads.
 // Protocol references and verified model distinctions: BATTERY-SUPPORT.txt.
 using System;
 using System.Collections.Generic;
@@ -78,6 +78,42 @@ public static class AuraBatteryHid {
   string[] parts=path.ToLowerInvariant().Split('#');
   return parts.Length>=3 ? @"hid\"+parts[1]+@"\"+parts[2] : path.ToLowerInvariant();
  }
+ // GameSir 2.4 GHz receiver. Protocol and captures:
+ // https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/826
+ internal static bool GameSirInterface(string id,int page,int usage,int input,int output){
+  return page==0xff7a&&usage==1&&input==65&&output==65&&
+   System.Text.RegularExpressions.Regex.IsMatch(id??"", @"^hid\\vid_3537&pid_1098(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+ }
+ internal static bool DecodeGameSir(byte[] frame,Reading result){
+  if(frame==null||frame.Length!=65||frame[0]!=0||frame[1]!=1)return false;
+  // Reject an echoed request or empty device identity. Do not retain the address.
+  if((frame[2]|frame[3]|frame[4]|frame[5]|frame[6])<=1)return false;
+  int level=frame[19];
+  if(level>100&&level!=255)return false;
+  result.Percent=level==255?(int?)null:level;
+  result.Charging=level==255||frame[20]!=0;
+  result.Status=result.Charging?"Заряжается":"От батареи";
+  return true;
+ }
+ static Reading GameSir(string path,string id){
+  var result=new Reading{Id=id,Name="GameSir · 2,4 ГГц",Source="GameSir",Status="Разбуди геймпад и повтори поиск."};
+  IntPtr handle=CreateFile(path,0xC0000000,3,IntPtr.Zero,3,0x40000000,IntPtr.Zero);
+  if(handle==Invalid){result.Status="Приёмник недоступен. Закрой утилиту GameSir и повтори поиск.";return result;}
+  try{
+   var request=new byte[65];request[1]=request[2]=1;
+   if(Transfer(handle,request,true,600)!=65)return result;
+   var timer=Stopwatch.StartNew();
+   var frame=new byte[65];
+   // Input state frames are interleaved with replies on this collection.
+   while(timer.ElapsedMilliseconds<1500){
+    int remaining=(int)Math.Max(1,1500-timer.ElapsedMilliseconds);
+    uint n=Transfer(handle,frame,false,remaining);
+    if(n==0||n==65&&DecodeGameSir(frame,result))break;
+   }
+  }catch(TimeoutException){}catch(Win32Exception){result.Status="Нет ответа от приёмника. Повтори поиск.";}
+  finally{CloseHandle(handle);}
+  return result;
+ }
  public static bool IsVxe(string id){
   return System.Text.RegularExpressions.Regex.IsMatch(id,@"^hid\\vid_(3554&pid_f58[acf]|373b&pid_1085)(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
  }
@@ -152,7 +188,9 @@ public static class AuraBatteryHid {
    IntPtr pp=IntPtr.Zero;
    try {
     if(!HidD_GetPreparsedData(h,out pp))continue;Caps caps;if(HidP_GetCaps(pp,out caps)!=0x110000)continue;
-    if(vxe && caps.Page==0xFF02 && caps.Input==17 && caps.Output==17) {
+    if(GameSirInterface(id,caps.Page,caps.Usage,caps.Input,caps.Output)){
+     if(seen.Add(id))result.Add(GameSir(path,id));
+    }else if(vxe && caps.Page==0xFF02 && caps.Input==17 && caps.Output==17) {
      if(seen.Add(id))result.Add(Vxe(path,id));
     } else if(!vxe && caps.Page==1 && (caps.Usage==4||caps.Usage==5)) {
      var name=new System.Text.StringBuilder(128);

@@ -28,6 +28,22 @@ internal static class LogicTests {
   hid.Percent=100;
   ControllerBattery.Merge(pair,slots);
   Check(hid.Percent==100,"unrelated full HID");
+  const string receiver=@"hid\vid_3537&pid_1098&mi_02&col03\test";
+  Check(AuraBatteryHid.GameSirInterface(receiver,0xff7a,1,65,65)&&
+   !AuraBatteryHid.GameSirInterface(receiver,1,5,65,65)&&
+   !AuraBatteryHid.GameSirInterface(receiver.Replace("1098","10c6"),0xff7a,1,65,65)&&
+   !AuraBatteryHid.GameSirInterface(receiver,0xff7a,1,65,64),"GameSir receiver guard");
+  var gameSirFrame=new byte[65];var gameSirReading=new AuraBatteryHid.Reading();
+  gameSirFrame[1]=gameSirFrame[2]=1;
+  Check(!AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading),"GameSir echo");
+  Array.Copy(new byte[]{0,1,0xc1,0x77,0xab,0x55,3,1,0,0,0,0x28,0,0,0,0,0,4,2,0x16,0},gameSirFrame,21);
+  Check(AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading)&&gameSirReading.Percent==22&&!gameSirReading.Charging,"GameSir 22 percent");
+  gameSirFrame[19]=255;gameSirFrame[11]=0x31;
+  Check(AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading)&&gameSirReading.Charging&&gameSirReading.Percent==null,"GameSir charge sentinel");
+  gameSirFrame[19]=101;
+  Check(!AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading),"GameSir invalid");
+  gameSirFrame[19]=0;gameSirFrame[0]=0xf4;
+  Check(!AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading),"GameSir input frame");
   for(int threshold=5;threshold<=50;threshold++){
    Check(AuraSystemBattery.Low(threshold,threshold,false)&&!AuraSystemBattery.Low(threshold,threshold,true)&&!AuraSystemBattery.Low(threshold+1,threshold,false),"alert threshold and external power");
    Check(!AuraSystemBattery.Rearm(threshold+1,threshold,false)&&AuraSystemBattery.Rearm(threshold+2,threshold,false)&&AuraSystemBattery.Rearm(0,threshold,true),"alert hysteresis");
