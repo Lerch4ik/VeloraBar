@@ -196,6 +196,7 @@ internal sealed partial class Aura {
   if(toast!=null&&toastKey==id)toast.Close();
  }
  bool HasHidReading(ControllerBattery.Pad pad){
+  if(hidPads.Any(x=>x.Source=="GameSir"&&pad.Matches(x.Id)))return true;
   return hidPads.Count(x=>pad.Matches(x.Id))==1&&controllers.Count(x=>x.Hardware==pad.Hardware)==1&&
    hidPads.Any(x=>pad.Matches(x.Id)&&x.Percent.HasValue);
  }
@@ -207,6 +208,8 @@ internal sealed partial class Aura {
  }
  void ApplyHidPads(List<AuraBatteryHid.Reading> found){
   foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
+  if(found.Any(x=>x.Source=="GameSir"))
+   found.RemoveAll(x=>x.Source!="GameSir"&&x.Id.StartsWith(@"hid\vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase));
   hidPads=found;
   foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging);
   ApplyControllers(controllers);
@@ -236,9 +239,16 @@ internal sealed partial class Aura {
    var bar=Child(deviceList,new ProgressBar{Maximum=100,Value=device.Value,Height=4,Foreground=n.Foreground,Background=Paint("#19FFFFFF"),BorderThickness=new Thickness(0),Margin=new Thickness(5,2,5,12)});
    if((DateTime.UtcNow-device.Updated).TotalMinutes>2)bar.ToolTip="Последние данные · "+device.Updated.ToLocalTime().ToShortTimeString();
   }
+  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&!x.Percent.HasValue)){
+   var receiverRow=Child(deviceList,new DockPanel());
+   var state=Label(receiverRow,receiver.Charging?"Заряжается":"Нет ответа",13,true);
+   DockPanel.SetDock(state,Dock.Right);state.Foreground=Paint(Accent);
+   Label(receiverRow,receiver.Name,14,true);
+   if(!receiver.Charging)Label(deviceList,receiver.Status,12).Opacity=.78;
+  }
   var pads=controllers;
   if(controllers.Count==0){
-   pads=hidPads.Where(x=>!x.Percent.HasValue).Select(x=>new ControllerBattery.Pad{Name=x.Name,Details="HID · "+x.Id.Split('\\').Skip(1).FirstOrDefault()}).ToList();
+   pads=hidPads.Where(x=>x.Source!="GameSir"&&!x.Percent.HasValue).Select(x=>new ControllerBattery.Pad{Name=x.Name,Details="HID · "+x.Id.Split('\\').Skip(1).FirstOrDefault()}).ToList();
   }
   foreach(var pad in pads){
    if(HasHidReading(pad))continue;
@@ -253,7 +263,7 @@ internal sealed partial class Aura {
    info.Opacity=.78;
    var detail=Label(deviceList,pad.Details,11);detail.Opacity=.7;
   }
-  if(devices.Count==0&&pads.Count==0&&!scanning)Label(deviceList,"Нет данных о заряде. Включи устройство и повтори поиск.");
+  if(devices.Count==0&&pads.Count==0&&hidPads.Count==0&&!scanning)Label(deviceList,"Нет данных о заряде. Включи устройство и повтори поиск.");
  }
  void Reading(string id,string name,int? value,bool charging){
   if(ending||string.IsNullOrEmpty(id)||!value.HasValue||value<0||value>100)return;
@@ -352,17 +362,17 @@ internal sealed partial class Aura {
     Sensor(special?"VXE":"HID",async ()=>{
      var results=await AuraBatteryHid.ScanAsync(special);
      if(!special){
-      ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID").ToList());
+      ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID"||r.Source=="GameSir").ToList());
      }
      foreach(var r in results){
-      if(r.Source=="Gamepad HID")continue;
+      if(r.Source=="Gamepad HID"||r.Source=="GameSir")continue;
       Reading(r.Id,r.Name,r.Percent,r.Charging);
      }
     });
    }
    Sensor("Windows",async ()=>{
     foreach(var r in await AuraSystemBattery.ScanAsync(true)){
-     if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100)continue;
+     if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100||r.Id.IndexOf("vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase)>=0)continue;
      Reading(r.Id,r.Name,r.Percent,r.Charging);
     }
    });
