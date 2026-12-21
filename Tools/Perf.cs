@@ -1,0 +1,66 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+
+class Perf {
+ [STAThread] static int Main(){
+  try{LogicTests.Run();Aura.PerfCheck();return 0;}
+  catch(Exception e){File.AppendAllText("perf.txt",e.ToString());return 1;}
+ }
+}
+internal sealed partial class Aura {
+ static void LogPerf(string s){File.AppendAllText("perf.txt",UpdatePackage.CurrentVersion+" "+s+"\n");}
+ static void Measure(string name,int count,Action run){
+  run();var samples=new long[5];
+  for(int n=0;n<5;n++){
+   var sw=Stopwatch.StartNew();
+   for(int i=0;i<count;i++)run();
+   samples[n]=sw.ElapsedMilliseconds;
+  }
+  LogPerf(name+" x"+count+" median "+samples.OrderBy(v=>v).ElementAt(2)+" ms");
+ }
+ static void Pump(int ms){
+  var frame=new System.Windows.Threading.DispatcherFrame();
+  var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
+  timer.Tick+=delegate{timer.Stop();frame.Continue=false;};timer.Start();
+  System.Windows.Threading.Dispatcher.PushFrame(frame);
+ }
+ internal static void PerfCheck(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var a=new Aura{checking=true,demo=true,p=new Profile("{}")};
+  var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
+  var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
+  LogPerf(a.TestUI(b));
+  System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+  AppDomain.CurrentDomain.UnhandledException+=(s,e)=>LogPerf(e.ExceptionObject.ToString());
+  app.DispatcherUnhandledException+=(s,e)=>LogPerf(e.Exception.ToString());
+  a.CaptionChecks(b);
+  a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
+ }
+ void CaptionChecks(Bar b){
+  track="Test";artist="Artist";length=200;position=2.1;startTime=0;rate=1;playing=false;
+  lyricCache[LyricKey(track,artist,length)]=Lyrics.Parse("[00:01.00]First\n[00:02.00]Second\n[00:04.00]Third");
+  Player(b.Btn("Start"));card.Show();card.UpdateLayout();
+  var cc=Inspect<Button>(card).Single(x=>(x.Content as string)=="CC");
+  var initial=card;int count=Application.Current.Windows.Count;double compact=card.ActualHeight;
+  Action toggle=()=>{cc.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();};
+  toggle();
+  Func<string> line=()=>Inspect<TextBlock>(card).First(t=>t.FontSize==17&&t.TextAlignment==TextAlignment.Center&&t.IsVisible).Text;
+  if(line()!="Second"||initial!=card||Application.Current.Windows.Count!=count||card.ActualHeight<=compact||!Inspect<TextBlock>(card).Any(t=>t.Text=="Third"&&t.IsVisible))throw new Exception("inline CC");
+  Inspect<Button>(card).Single(x=>(x.ToolTip as string)=="Показать на 0,25 с позже").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  if(line()!="First")throw new Exception("offset");
+  toggle();if(syncCaptions!=null||Math.Abs(compact-card.ActualHeight)>1)throw new Exception("collapse");
+  toggle();if(line()!="First")throw new Exception("restore");
+  Inspect<Button>(card).Single(x=>(x.ToolTip as string)=="Сбросить сдвиг").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  position=5;syncCaptions();if(line()!="Third")throw new Exception("forward");
+  position=1.9;syncCaptions();Pump(240);if(line()!="First")throw new Exception("pause");
+  stamp=DateTime.UtcNow;playing=true;syncCaptions();Pump(340);if(line()!="Second")throw new Exception("resume");
+  track="New";syncCaptions();if(line()=="Second")throw new Exception("stale");
+  CloseCard();if(syncCaptions!=null)throw new Exception("cleanup");
+  LogPerf("PASS inline CC, no new window, collapse, restore, offset, reset, seek, pause, playback, new song, cleanup");
+ }
+}
