@@ -8,6 +8,11 @@ internal static class LogicTests {
  }
  public static void Run(){
   var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
+  var timed=Lyrics.Parse("[offset:100]\n[00:02.30][00:09.2]Первая\n[00:03.005]Вторая\n[00:06.00]\n[00:68]Ошибка");
+  Check(timed.Length==4&&Lyrics.Current(timed,2199)==-1&&Lyrics.Current(timed,2200)==0&&timed[1].Time==2905&&timed[2].Text==""&&timed[3].Time==9100,"LRC timing and repeated timestamps");
+  Check(Lyrics.Current(timed,9500)==3&&Lyrics.Current(timed,3100)==1,"lyrics rewind");
+  string songJson="[{\"trackName\":\"Song\",\"artistName\":\"Artist\",\"duration\":180,\"syncedLyrics\":\"[00:01.00]Test\"}]";
+  Check(Lyrics.MatchSong(songJson,"song","ARTIST",180.4).Length==1&&Lyrics.MatchSong(songJson,"Song","Artist",200).Length==0&&Lyrics.MatchSong(songJson,"Song","Other",180).Length==0,"lyrics version matching");
   Check(AuraSystemBattery.HasBattery(2,1,100)&&AuraSystemBattery.HasBattery(2,8,42)&&AuraSystemBattery.HasBattery(8,4,0),"mobile battery on AC, charging, empty tablet");
   Check(!AuraSystemBattery.HasBattery(1,1,95)&&!AuraSystemBattery.HasBattery(2,128,100)&&!AuraSystemBattery.HasBattery(0,255,22)&&!AuraSystemBattery.HasBattery(2,1,255),"desktop UPS, missing and unknown battery");
   Check(ControllerBattery.Percent(315,500)==63&&ControllerBattery.Percent(0,500)==0&&ControllerBattery.Percent(500,500)==100,"controller capacity");
