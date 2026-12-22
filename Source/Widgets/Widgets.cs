@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
@@ -36,10 +37,53 @@ internal sealed partial class Aura {
   item.Click+=delegate{try{run();}catch(Exception ex){Log(ex);Error(ex.Message);}};
  }
  sealed partial class Bar {
+  // A non-activating taskbar cannot rely on WPF capture outside this process.
+  // Observe button-down only while the menu exists. Never swallow or replay input.
+  sealed class MenuWatch {
+   delegate IntPtr Proc(int code,IntPtr message,IntPtr data);
+   [DllImport("user32.dll",SetLastError=true)] static extern IntPtr SetWindowsHookExW(int id,Proc proc,IntPtr module,uint thread);
+   [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+   [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr handle);
+   [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr msg,IntPtr data);
+   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Bounds rect);
+   [StructLayout(LayoutKind.Sequential)] struct Bounds {internal int left,top,right,bottom;}
+   readonly Proc callback;
+   readonly ContextMenu menu;
+   internal IntPtr hook;
+   internal MenuWatch(ContextMenu target){
+    menu=target;callback=OnMouse;
+    hook=SetWindowsHookExW(14,callback,GetModuleHandle(null),0);
+    if(hook==IntPtr.Zero)Log(new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+   }
+   internal void Stop(){
+    if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);
+    hook=IntPtr.Zero;
+   }
+   IntPtr OnMouse(int code,IntPtr message,IntPtr data){
+    int m=(int)message;
+    if(code>=0&&(m==0x201||m==0x204||m==0x207||m==0x20B)){
+     try{Down(Marshal.ReadInt32(data),Marshal.ReadInt32(data,4));}catch(Exception ex){Log(ex);}
+    }
+    return CallNextHookEx(IntPtr.Zero,code,message,data);
+   }
+   internal void Down(int x,int y){
+    var src=PresentationSource.FromVisual(menu) as HwndSource;
+    Bounds r;
+    if(src==null||!GetWindowRect(src.Handle,out r)||x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return;
+    menu.Dispatcher.BeginInvoke(new Action(()=>{if(hook!=IntPtr.Zero&&menu.IsOpen)menu.IsOpen=false;}));
+   }
+  }
   ContextMenu openMenu;
+
   void ShowMenu(ContextMenu menu,FrameworkElement button){
-   menu.Opened+=delegate{openMenu=menu;Wings();};
+   if(openMenu!=null)openMenu.IsOpen=false;
+   MenuWatch watch=null;
+   menu.StaysOpen=false;
+   menu.Opened+=delegate{
+    openMenu=menu;watch=new MenuWatch(menu);Wings();
+   };
    menu.Closed+=delegate{
+    if(watch!=null)watch.Stop();
     if(openMenu!=menu)return;
     openMenu=null;
     if(!closed&&!a.ending){HoldPanel(260);Wings();}
