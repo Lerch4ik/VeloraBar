@@ -14,7 +14,7 @@ jobs:
       - shell: pwsh
         run: |
           Copy-Item Tools/Perf.cs Source/Tests/
-          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf /r:UIAutomationProvider.dll') | Set-Content Source/Build.cmd -Encoding ascii
           ./Build.cmd
           if ($LASTEXITCODE) {throw 'Build failed'}
           $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
