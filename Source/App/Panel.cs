@@ -101,9 +101,6 @@ internal sealed partial class Aura {
    if(ending||obj!=0||child!=0)return;
    if(ev==0x800B&&h!=active&&!nativeBars.Contains(h)&&!bars.Any(b=>b.cover==h))return;
    if(ev>=0x8000&&ev!=0x8001&&AuraNative.GetAncestor(h,2)!=h)return;
-   if(ev==0x8002&&placeOpeningTray!=null&&h==AuraShell.OpenOverflow()){
-    try{placeOpeningTray(h);}catch(Exception ex){Log(ex);}
-   }
    if(HandleTaskbarEvent(ev,h))return;
    if(peek!=null&&(ev==3||((ev==0x8001||ev==0x8003)&&peek.MenuOwner==h))){
     var current=peek;
@@ -306,7 +303,7 @@ internal sealed partial class Aura {
      if(AuraNative.StartHost(mouseOrigin)!=IntPtr.Zero||AuraShell.LauncherVisible())StartInteraction();
      handled=true;return new IntPtr(1); // MA_ACTIVATE, deliver the click
     }
-    foreach(var id in new[]{"Language","Start","TrayArrow"}){
+    foreach(var id in new[]{"Language","Start"}){
      var control=E(id);if(!control.IsVisible)continue;
      var local=control.PointFromScreen(point);
      if(control.IsMouseOver||new Rect(control.RenderSize).Contains(local)){

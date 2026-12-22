@@ -7,7 +7,6 @@ using System.Windows.Media;
 
 internal sealed partial class Aura {
  Bar traySource;
- Action<IntPtr> placeOpeningTray;
  IntPtr maskedBar,routeBar;
  uint routePid;
  enum TrayRoute { Direct, Host, Focus, Reveal }
@@ -377,8 +376,6 @@ internal sealed partial class Aura {
     var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
     layout.Position(h,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
    };
-   // EVENT_OBJECT_SHOW usually arrives before the first polling interval.
-   placeOpeningTray=position;
    var foreground=AuraNative.GetForegroundWindow();
    var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();var retry=new TrayAttempt();
    uint pid=AuraShell.WindowOwner(bar);
@@ -487,7 +484,6 @@ internal sealed partial class Aura {
     if(valid())OpenTrayBackup(b);
     return;
    }
-   placeOpeningTray=null;
    trayStatus="открыт · "+route+" · "+(life.ElapsedMilliseconds-clicked)+" мс";
    button.ToolTip="Скрыть значки";
    hadPopup=true;
@@ -532,7 +528,6 @@ internal sealed partial class Aura {
    if(valid()){trayStatus="Ошибка Windows 0x"+e.HResult.ToString("X8");OpenTrayBackup(b);}
   }
   finally{
-   placeOpeningTray=null;
    watch.Stop();
    button.Background=oldBrush;
    button.Foreground=oldForeground;

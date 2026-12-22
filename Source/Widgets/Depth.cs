@@ -214,15 +214,16 @@ public class AuraDepth {
     static void Place(Window w,FrameworkElement visual,System.Drawing.Rectangle screen,Rect box,double scale){
         int[] pos=AuraClockLayout.Pixels(screen.Left,screen.Top,screen.Width,screen.Height,
             box.X,box.Y,box.Width,box.Height,scale);
+        w.Content=new Viewbox{Stretch=Stretch.Uniform,Child=visual};
+        if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
         if(!w.IsVisible)w.Show();
+        w.UpdateLayout();
         // SetWindowPos consumes physical virtual-desktop coordinates, including negative origins.
         // Viewbox adjusts the WPF content to the receiving window's DPI.
         var h=new WindowInteropHelper(w).Handle;
         var after=ClockAnchor(DesktopHost(),h);
         if(!SetWindowPos(h,after,pos[0],pos[1],pos[2],pos[3],after==h?0x14u:0x10u))
             SetWindowPos(h,IntPtr.Zero,pos[0],pos[1],pos[2],pos[3],0x14);
-        if(IsIconic(h))ShowWindowAsync(h,4);
-        w.Content=new Viewbox{Stretch=Stretch.Uniform,Child=visual};
     }
     static void ClearDepth(){
         active=null;infoLines.Clear();
@@ -416,8 +417,9 @@ public class AuraDepth {
                 using(var f=File.Create(temp))Codec.Serialize(f,o);
                 if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
             }
-            if(hide){ClearDepth();active=o;}else Show(o);
+            if(hide){ClearDepth();active=o;}
             dialog.Close();
+            if(!hide)Show(o);
         }catch(Exception e){MessageBox.Show(dialog,e.Message,"VeloraBar");}
     }
     void Hint(string text){Get<TextBlock>("Hint").Text=text;}
