@@ -195,7 +195,7 @@ internal sealed partial class Aura {
     if(a.editing)return;
     e.Handled=true;
     // Explorer can dismiss on mouse-down before Button.Click fires on release.
-    if(a.trayCancel!=null||AuraShell.OpenOverflow()!=IntPtr.Zero){
+    if(a.trayCancel!=null){
      a.StopTray();
     }else if(a.life.ElapsedMilliseconds-a.trayClosedAt>=100)a.Overflow(this);
    };
