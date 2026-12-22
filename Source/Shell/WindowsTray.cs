@@ -54,10 +54,18 @@ internal sealed partial class Aura {
   return true;
  }
  int trayEpoch;
- long trayClosedAt=-1000;
+ Bar queuedTray;
+ Task trayDismissal;
  int dismissSequence;
- async void DismissTray(IntPtr bar,IntPtr popup,int epoch){
-  if(popup==IntPtr.Zero||bar!=AuraShell.Taskbar()||popup!=AuraShell.OpenOverflow())return;
+ async Task DismissTray(IntPtr bar,IntPtr popup,int epoch){
+  // An in-flight Explorer invocation can produce its window after cancellation.
+  // Keep this wait inside the same session so no timer can hide a later popup.
+  for(int n=0;popup==IntPtr.Zero&&n<12;n++){
+   if(ending||epoch!=trayEpoch||bar!=AuraShell.Taskbar())return;
+   await Task.Delay(12);
+   popup=AuraShell.OpenOverflow();
+  }
+  if(ending||epoch!=trayEpoch||popup==IntPtr.Zero||bar!=AuraShell.Taskbar()||popup!=AuraShell.OpenOverflow())return;
   uint owner=AuraShell.WindowOwner(bar);
   int request=++dismissSequence;
   Func<bool> current=()=>!ending&&epoch==trayEpoch&&request==dismissSequence&&bar==AuraShell.Taskbar()&&
@@ -66,14 +74,17 @@ internal sealed partial class Aura {
    AuraShell.CancelOverflow(popup);
    // The chevron is a toggle. Invoking it during dismissal can reopen the tray.
    await Task.Delay(70);
-   if(current())AuraShell.HideStuckOverflow(bar,owner,popup);
+   if(current()&&AuraShell.HideStuckOverflow(bar,owner,popup)){
+    // ShowWindowAsync queues the hide. Let Explorer process it before reuse.
+    for(int n=0;n<10&&current();n++)await Task.Delay(12);
+   }
   }catch(Exception e){Log(e);}
  }
  void StopTray(){
   var bar=AuraShell.Taskbar();
-  if(trayCancel!=null)trayCancel.Cancel();
-  trayClosedAt=life.ElapsedMilliseconds;
-  DismissTray(bar,AuraShell.OpenOverflow(),trayEpoch);
+  if(trayCancel==null||trayCancel.IsCancellationRequested)return;
+  trayCancel.Cancel();
+  trayDismissal=DismissTray(bar,AuraShell.OpenOverflow(),trayEpoch);
  }
  // Resolve the button while Explorer still exposes its tree. Never invoke it at startup.
  static void PrepareTray(){
@@ -192,17 +203,40 @@ internal sealed partial class Aura {
   }
   return valid()&&visible();
  }
- async void Overflow(Bar b){
-  long clicked=life.ElapsedMilliseconds;
-  if(trayCancel!=null){StopTray();return;}
+ void Overflow(Bar b){
   if(ending||windowsPanel||b.closed)return;
+  ToggleTray(b,RunTray,StopTray);
+ }
+ // All input and continuations run on the WPF dispatcher. Keep one owner until
+ // the old popup and its outstanding hide request have both finished.
+ async void ToggleTray(Bar b,Func<Bar,CancellationToken,Task> run,Action stop){
+  if(trayCancel!=null){
+   if(trayCancel.IsCancellationRequested)queuedTray=queuedTray==null?b:null;
+   else stop();
+   return;
+  }
+  while(b!=null&&!ending&&!windowsPanel&&!b.closed){
+   var cancel=trayCancel=new CancellationTokenSource();
+   queuedTray=null;trayDismissal=null;
+   try{
+    await run(b,cancel.Token);
+    if(trayDismissal!=null)await trayDismissal;
+   }catch(Exception ex){Log(ex);queuedTray=null;}
+   finally{
+    traySource=null;trayCancel=null;trayDismissal=null;
+    cancel.Dispose();
+   }
+   b=queuedTray;queuedTray=null;
+   if(card!=null||launcher!=null||AuraShell.TrayEscape())break;
+  }
+ }
+ async Task RunTray(Bar b,CancellationToken token){
+  long clicked=life.ElapsedMilliseconds;
   if(trayBackup!=null){CloseCard();return;}
   CloseLauncher();CloseCard();
   var bar=AuraShell.Taskbar();
   if(bar==IntPtr.Zero){trayStatus="Проводник не найден";OpenTrayBackup(b);return;}
   int epoch=++trayEpoch;
-  var cancel=trayCancel=new CancellationTokenSource();
-  var token=cancel.Token;
   traySource=b;b.Wings();
   var button=b.Btn("TrayArrow");
   var oldBrush=button.Background;
@@ -337,19 +371,13 @@ internal sealed partial class Aura {
    button.Foreground=oldForeground;
    button.ToolTip="Скрытые значки Windows · ПКМ — параметры панели задач";
    FinishTrayHost(bar);
-   if(hadPopup){
-    trayClosedAt=life.ElapsedMilliseconds;
-   }else if(token.IsCancellationRequested)trayStatus="отменено";
+   if(!hadPopup&&token.IsCancellationRequested)trayStatus="отменено";
    if(trayBackup==null&&!ending&&bar==AuraShell.Taskbar()&&!token.IsCancellationRequested&&!valid())
-    DismissTray(bar,AuraShell.OpenOverflow(),epoch);
-   if(token.IsCancellationRequested&&!hadPopup&&!ending&&AuraShell.OpenOverflow()==IntPtr.Zero){
-    // A provider can finish Invoke after the user's second click.
-    Defer("Отменённое открытие трея",140,()=>{
-     if(epoch==trayEpoch&&bar==AuraShell.Taskbar())DismissTray(bar,AuraShell.OpenOverflow(),epoch);
-    },true);
-   }
+    trayDismissal=DismissTray(bar,AuraShell.OpenOverflow(),epoch);
+   if(token.IsCancellationRequested&&!ending&&bar==AuraShell.Taskbar()&&trayDismissal==null)
+    trayDismissal=DismissTray(bar,AuraShell.OpenOverflow(),epoch);
    if(arrow!=null)arrow.RenderTransform=Transform.Identity;
-   traySource=null;trayCancel=null;cancel.Cancel();cancel.Dispose();
+   if(!token.IsCancellationRequested)trayCancel.Cancel();
    if(!ending&&!b.closed){
     b.HoldPanel(400);
     Defer("После трея "+b.key,310,()=>{if(!b.closed&&traySource!=b)b.Wings();},true);
