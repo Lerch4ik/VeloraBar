@@ -533,6 +533,7 @@ internal sealed partial class Aura {
    registered=false;reserved=0;placement=null;
   }
   internal void Dispose(){
+   if(openMenu!=null)openMenu.IsOpen=false;
    if(a.launchBar==this)a.CloseLauncher();
    closed=true;if(a.traySource==this&&a.trayCancel!=null)a.trayCancel.Cancel();if(primary)AuraNative.DeregisterShellHookWindow(h);
    ReleaseArea();
