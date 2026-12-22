@@ -308,11 +308,11 @@ internal sealed partial class Aura {
  }
  void Overflow(Bar b){
   if(ending||windowsPanel||b.closed)return;
-  ToggleTray(b,RunTray,StopTray);
+  ToggleTray(b,RunTray,StopTray,120);
  }
  // All input and continuations run on the WPF dispatcher. Keep one owner until
  // the old popup and its outstanding hide request have both finished.
- async void ToggleTray(Bar b,Func<Bar,CancellationToken,Task> run,Action stop){
+ async void ToggleTray(Bar b,Func<Bar,CancellationToken,Task> run,Action stop,int reopenDelay=0){
   if(trayCancel!=null){
    if(trayCancel.IsCancellationRequested)queuedTray=queuedTray==null?b:null;
    else stop();
@@ -323,7 +323,12 @@ internal sealed partial class Aura {
    queuedTray=null;trayDismissal=null;
    try{
     await run(b,cancel.Token);
-    if(trayDismissal!=null)await trayDismissal;
+    if(trayDismissal!=null){
+     await trayDismissal;
+     // Keep the closing session active while Explorer settles. Clicks in
+     // this interval still toggle the queued intent, as during dismissal.
+     if(reopenDelay>0&&!ending)await Task.Delay(reopenDelay);
+    }
    }catch(Exception ex){Log(ex);queuedTray=null;}
    finally{
     var source=traySource;
