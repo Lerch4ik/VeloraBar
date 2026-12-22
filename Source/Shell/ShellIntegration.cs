@@ -108,7 +108,14 @@ public static class AuraShell {
  public static uint WindowOwner(IntPtr h){
   uint process;return GetWindowThreadProcessId(h,out process)==0 ? 0u : process;
  }
+ internal static bool TrayButton(string cls,string id){
+  return cls=="SystemTray.NormalButton"&&id=="SystemTrayIcon";
+ }
+ internal static bool TrayGlyph(string name){
+  return name=="\uE971"||name=="\uE972"||name=="\uE70E"||name=="\uE70D";
+ }
  public static bool IsChevron(string cls,string id,string label){
+  if(id=="OverflowButton"&&(cls??"").StartsWith("SystemTray.",StringComparison.Ordinal))return true;
   // IconView is also the shell's generic wrapper for the chevron. A
   // NotifyIconView belongs to an app, so never trust its tooltip alone.
   if(cls=="SystemTray.NotifyIconView"&&id!="SystemTrayIconChevron"&&id!="HiddenIconsButton"&&id!="SystemTrayChevron")return false;
