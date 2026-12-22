@@ -240,15 +240,38 @@ public static class AuraShell {
   int y=Math.Max(top,Math.Min(bottom,edge)-height);
   return new Rect{Left=x,Top=y,Right=x+width,Bottom=y+height};
  }
+ internal static bool ModernOverflow(IntPtr h){
+  var cls=new System.Text.StringBuilder(80);
+  return GetClassName(h,cls,cls.Capacity)>0&&cls.ToString()=="TopLevelWindowForOverflowXamlIsland";
+ }
+ internal static int IconWidth(int width,int height,int first,int last,int cell,int available){
+  // Mirror the first cell's inset even if UIA clips the last button's right edge.
+  if(cell<24||cell>200||first<0||first>cell/2||last<first||last>width+cell)return width;
+  int measured=last+cell+first;
+  return measured>width+2&&measured-width<=cell&&measured<=available&&height>=cell?measured:width;
+ }
+ internal static int SingleRowWidth(int width,int height,uint dpi,int available){
+  if(dpi<96||dpi>480)return width;
+  double step=40*dpi/96.0;
+  // Some builds add a one-pixel border on each side outside the padding.
+  if(Math.Abs(height-1.2*step)>3||width<height)return width;
+  double steps=(width-height)/step;
+  int count=(int)Math.Ceiling(steps);
+  if(count>4||steps%1<.15||steps%1>.94)return width;
+  int full=height+(int)Math.Round(count*step);
+  return full<=available?full:width;
+ }
  internal sealed class OverflowLayout {
-  int lastWidth,lastHeight;
-  long changedAt;
-  bool repaired;
+  int lastWidth,lastHeight,attempts,childAttempts;
+  long changedAt,nextCheck;
+  internal int IconLeft,IconLast,IconCell;
+  internal void SetIcons(int[] icons){IconLeft=icons[0];IconLast=icons[1];IconCell=icons[2];}
+  internal string Report="";
   internal bool Settled(int width,int height,long now){
    if(lastWidth!=width||lastHeight!=height){
     lastWidth=width;lastHeight=height;changedAt=now;return false;
    }
-   return !repaired&&now-changedAt>=180;
+   return now-changedAt>=180&&now>=nextCheck;
   }
   internal void Position(IntPtr h,int center,int edge,int left,int top,int right,int bottom,long now){
    Rect r;
@@ -256,24 +279,39 @@ public static class AuraShell {
    int width=r.Right-r.Left,height=r.Bottom-r.Top;
    if(width<16||height<16)return;
    int target=height,targetWidth=width;
-   if(Settled(width,height,now)){
-    var child=FindWindowEx(h,IntPtr.Zero,"Windows.UI.Composition.DesktopWindowContentBridge",null);
-    if(child!=IntPtr.Zero&&WindowOwner(child)==WindowOwner(h)){
-     Rect content;
-     uint dpi=GetDpiForWindow(h);
-     bool measured=GetWindowRect(child,out content);
-     int contentWidth=measured&&Math.Abs(content.Left-r.Left)<=2?content.Right-r.Left:0;
-     int contentHeight=measured&&Math.Abs(content.Top-r.Top)<=2?content.Bottom-r.Top:0;
-     targetWidth=OverflowWidth(width,height,dpi,contentWidth,right-left);
-     target=OverflowHeight(targetWidth,height,dpi,contentHeight,Math.Min(edge,bottom)-top);
+   if(Settled(width,height,now)&&ModernOverflow(h)){
+    nextCheck=now+350;
+    uint dpi=GetDpiForWindow(h);
+    IntPtr child=FindWindowEx(h,IntPtr.Zero,"Windows.UI.Composition.DesktopWindowContentBridge",null);
+    if(child==IntPtr.Zero)child=FindWindowEx(h,IntPtr.Zero,"Microsoft.UI.Content.DesktopChildSiteBridge",null);
+    Rect content=new Rect();
+    bool measured=child!=IntPtr.Zero&&WindowOwner(child)==WindowOwner(h)&&GetWindowRect(child,out content);
+    int cw=measured&&Math.Abs(content.Left-r.Left)<=2?content.Right-r.Left:0;
+    int ch=measured&&Math.Abs(content.Top-r.Top)<=2?content.Bottom-r.Top:0;
+    int available=right-left;
+    int desired=IconWidth(width,height,IconLeft,IconLast,IconCell,available);
+    if(desired==width){
+     desired=OverflowWidth(width,height,dpi,cw,available);
+     if(cw<=width+1)desired=Math.Max(desired,SingleRowWidth(width,height,dpi,available));
+    }
+    if(attempts<2){
+     targetWidth=desired;
+     target=OverflowHeight(desired,height,dpi,ch,Math.Min(edge,bottom)-top);
+    }
+    Report=" · "+width+"×"+height+" · DPI "+dpi+" · XAML "+cw+"×"+ch+" · UIA "+IconLeft+"/"+IconLast+"/"+IconCell+" · цель "+desired+" · попытки "+attempts+"/"+childAttempts;
+    // A correctly sized popup can still contain a stale, narrower XAML surface.
+    if(desired==width&&cw>0&&width-cw>4&&width-cw<=Math.Max(IconCell,40*dpi/96.0)&&
+       Math.Abs(ch-height)<=2&&childAttempts<1&&h==OpenOverflow()&&IsWindowVisible(child)){
+     childAttempts++;
+     SetWindowPos(child,IntPtr.Zero,0,0,width,content.Bottom-content.Top,0x4016u);
     }
    }
    var pos=OverflowBounds(targetWidth,target,center,edge,left,top,right,bottom);
    bool grow=target>height||targetWidth>width;
    if(!grow&&Math.Abs(r.Left-pos.Left)<=1&&Math.Abs(r.Top-pos.Top)<=1)return;
-   // Do not activate, reorder, or fight Explorer over repeated resizes.
    if(h!=OpenOverflow())return;
-   if(SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,targetWidth,target,grow?0x4014u:0x4015u)&&grow)repaired=true;
+   if(grow)attempts++;
+   SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,targetWidth,target,grow?0x4014u:0x4015u);
   }
  }
  public static void ShowPrimary(){
