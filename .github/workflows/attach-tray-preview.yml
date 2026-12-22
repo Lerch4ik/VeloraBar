@@ -1,0 +1,17 @@
+name: Attach tray preview
+on:
+  push:
+    branches: [release/v0.2.38]
+    paths: [.github/workflows/attach-tray-preview.yml]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'e59f6387cf3256a8d96b7e6666454204a46b599ad9c885c7943a97b274a176b7  dist/VeloraBar-Portable-0.2.38-tray-preview.zip' | sha256sum --check
+          gh release upload v0.2.38-tray-preview dist/VeloraBar-Portable-0.2.38-tray-preview.zip
