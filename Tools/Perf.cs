@@ -136,8 +136,16 @@ internal sealed partial class Aura {
    var h=new System.Windows.Interop.WindowInteropHelper(clock).Handle;
    var host=new Window{Width=150,Height=100,ShowActivated=false};host.Show();Pump(60);
    var desktop=new System.Windows.Interop.WindowInteropHelper(host).Handle;
-   AuraDepth.RepairLayer(h,desktop);Pump(50);
-   if(GetWindow(desktop,3)!=h)throw new Exception("clock behind test window");
+   Func<int> gap=()=>{
+    var x=desktop;
+    for(int i=1;i<4096;i++){x=GetWindow(x,2);if(x==h)return i;if(x==IntPtr.Zero)break;}
+    x=desktop;
+    for(int i=1;i<4096;i++){x=GetWindow(x,3);if(x==h)return -i;if(x==IntPtr.Zero)break;}
+    return 0;
+   };
+   LogPerf("gap before "+gap()+" anchor "+AuraDepth.ClockAnchor(desktop,h));
+   AuraDepth.RepairLayer(h,desktop);LogPerf("gap after "+gap());Pump(50);LogPerf("gap settled "+gap());
+   if(gap()>=0)throw new Exception("clock behind test window");
    host.Close();AuraDepth.Stop();
    if(n==0)AuraDepth.Restore(file);
   }
