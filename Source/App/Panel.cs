@@ -523,8 +523,14 @@ internal sealed partial class Aura {
    double left=l.DesiredSize.Width,right=r.DesiredSize.Width;
    double ratio=Math.Max(.25,Math.Min(1,(available-130)/Math.Max(1,left+right)));
    if(ratio<1)foreach(var side in new[]{l,r})side.LayoutTransform=new ScaleTransform(ratio,ratio);
-   // Auto columns use WPF's final rounded width, including unscaled outer margins.
-   // Fixed widths here used to clip the last tile when a neighbouring widget resized.
+   // Reserve matching space on both sides when the icon rail can fit.
+   // Keep Auto sizing so rounded margins cannot clip the outer widgets.
+   l.Measure(new Size(double.PositiveInfinity,height+20));
+   r.Measure(new Size(double.PositiveInfinity,height+20));
+   double reserve=Math.Max(l.DesiredSize.Width,r.DesiredSize.Width);
+   reserve=Math.Min(reserve,Math.Max(0,(available-130)/2));
+   Find<ColumnDefinition>("LeftSpace").MinWidth=reserve;
+   Find<ColumnDefinition>("RightSpace").MinWidth=reserve;
    Show("StartDivider",E("Apps").Visibility==Visibility.Visible&&E("Start").Visibility==Visibility.Visible&&Find<Panel>("Apps").Children.Count>0);
   }
   internal void ShowTime(string clock,string date){
