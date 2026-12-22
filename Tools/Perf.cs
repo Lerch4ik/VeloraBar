@@ -70,6 +70,23 @@ internal sealed partial class Aura {
     bool opened=wait(a.TryOverflow(shell,System.Threading.CancellationToken.None,attempt,true));
     LogPerf("Native Explorer result "+opened+" "+attempt.Step);
     if(opened){Pump(300);LogPerf("Native Explorer reachable "+AuraShell.TrayReachable(AuraShell.OpenOverflow(),d.Left,d.Top,d.Right,d.Bottom));AuraShell.CancelOverflow(AuraShell.OpenOverflow());Pump(300);}
+    if(opened){
+     try{
+      AuraShell.HidePrimary();Pump(240);
+      a.demo=false;a.ready=true;a.armed=true;
+      for(int cycle=0;cycle<2;cycle++){
+       b.Btn("TrayArrow").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+       Pump(1600);
+       LogPerf("Native Explorer from Velora "+cycle+" "+a.trayStatus);
+       if(!a.trayStatus.StartsWith("открыт")||!AuraShell.TrayReachable(AuraShell.OpenOverflow(),d.Left,d.Top,d.Right,d.Bottom))throw new Exception("native opening failed");
+       b.Btn("TrayArrow").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(450);
+       if(a.trayCancel!=null||AuraShell.OpenOverflow()!=IntPtr.Zero)throw new Exception("native closing failed");
+      }
+     }finally{
+      a.ready=false;a.armed=false;a.demo=true;
+      AuraShell.ReleaseTrayMask(shell);AuraShell.ShowPrimary();
+     }
+    }
    }
   }
   a.RapidClicks(b,test);b.MenuChecks();
