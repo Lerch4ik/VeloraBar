@@ -482,7 +482,10 @@ internal sealed partial class Aura {
     if(h!=IntPtr.Zero&&button.IsLoaded){
      candidate=h;
      var d=b.d;
-     position(h);
+     // Keep the native position when Explorer already opened on the right screen.
+     // Moving the visible flyout to the arrow creates a second apparent opening.
+     bool onScreen=AuraShell.TrayFitsScreen(h,d.Left,d.Top,d.Right,d.Bottom);
+     if(!onScreen)position(h);
      if(n>=2&&AuraShell.TrayReachable(h,d.Left,d.Top,d.Right,d.Bottom)){reachable=true;break;}
      if(n==5||n==15)AuraShell.RaiseOverflow(h);
     }
@@ -529,7 +532,7 @@ internal sealed partial class Aura {
         if(icons!=null)layout.SetIcons(icons);
        }
       }
-      layout.Position(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
+      layout.Position(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds,true);
       trayStatus=openedStatus+layout.Report;
      }
     }

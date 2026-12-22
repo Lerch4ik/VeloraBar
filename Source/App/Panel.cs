@@ -403,7 +403,8 @@ internal sealed partial class Aura {
    holdUntil=until;
    a.Defer("После выбора "+key,ms+15,()=>{if(!closed)a.UpdateActive();},true);
   }
-  bool interacting,afterTray;
+  bool interacting,afterTray,trayMouseDown;
+  System.Drawing.Point trayClosePointer;
   // Explorer can capture the mouse without a matching WPF MouseEnter on release.
   // Keep only this already-visible bar until the pointer leaves its actual strip.
   internal bool PointerOver(FrameworkElement element){
@@ -414,14 +415,20 @@ internal sealed partial class Aura {
   internal void AfterTray(){
    if(closed||a.ending)return;
    HoldPanel(400);
-   afterTray=PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"));
-   if(afterTray)a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
-   else a.Defer("После трея "+key,310,()=>{if(!closed&&a.traySource!=this)Wings();},true);
+   trayClosePointer=System.Windows.Forms.Cursor.Position;
+   trayMouseDown=AuraShell.TrayMouse();
+   afterTray=true;
+   a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
   }
   void CheckTrayPointer(){
    if(closed||a.ending||!afterTray)return;
    if(a.traySource==this){afterTray=false;return;}
-   if(PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"))){
+   var pointer=System.Windows.Forms.Cursor.Position;
+   bool down=AuraShell.TrayMouse();
+   bool clicked=down&&!trayMouseDown;
+   trayMouseDown=down;
+   if(PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"))||
+      (!clicked&&pointer==trayClosePointer)){
     a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
     return;
    }

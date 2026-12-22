@@ -204,6 +204,10 @@ public static class AuraShell {
    WindowOwner(bar)==pid&&OpenOverflow()==IntPtr.Zero&&ShowWindowAsync(candidate,8);
  }
  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
+ internal static bool TrayFitsScreen(IntPtr h,int left,int top,int right,int bottom){
+  Rect r;
+  return GetWindowRect(h,out r)&&r.Left>=left-3&&r.Top>=top-3&&r.Right<=right+3&&r.Bottom<=bottom+3;
+ }
  internal static bool TrayReachable(IntPtr h,int left,int top,int right,int bottom){
   Rect r;
   if(h==IntPtr.Zero||!IsWindowVisible(h)||!GetWindowRect(h,out r)||
@@ -329,7 +333,7 @@ public static class AuraShell {
    }
    return now-changedAt>=180&&now>=nextCheck;
   }
-  internal void Position(IntPtr h,int center,int edge,int left,int top,int right,int bottom,long now){
+  internal void Position(IntPtr h,int center,int edge,int left,int top,int right,int bottom,long now,bool preservePosition=false){
    Rect r;
    if(h==IntPtr.Zero||!GetWindowRect(h,out r))return;
    int width=r.Right-r.Left,height=r.Bottom-r.Top;
@@ -361,6 +365,10 @@ public static class AuraShell {
      childAttempts++;
      SetWindowPos(child,IntPtr.Zero,0,0,width,content.Bottom-content.Top,0x4016u);
     }
+   }
+   if(preservePosition){
+    center=r.Left+targetWidth/2;
+    edge=r.Top+target;
    }
    var pos=OverflowBounds(targetWidth,target,center,edge,left,top,right,bottom);
    bool grow=target>height||targetWidth>width;
