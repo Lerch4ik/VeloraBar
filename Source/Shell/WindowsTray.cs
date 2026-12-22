@@ -7,6 +7,7 @@ using System.Windows.Media;
 
 internal sealed partial class Aura {
  Bar traySource;
+ Action<IntPtr> placeOpeningTray;
  IntPtr maskedBar,routeBar;
  uint routePid;
  enum TrayRoute { Direct, Host, Focus, Reveal }
@@ -326,8 +327,10 @@ internal sealed partial class Aura {
     if(trayDismissal!=null)await trayDismissal;
    }catch(Exception ex){Log(ex);queuedTray=null;}
    finally{
+    var source=traySource;
     traySource=null;trayCancel=null;trayDismissal=null;
     cancel.Dispose();
+    if(source!=null)source.AfterTray();
    }
    b=queuedTray;queuedTray=null;
    if(card!=null||launcher!=null||AuraShell.TrayEscape())break;
@@ -349,17 +352,33 @@ internal sealed partial class Aura {
   button.ToolTip="Открываем системный трей…";
   bool wasDown=AuraShell.TrayMouse(),wasEsc=AuraShell.TrayEscape(),hadPopup=false;
   var watch=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(22)};
+  bool arrowDown=false;
   watch.Tick+=delegate{
    if(token.IsCancellationRequested||ending||b.closed||bar!=AuraShell.Taskbar()){watch.Stop();return;}
    bool down=AuraShell.TrayMouse(),esc=AuraShell.TrayEscape();
-   // Explorer may capture the pointer, so the arrow might not get a WPF click.
-   if((esc&&!wasEsc)||(down&&!wasDown&&AuraShell.OutsideOverflow(AuraShell.OpenOverflow())))StopTray();
+   // The arrow handles mouse-down itself. Do not let polling cancel first
+   // and turn the same WPF press into a queued reopen. If Explorer captures
+   // the entire click, release still closes this session.
+   if(esc&&!wasEsc)StopTray();
+   else if(down&&!wasDown&&AuraShell.OutsideOverflow(AuraShell.OpenOverflow())){
+    arrowDown=b.PointerOver(button);
+    if(!arrowDown)StopTray();
+   }else if(!down&&wasDown&&arrowDown)StopTray();
    wasDown=down;wasEsc=esc;
   };
   watch.Start();
   var arrow=button.Content as FrameworkElement;
   Func<bool> valid=()=>!ending&&!b.closed&&!token.IsCancellationRequested&&bar==AuraShell.Taskbar()&&!windowsPanel&&card==null;
   try{
+   var layout=new AuraShell.OverflowLayout();
+   Action<IntPtr> position=h=>{
+    if(!Replacing||!button.IsLoaded||!valid())return;
+    var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
+    var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
+    layout.Position(h,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
+   };
+   // EVENT_OBJECT_SHOW usually arrives before the first polling interval.
+   placeOpeningTray=position;
    var foreground=AuraNative.GetForegroundWindow();
    var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();var retry=new TrayAttempt();
    uint pid=AuraShell.WindowOwner(bar);
@@ -441,7 +460,6 @@ internal sealed partial class Aura {
    var matched=used==TrayRoute.Focus?focus:used==TrayRoute.Direct?direct:retry.sent?retry:host;
    if(matched.sent&&matched.match!="")route+=" · "+matched.match;
    trayStatus="проверка окна · "+route;
-   var layout=new AuraShell.OverflowLayout();
    var candidate=AuraShell.OpenOverflow();
    bool reachable=false;
    for(int n=0;n<24&&valid();n++){
@@ -455,9 +473,7 @@ internal sealed partial class Aura {
     if(h!=IntPtr.Zero&&button.IsLoaded){
      candidate=h;
      var d=b.d;
-     var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
-     var edge=b.w.PointToScreen(new Point(0,14));
-     if(Replacing)layout.Position(h,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
+     position(h);
      if(n>=2&&AuraShell.TrayReachable(h,d.Left,d.Top,d.Right,d.Bottom)){reachable=true;break;}
      if(n==5||n==15)AuraShell.RaiseOverflow(h);
     }
@@ -471,6 +487,7 @@ internal sealed partial class Aura {
     if(valid())OpenTrayBackup(b);
     return;
    }
+   placeOpeningTray=null;
    trayStatus="открыт · "+route+" · "+(life.ElapsedMilliseconds-clicked)+" мс";
    button.ToolTip="Скрыть значки";
    hadPopup=true;
@@ -515,6 +532,7 @@ internal sealed partial class Aura {
    if(valid()){trayStatus="Ошибка Windows 0x"+e.HResult.ToString("X8");OpenTrayBackup(b);}
   }
   finally{
+   placeOpeningTray=null;
    watch.Stop();
    button.Background=oldBrush;
    button.Foreground=oldForeground;
@@ -527,10 +545,6 @@ internal sealed partial class Aura {
     trayDismissal=DismissTray(bar,AuraShell.OpenOverflow(),epoch);
    if(arrow!=null)arrow.RenderTransform=Transform.Identity;
    if(!token.IsCancellationRequested)trayCancel.Cancel();
-   if(!ending&&!b.closed){
-    b.HoldPanel(400);
-    Defer("После трея "+b.key,310,()=>{if(!b.closed&&traySource!=b)b.Wings();},true);
-   }
   }
  }
 }

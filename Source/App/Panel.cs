@@ -101,6 +101,9 @@ internal sealed partial class Aura {
    if(ending||obj!=0||child!=0)return;
    if(ev==0x800B&&h!=active&&!nativeBars.Contains(h)&&!bars.Any(b=>b.cover==h))return;
    if(ev>=0x8000&&ev!=0x8001&&AuraNative.GetAncestor(h,2)!=h)return;
+   if(ev==0x8002&&placeOpeningTray!=null&&h==AuraShell.OpenOverflow()){
+    try{placeOpeningTray(h);}catch(Exception ex){Log(ex);}
+   }
    if(HandleTaskbarEvent(ev,h))return;
    if(peek!=null&&(ev==3||((ev==0x8001||ev==0x8003)&&peek.MenuOwner==h))){
     var current=peek;
@@ -303,7 +306,7 @@ internal sealed partial class Aura {
      if(AuraNative.StartHost(mouseOrigin)!=IntPtr.Zero||AuraShell.LauncherVisible())StartInteraction();
      handled=true;return new IntPtr(1); // MA_ACTIVATE, deliver the click
     }
-    foreach(var id in new[]{"Language","Start"}){
+    foreach(var id in new[]{"Language","Start","TrayArrow"}){
      var control=E(id);if(!control.IsVisible)continue;
      var local=control.PointFromScreen(point);
      if(control.IsMouseOver||new Rect(control.RenderSize).Contains(local)){
@@ -403,9 +406,34 @@ internal sealed partial class Aura {
    holdUntil=until;
    a.Defer("После выбора "+key,ms+15,()=>{if(!closed)a.UpdateActive();},true);
   }
-  bool interacting;
+  bool interacting,afterTray;
+  // Explorer can capture the mouse without a matching WPF MouseEnter on release.
+  // Keep only this already-visible bar until the pointer leaves its actual strip.
+  internal bool PointerOver(FrameworkElement element){
+   if(closed||hidden||!element.IsVisible||!element.IsLoaded)return false;
+   var p=System.Windows.Forms.Cursor.Position;
+   return new Rect(element.RenderSize).Contains(element.PointFromScreen(new Point(p.X,p.Y)));
+  }
+  internal void AfterTray(){
+   if(closed||a.ending)return;
+   HoldPanel(400);
+   afterTray=PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"));
+   if(afterTray)a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
+   else a.Defer("После трея "+key,310,()=>{if(!closed&&a.traySource!=this)Wings();},true);
+  }
+  void CheckTrayPointer(){
+   if(closed||a.ending||!afterTray)return;
+   if(a.traySource==this){afterTray=false;return;}
+   if(PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"))){
+    a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
+    return;
+   }
+   afterTray=false;
+   if(!OwnsFlyout()&&!w.IsMouseCaptureWithin)interacting=false;
+   Wings();a.UpdateActive();
+  }
   bool OwnsFlyout(){
-   return openMenu!=null&&openMenu.IsOpen||
+   return afterTray||openMenu!=null&&openMenu.IsOpen||
     a.card!=null&&a.anchor!=null&&Window.GetWindow(a.anchor)==w||
     a.peek!=null&&a.peek.Owner==w;
   }
@@ -417,7 +445,7 @@ internal sealed partial class Aura {
    return false;
   }
   internal void Wings(){
-   bool rest=a.launchBar!=this&&openMenu==null&&!w.IsMouseCaptureWithin&&!w.IsMouseOver&&!a.SettingsVisible&&a.card==null&&a.drag==null&&a.traySource!=this;
+   bool rest=!afterTray&&a.launchBar!=this&&openMenu==null&&!w.IsMouseCaptureWithin&&!w.IsMouseOver&&!a.SettingsVisible&&a.card==null&&a.drag==null&&a.traySource!=this;
    bool previous=tucked;tucked=c.On("AutoHide",false)&&rest;
    if(previous!=tucked&&a.ready)a.Defer("Видимость",5,()=>{a.Meter();a.Progress();});
    E("Stage").Visibility=tucked?Visibility.Hidden:Visibility.Visible;
