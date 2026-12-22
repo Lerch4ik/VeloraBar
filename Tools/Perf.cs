@@ -94,6 +94,9 @@ internal sealed partial class Aura {
   var a=new Aura{checking=true,demo=true,p=new Profile("{}")};
   var d=AuraDesk.Displays().First(m=>(m.Flags&1)!=0);
   var b=new Bar(a,d);a.bars.Add(b);b.Style();b.Position();b.w.Show();b.w.UpdateLayout();
+  b.Fit();b.w.UpdateLayout();
+  if(Math.Abs(b.Find<ColumnDefinition>("LeftSpace").ActualWidth-b.Find<ColumnDefinition>("RightSpace").ActualWidth)>1)throw new Exception("off-center app rail");
+  LogPerf("PASS centered app rail");
   var rail=b.Find<ScrollViewer>("AppScroll");
   if(rail.FocusVisualStyle!=null||rail.Focusable||rail.IsTabStop||rail.Focus())throw new Exception("rail focus");
   if(b.Btn("Start").FocusVisualStyle==null)throw new Exception("lost button focus style");
