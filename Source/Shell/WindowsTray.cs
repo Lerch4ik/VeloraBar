@@ -114,6 +114,7 @@ internal sealed partial class Aura {
     new PropertyCondition(AutomationElement.AutomationIdProperty,"HiddenIconsButton"),
     new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayChevron"),
     new PropertyCondition(AutomationElement.NameProperty,"Показать скрытые значки"),
+    new PropertyCondition(AutomationElement.NameProperty,"Notification Chevron"),
     new PropertyCondition(AutomationElement.NameProperty,"Show hidden icons"));
    var roots=AuraShell.TrayRoots(bar);
    for(int pass=0;pass<2;pass++)foreach(IntPtr root in roots){
@@ -268,12 +269,14 @@ internal sealed partial class Aura {
    Func<bool> reveal=()=>Replacing&&AuraShell.RevealOverflow(bar);
    bool known=pid!=0&&pid==routePid&&bar==routeBar;
    bool opened=visible();
-   if(!opened&&Replacing&&(!known||preferred==TrayRoute.Reveal))
+   if(!opened&&Replacing&&known&&preferred==TrayRoute.Reveal)
     opened=await ShowExistingTray(valid,visible,reveal);
    if(!valid())return;
    if(opened)used=TrayRoute.Reveal;
    bool preferHost=preferred==TrayRoute.Host||preferred==TrayRoute.Focus;
-   if(!opened&&!preferHost)opened=await TryOverflow(bar,token,direct);
+   // A hidden taskbar may expose a cached button that accepts Invoke without
+   // creating a flyout. Start with the live masked host on a cold session.
+   if(!opened&&!preferHost&&(!Replacing||known))opened=await TryOverflow(bar,token,direct);
    if(!valid())return;
    if(!opened&&Replacing){
     opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
@@ -300,7 +303,7 @@ internal sealed partial class Aura {
       }else host.Step="системная панель не готова";
      }else{
       host.Step=failure;
-      if(preferHost)opened=await TryOverflow(bar,token,direct);
+      if(preferHost||!known)opened=await TryOverflow(bar,token,direct);
      }
     }
    }
@@ -321,11 +324,35 @@ internal sealed partial class Aura {
    string route=used==TrayRoute.Reveal?"окно Проводника":used==TrayRoute.Focus?"область уведомлений":
     used==TrayRoute.Host?"системная панель":"прямой вызов";
    // Cache only a popup that stayed open beyond the first animation frames.
-   trayStatus="открыт · "+route+" · "+elapsed;
+   trayStatus="проверка окна · "+route;
+   var layout=new AuraShell.OverflowLayout();
+   var candidate=AuraShell.OpenOverflow();
+   bool reachable=false;
+   for(int n=0;n<24&&valid();n++){
+    var h=AuraShell.OpenOverflow();
+    if(h!=IntPtr.Zero&&button.IsLoaded){
+     candidate=h;
+     var d=b.d;
+     var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
+     var edge=b.w.PointToScreen(new Point(0,14));
+     if(Replacing)layout.Position(h,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
+     if(n>=2&&AuraShell.TrayReachable(h,d.Left,d.Top,d.Right,d.Bottom)){reachable=true;break;}
+     if(n==5||n==15)AuraShell.RaiseOverflow(h);
+    }
+    await Task.Delay(16);
+   }
+   if(!valid())return;
+   if(!reachable){
+    routeBar=IntPtr.Zero;
+    trayStatus="окно недоступно · "+route+layout.Report;
+    if(candidate!=IntPtr.Zero&&candidate==AuraShell.OpenOverflow())await DismissTray(bar,candidate,epoch);
+    if(valid())OpenTrayBackup(b);
+    return;
+   }
+   trayStatus="открыт · "+route+" · "+(life.ElapsedMilliseconds-clicked)+" мс";
    button.ToolTip="Скрыть значки";
    hadPopup=true;
    if(arrow!=null){arrow.RenderTransformOrigin=new Point(.5,.5);arrow.RenderTransform=new RotateTransform(180);}
-   var layout=new AuraShell.OverflowLayout();
    string openedStatus=trayStatus;
    Task<int[]> measure=null;bool measured=false;
    int missing=0;IntPtr tracked=AuraShell.OpenOverflow();
@@ -341,7 +368,7 @@ internal sealed partial class Aura {
       break;
      }
     }
-    else if(tracked!=IntPtr.Zero&&tracked!=pop)break;
+    else if(tracked!=IntPtr.Zero&&tracked!=pop){tracked=pop;layout=new AuraShell.OverflowLayout();measured=false;measure=null;}
     else{
      missing=0;
      if(i==7){routeBar=bar;routePid=pid;lastRoute=used;}

@@ -110,12 +110,13 @@ public static class AuraShell {
  }
  public static bool IsChevron(string cls,string id,string label){
   if((cls=="SystemTray.NotifyIconView"||cls=="SystemTray.IconView")&&id!="SystemTrayIconChevron"&&id!="HiddenIconsButton"&&id!="SystemTrayChevron")return false;
+  if(cls=="Button"&&id=="1502")return true; // Explorer TrayNotifyWnd
   string[] names={"Chevron","ChevronIconView","ChevronIcon","ChevronButton","NotificationChevron","SystemTrayIconChevron","SystemTrayChevron","HiddenIconsButton","OverflowChevron"};
   foreach(var name in names){
    if(cls=="SystemTray."+name||id==name||id=="SystemTray."+name||cls==name)return true;
   }
   string text=(label??"").Trim();
-  foreach(string name in new[]{"Показать скрытые значки","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
+  foreach(string name in new[]{"Показать скрытые значки","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Notification Chevron","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
    if(text.Equals(name,StringComparison.OrdinalIgnoreCase)||text.StartsWith(name+" (",StringComparison.OrdinalIgnoreCase))return true;
   }
   return false;
@@ -153,7 +154,8 @@ public static class AuraShell {
   uint pid=WindowOwner(bar);
   if(pid==0||bar!=Taskbar()||OpenOverflow()!=IntPtr.Zero)return false;
   IntPtr candidate=IntPtr.Zero;
-  foreach(string cls in new[]{"TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"}){
+  // A hidden XAML island can have valid bounds but no rendered icons.
+  foreach(string cls in new[]{"NotifyIconOverflowWindow"}){
    IntPtr h=IntPtr.Zero;
    for(int i=0;i<12;i++){
     h=FindWindowEx(IntPtr.Zero,h,cls,null);if(h==IntPtr.Zero)break;
@@ -161,9 +163,7 @@ public static class AuraShell {
     if(WindowOwner(h)!=pid||IsWindowVisible(h)||!GetWindowRect(h,out box)||
        box.Right-box.Left<32||box.Bottom-box.Top<32||
        DwmGetWindowAttribute(h,14,out cloaked,4)!=0||cloaked!=0)continue;
-    var child=FindWindowEx(h,IntPtr.Zero,cls=="NotifyIconOverflowWindow"?"ToolbarWindow32":"Windows.UI.Composition.DesktopWindowContentBridge",null);
-    if(child==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland")
-     child=FindWindowEx(h,IntPtr.Zero,"Microsoft.UI.Content.DesktopChildSiteBridge",null);
+    var child=FindWindowEx(h,IntPtr.Zero,"ToolbarWindow32",null);
     if(child==IntPtr.Zero||WindowOwner(child)!=pid)continue;
     if(candidate!=IntPtr.Zero)return false;
     candidate=h;
@@ -171,6 +171,29 @@ public static class AuraShell {
   }
   return candidate!=IntPtr.Zero&&Taskbar()==bar&&WindowOwner(candidate)==pid&&
    WindowOwner(bar)==pid&&OpenOverflow()==IntPtr.Zero&&ShowWindowAsync(candidate,8);
+ }
+ [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
+ internal static bool TrayReachable(IntPtr h,int left,int top,int right,int bottom){
+  Rect r;
+  if(h==IntPtr.Zero||!IsWindowVisible(h)||!GetWindowRect(h,out r)||
+     r.Left<left-3||r.Top<top-3||r.Right>right+3||r.Bottom>bottom+3)return false;
+  int width=r.Right-r.Left,height=r.Bottom-r.Top;
+  if(width<16||height<16)return false;
+  if(ModernOverflow(h)){
+   var child=FindWindowEx(h,IntPtr.Zero,"Windows.UI.Composition.DesktopWindowContentBridge",null);
+   if(child==IntPtr.Zero)child=FindWindowEx(h,IntPtr.Zero,"Microsoft.UI.Content.DesktopChildSiteBridge",null);
+   if(child!=IntPtr.Zero&&!IsWindowVisible(child))return false;
+  }
+  for(int i=1;i<=3;i++){
+   var hit=WindowFromPoint(new TrayPoint{X=r.Left+width*i/4,Y=r.Top+height/2});
+   if(hit==h||GetAncestor(hit,2)==h)return true;
+  }
+  return false;
+ }
+ internal static bool RaiseOverflow(IntPtr h){
+  if(h==IntPtr.Zero||h!=OpenOverflow())return false;
+  // Raise within the existing band. Do not change Explorer's topmost style.
+  return SetWindowPos(h,(GetWindowLongW(h,-20)&8)!=0?new IntPtr(-1):IntPtr.Zero,0,0,0,0,0x4053);
  }
  public static bool OutsideOverflow(IntPtr popup){
   TrayPoint p;Rect r;
