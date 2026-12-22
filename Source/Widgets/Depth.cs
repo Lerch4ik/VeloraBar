@@ -197,7 +197,7 @@ public class AuraDepth {
         if(IsIconic(h))ShowWindowAsync(h,4); // SW_SHOWNOACTIVATE
         // Only raise a buried clock. Do not reorder healthy mirrored layers.
         var next=desktop;
-        for(int i=0;i<128;i++){
+        for(int i=0;i<4096;i++){
             next=GetWindow(next,2); // GW_HWNDNEXT
             if(next==IntPtr.Zero)return;
             if(next!=h)continue;
