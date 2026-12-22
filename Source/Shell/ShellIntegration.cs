@@ -109,14 +109,18 @@ public static class AuraShell {
   uint process;return GetWindowThreadProcessId(h,out process)==0 ? 0u : process;
  }
  public static bool IsChevron(string cls,string id,string label){
-  if((cls=="SystemTray.NotifyIconView"||cls=="SystemTray.IconView")&&id!="SystemTrayIconChevron"&&id!="HiddenIconsButton"&&id!="SystemTrayChevron")return false;
+  // IconView is also the shell's generic wrapper for the chevron. A
+  // NotifyIconView belongs to an app, so never trust its tooltip alone.
+  if(cls=="SystemTray.NotifyIconView"&&id!="SystemTrayIconChevron"&&id!="HiddenIconsButton"&&id!="SystemTrayChevron")return false;
   if(cls=="Button"&&id=="1502")return true; // Explorer TrayNotifyWnd
-  string[] names={"Chevron","ChevronIconView","ChevronIcon","ChevronButton","NotificationChevron","SystemTrayIconChevron","SystemTrayChevron","HiddenIconsButton","OverflowChevron"};
+  string[] names={"Chevron","ChevronIconView","ChevronIcon","ChevronButton","NotificationChevron","SystemTrayIconChevron","SystemTrayChevron","HiddenIconsButton","OverflowChevron","HiddenIconsMenu","SystemTrayChevronButton","NotificationAreaChevron","SystemTrayOverflowButton"};
   foreach(var name in names){
    if(cls=="SystemTray."+name||id==name||id=="SystemTray."+name||cls==name)return true;
   }
-  string text=(label??"").Trim();
-  foreach(string name in new[]{"Показать скрытые значки","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Notification Chevron","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
+  string text=(label??"").Trim().Replace('\u00a0',' ').Replace("\u200e","").Replace("\u200f","");
+  if(text.EndsWith(".",StringComparison.Ordinal))text=text.Substring(0,text.Length-1);
+  if(cls=="SystemTray.IconView"&&id!=""&&id!="SystemTrayIcon"&&id!="SystemTray.IconView")return false;
+  foreach(string name in new[]{"Показать скрытые значки","Отображение скрытых значков","Показ скрытых значков","Показать скрытые значки области уведомлений","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Notification Chevron","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
    if(text.Equals(name,StringComparison.OrdinalIgnoreCase)||text.StartsWith(name+" (",StringComparison.OrdinalIgnoreCase))return true;
   }
   return false;
@@ -128,11 +132,13 @@ public static class AuraShell {
   var notify=FindWindowEx(bar,IntPtr.Zero,"TrayNotifyWnd",null);
   foreach(var parent in new[]{notify,bar}){
    if(parent==IntPtr.Zero||WindowOwner(parent)!=pid)continue;
-   var bridge=IntPtr.Zero;
-   for(int i=0;i<8;i++){
-    bridge=FindWindowEx(parent,bridge,"Windows.UI.Composition.DesktopWindowContentBridge",null);
-    if(bridge==IntPtr.Zero)break;
-    if(WindowOwner(bridge)==pid)roots.Add(bridge);
+   foreach(string cls in new[]{"Windows.UI.Composition.DesktopWindowContentBridge","Microsoft.UI.Content.DesktopChildSiteBridge","Windows.UI.Input.InputSite.WindowClass"}){
+    var bridge=IntPtr.Zero;
+    for(int i=0;i<8;i++){
+     bridge=FindWindowEx(parent,bridge,cls,null);
+     if(bridge==IntPtr.Zero)break;
+     if(WindowOwner(bridge)==pid)roots.Add(bridge);
+    }
    }
    roots.Add(parent);
   }
