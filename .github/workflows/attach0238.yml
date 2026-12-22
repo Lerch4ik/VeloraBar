@@ -1,0 +1,48 @@
+name: Attach verified 0.2.38 packages to the draft
+on:
+  push:
+    branches: ['release/v0.2.38']
+    paths: ['.github/workflows/attach0238.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Expand-Archive dist/VeloraBar-Portable.zip -DestinationPath extracted
+          $installer = Start-Process dist/VeloraBar-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($installer.ExitCode) { throw 'Installation failed' }
+          $dir = "$env:LOCALAPPDATA/Programs/VeloraBar/Installed"
+          Push-Location extracted/VeloraBar
+          $items = @(Get-ChildItem -File -Recurse)
+          if ($items.Count -ne 11) {throw 'Unexpected file count'}
+          foreach ($item in $items) {
+            $name = Resolve-Path -Relative $item.FullName
+            if ((Get-FileHash $item.FullName).Hash -ne (Get-FileHash "$dir/$name").Hash) {throw "Mismatch $name"}
+          }
+          if ((Get-Content "$dir/README.txt" -Raw) -notmatch '0.2.38') {throw 'Version mismatch'}
+          if ((Get-Item "$dir/VeloraBar.exe").VersionInfo.FileVersion -ne '0.2.38.0') {throw 'App version mismatch'}
+          Write-Host "Installer and portable files match"
+  attach:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate the Windows-tested release files and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/493189640" --jq .draft)" = true
+          for file in VeloraBar-Portable.zip VeloraBar-Setup.exe; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/dist/$file?ref=$GITHUB_SHA" --jq .content | base64 --decode > "$file"
+          done
+          echo 'e59f6387cf3256a8d96b7e6666454204a46b599ad9c885c7943a97b274a176b7  VeloraBar-Portable.zip' | sha256sum --check
+          echo '0d85e5cc627bfd00a8458bfe48cbaa5c8a5e95a6c192c590419f972c82b36466  VeloraBar-Setup.exe' | sha256sum --check
+          gh release upload v0.2.38 VeloraBar-Portable.zip VeloraBar-Setup.exe --repo "$GITHUB_REPOSITORY"
