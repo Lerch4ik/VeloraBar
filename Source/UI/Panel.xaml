@@ -281,7 +281,7 @@
         </Button>
         </StackPanel>
       </Grid>
-      <ScrollViewer x:Name="AppScroll" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Stretch" Padding="0" CanContentScroll="False">
+      <ScrollViewer x:Name="AppScroll" FocusVisualStyle="{x:Null}" Focusable="False" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Stretch" Padding="0" CanContentScroll="False">
         <!-- Centre the icon row and running marks together. -->
         <Border x:Name="AppRail" Padding="14,20,14,0" ClipToBounds="False">
           <Grid HorizontalAlignment="Center">

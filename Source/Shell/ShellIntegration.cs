@@ -219,6 +219,22 @@ public static class AuraShell {
   int full=(int)Math.Round((8+40*Math.Ceiling(rows))*scale);
   return full<=available?full:height;
  }
+ // Explorer may retain the width from another display. Prefer the actual
+ // XAML bridge extent. Only infer a missing column on a known 40 DIP grid.
+ internal static int OverflowWidth(int width,int height,uint dpi,int contentWidth,int available){
+  if(dpi<96||dpi>480||width<=0||available<=width)return width;
+  double scale=dpi/96.0;
+  if(contentWidth>width+1&&contentWidth<=available&&contentWidth-width<=40*scale)
+   return contentWidth;
+  double rows=(height/scale-8)/40;
+  int rowCount=(int)Math.Round(rows);
+  if(rowCount<1||Math.Abs(rows-rowCount)*40*scale>2.5)return width;
+  double columns=(width/scale-8)/40;
+  double partial=columns-Math.Floor(columns);
+  if(columns<1||columns>=5||partial<.15||partial>.94)return width;
+  int full=(int)Math.Round((8+40*Math.Ceiling(columns))*scale);
+  return full<=available?full:width;
+ }
  internal static Rect OverflowBounds(int width,int height,int center,int edge,int left,int top,int right,int bottom){
   int x=Math.Max(left,Math.Min(right-width,center-width/2));
   int y=Math.Max(top,Math.Min(bottom,edge)-height);
@@ -239,22 +255,25 @@ public static class AuraShell {
    if(h==IntPtr.Zero||!GetWindowRect(h,out r))return;
    int width=r.Right-r.Left,height=r.Bottom-r.Top;
    if(width<16||height<16)return;
-   int target=height;
+   int target=height,targetWidth=width;
    if(Settled(width,height,now)){
     var child=FindWindowEx(h,IntPtr.Zero,"Windows.UI.Composition.DesktopWindowContentBridge",null);
     if(child!=IntPtr.Zero&&WindowOwner(child)==WindowOwner(h)){
      Rect content;
-     int extent=GetWindowRect(child,out content)&&Math.Abs(content.Top-r.Top)<=2?
-      content.Bottom-r.Top:0;
-     target=OverflowHeight(width,height,GetDpiForWindow(h),extent,Math.Min(edge,bottom)-top);
+     uint dpi=GetDpiForWindow(h);
+     bool measured=GetWindowRect(child,out content);
+     int contentWidth=measured&&Math.Abs(content.Left-r.Left)<=2?content.Right-r.Left:0;
+     int contentHeight=measured&&Math.Abs(content.Top-r.Top)<=2?content.Bottom-r.Top:0;
+     targetWidth=OverflowWidth(width,height,dpi,contentWidth,right-left);
+     target=OverflowHeight(targetWidth,height,dpi,contentHeight,Math.Min(edge,bottom)-top);
     }
    }
-   var pos=OverflowBounds(width,target,center,edge,left,top,right,bottom);
-   bool grow=target>height;
+   var pos=OverflowBounds(targetWidth,target,center,edge,left,top,right,bottom);
+   bool grow=target>height||targetWidth>width;
    if(!grow&&Math.Abs(r.Left-pos.Left)<=1&&Math.Abs(r.Top-pos.Top)<=1)return;
    // Do not activate, reorder, or fight Explorer over repeated resizes.
    if(h!=OpenOverflow())return;
-   if(SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,width,target,grow?0x4014u:0x4015u)&&grow)repaired=true;
+   if(SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,targetWidth,target,grow?0x4014u:0x4015u)&&grow)repaired=true;
   }
  }
  public static void ShowPrimary(){
