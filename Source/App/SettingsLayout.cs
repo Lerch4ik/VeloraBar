@@ -19,7 +19,7 @@ internal sealed partial class Aura {
    "экран монитор расположение цвет блоки размеры высота блока плотность скругление прозрачность фона адаптивный оттенок обои обоев wallpaper engine живые индиго океан",
    "экран монитор виджеты порядок трей батарея корзина раскладка язык сеть полноэкранный скрывать закреплённые",
    "автоскрытие автоматически скрывать штатная стандартная windows дополнительные мониторы боковые"},
-  new[]{"размер расстояние рамка количество окон приложения скругление",
+  new[]{"размер расстояние рамка количество окон приложения скругление индикатор полоска полоски палочка линия длина ширина толщина открытые активное фоновые точки",
    "эффект движение подскок масштаб пульс наклон подъём увеличение длительность подсветка запуск",
    "предпросмотр наведение задержка превью переключение discord дискорд камера звонки",
    "открытие клавиша win пуск папки закрепления импорт недавно открытые приложения история запусков"},
@@ -131,8 +131,16 @@ internal sealed partial class Aura {
   var lineBorder=Child(body,new Border{BorderBrush=Paint("#18FFFFFF"),BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(24,10,23,10)});
   DockPanel.SetDock(lineBorder,Dock.Bottom);
   var foot=new DockPanel();lineBorder.Child=foot;
-  var save=ActionButton(foot,"Готово",()=>{commit();w.Close();});save.Background=Paint(Accent);save.Foreground=Paint("#17162A");save.FontWeight=FontWeights.SemiBold;save.MinWidth=106;DockPanel.SetDock(save,Dock.Right);
-  var cancel=ActionButton(foot,"Отмена",w.Close);cancel.MinWidth=88;DockPanel.SetDock(cancel,Dock.Right);
+  Button save=null;
+  save=ActionButton(foot,"Готово",()=>{
+   commit();
+   save.Content=demo?"Применено":"Сохранено";
+   Defer("Подтверждение сохранения",1300,()=>save.Content="Готово",true);
+   ApplySettings();
+  });
+  save.ToolTip="Сохранить без закрытия окна (Ctrl + S)";
+  save.Background=Paint(Accent);save.Foreground=Paint("#17162A");save.FontWeight=FontWeights.SemiBold;save.MinWidth=106;DockPanel.SetDock(save,Dock.Right);
+  var cancel=ActionButton(foot,"Отмена",w.Close);cancel.ToolTip="Закрыть и отменить несохранённые правки";cancel.MinWidth=88;DockPanel.SetDock(cancel,Dock.Right);
   scope=Label(foot,"",13);scope.Opacity=.73;
   groups=new StackPanel{Margin=new Thickness(26,0,21,6)};
   view=Child(body,new ScrollViewer{Content=groups,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(0,0,5,0)});

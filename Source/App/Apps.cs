@@ -424,7 +424,9 @@ internal sealed partial class Aura {
     btn.ApplyTemplate();if(btn.Template==null)continue;
     var mark=btn.Template.FindName("RunningMark",btn) as Border;if(mark==null)continue;
     var tile=(Border)btn.Template.FindName("Tile",btn);tile.CornerRadius=radius;
-    mark.Visibility=V(list.Count>0&&mode!=3&&(mode!=2||on));mark.Width=mode==1?4:on?c.N("MarkWidth",20,4,36):6;
+    mark.Visibility=V(list.Count>0&&mode!=3&&(mode!=2||on));mark.Width=mode==1?4:on?c.N("MarkWidth",20,4,36):c.N("InactiveMarkWidth",6,4,36);
+    mark.Height=mode==1?4:c.N("MarkHeight",2,1,5);
+    mark.CornerRadius=new CornerRadius(mark.Height/2);
     mark.Background=on?accent:Brushes.LightSlateGray;
     var count=(TextBlock)btn.Template.FindName("WindowCount",btn);
     count.Text=list.Count.ToString();count.Visibility=V(list.Count>1&&c.On("Badges"));
