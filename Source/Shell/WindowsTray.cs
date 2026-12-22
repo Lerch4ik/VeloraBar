@@ -180,6 +180,18 @@ internal sealed partial class Aura {
    return new[]{starts.Min,starts.Max,pitch};
   }catch(Exception){return null;}finally{measureGate.Release();}
  }
+ // ShowWindowAsync queues a request. Confirm visibility before accepting the
+ // route, and never invoke the toggle if Explorer has already shown its popup.
+ static async Task<bool> ShowExistingTray(Func<bool> valid,Func<bool> visible,Func<bool> reveal){
+  if(!valid())return false;
+  if(visible())return true;
+  if(!reveal())return valid()&&visible();
+  for(int n=0;n<16&&valid();n++){
+   if(visible())return true;
+   await Task.Delay(12);
+  }
+  return valid()&&visible();
+ }
  async void Overflow(Bar b){
   long clicked=life.ElapsedMilliseconds;
   if(trayCancel!=null){StopTray();return;}
@@ -188,7 +200,6 @@ internal sealed partial class Aura {
   CloseLauncher();CloseCard();
   var bar=AuraShell.Taskbar();
   if(bar==IntPtr.Zero){trayStatus="Проводник не найден";OpenTrayBackup(b);return;}
-  if(AuraShell.OpenOverflow()!=IntPtr.Zero){StopTray();return;}
   int epoch=++trayEpoch;
   var cancel=trayCancel=new CancellationTokenSource();
   var token=cancel.Token;
@@ -218,9 +229,15 @@ internal sealed partial class Aura {
    var preferred=Replacing&&pid!=0&&pid==routePid&&bar==routeBar?lastRoute:TrayRoute.Direct;
    var used=TrayRoute.Direct;
    trayStatus="запрос к Проводнику";
-   bool opened=false;
    if(!valid())return;
-   // Invoke Explorer first so it rebuilds its XAML layout even after a fallback.
+   Func<bool> visible=()=>AuraShell.OpenOverflow()!=IntPtr.Zero;
+   Func<bool> reveal=()=>Replacing&&AuraShell.RevealOverflow(bar);
+   bool known=pid!=0&&pid==routePid&&bar==routeBar;
+   bool opened=visible();
+   if(!opened&&Replacing&&(!known||preferred==TrayRoute.Reveal))
+    opened=await ShowExistingTray(valid,visible,reveal);
+   if(!valid())return;
+   if(opened)used=TrayRoute.Reveal;
    bool preferHost=preferred==TrayRoute.Host||preferred==TrayRoute.Focus;
    if(!opened&&!preferHost)opened=await TryOverflow(bar,token,direct);
    if(!valid())return;
@@ -254,11 +271,10 @@ internal sealed partial class Aura {
     }
    }
    if(!valid())return;
-   if(!opened&&Replacing&&AuraShell.RevealOverflow(bar)){
-    used=TrayRoute.Reveal;
-    for(int i=0;i<12&&valid()&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
+   if(!opened&&Replacing){
+    opened=await ShowExistingTray(valid,visible,reveal);
     if(!valid())return;
-    opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
+    if(opened)used=TrayRoute.Reveal;
    }
    string elapsed=(life.ElapsedMilliseconds-clicked)+" мс";
    if(!opened){
@@ -270,7 +286,7 @@ internal sealed partial class Aura {
    }
    string route=used==TrayRoute.Reveal?"окно Проводника":used==TrayRoute.Focus?"область уведомлений":
     used==TrayRoute.Host?"системная панель":"прямой вызов";
-   routeBar=bar;routePid=pid;lastRoute=used;
+   // Cache only a popup that stayed open beyond the first animation frames.
    trayStatus="открыт · "+route+" · "+elapsed;
    button.ToolTip="Скрыть значки";
    hadPopup=true;
@@ -294,10 +310,11 @@ internal sealed partial class Aura {
     else if(tracked!=IntPtr.Zero&&tracked!=pop)break;
     else{
      missing=0;
+     if(i==7){routeBar=bar;routePid=pid;lastRoute=used;}
      if((i<14||i%4==0)&&Replacing&&button.IsLoaded){
       var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
       var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
-      if(!measured&&i>=9){
+      if(!measured&&i>=16){
        if(measure==null)measure=Task.Run(()=>MeasureTray(pop,token));
        else if(measure.IsCompleted){
         measured=true;var icons=measure.Result;

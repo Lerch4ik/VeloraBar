@@ -162,6 +162,8 @@ public static class AuraShell {
        box.Right-box.Left<32||box.Bottom-box.Top<32||
        DwmGetWindowAttribute(h,14,out cloaked,4)!=0||cloaked!=0)continue;
     var child=FindWindowEx(h,IntPtr.Zero,cls=="NotifyIconOverflowWindow"?"ToolbarWindow32":"Windows.UI.Composition.DesktopWindowContentBridge",null);
+    if(child==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland")
+     child=FindWindowEx(h,IntPtr.Zero,"Microsoft.UI.Content.DesktopChildSiteBridge",null);
     if(child==IntPtr.Zero||WindowOwner(child)!=pid)continue;
     if(candidate!=IntPtr.Zero)return false;
     candidate=h;
