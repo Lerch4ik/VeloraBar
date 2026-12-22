@@ -30,7 +30,11 @@ internal sealed partial class Aura {
  // Only used on the MTA worker under trayGate. Validate the live element on reuse.
  sealed class TrayAttempt {
   internal volatile string Step="поиск кнопки";
-  internal volatile bool sent;
+  internal volatile bool sent,started;
+  internal int roots,nodes;
+  internal string Report(string title){
+   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем.)":"")+". ":"";
+  }
  }
  static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result){
   if(el==null||cancel.IsCancellationRequested)return false;
@@ -95,6 +99,7 @@ internal sealed partial class Aura {
   });
  }
  static bool RequestOverflow(IntPtr bar,CancellationToken cancel,TrayAttempt result,bool prepare=false,bool focused=false){
+  result.started=true;
   if(!trayGate.Wait(prepare?0:100)){result.Step="Проводник занят";return false;}
   try{
    if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar())return false;
@@ -103,7 +108,16 @@ internal sealed partial class Aura {
     try{return OperateChevron(el,bar,pid,prepare,cancel,result);}
     catch(Exception e){result.Step="UIA 0x"+e.HResult.ToString("X8");return result.sent;}
    };
-   if(focused&&AuraNative.GetForegroundWindow()==bar&&attempt(AutomationElement.FocusedElement))return true;
+   if(focused&&AuraNative.GetForegroundWindow()==bar){
+    try{
+     var el=AutomationElement.FocusedElement;
+     for(int depth=0;depth<4&&el!=null&&!cancel.IsCancellationRequested;depth++){
+      if(el.Current.ProcessId!=pid)break;
+      if(attempt(el))return true;
+      el=TreeWalker.RawViewWalker.GetParent(el);
+     }
+    }catch(ElementNotAvailableException){}
+   }
    if(!focused&&lastChevron!=null&&bar==lastBar&&pid==lastPid&&attempt(lastChevron))return true;
    lastChevron=null;
    // FindFirst is important: a slow or unresponsive neighbouring icon must not
@@ -113,10 +127,12 @@ internal sealed partial class Aura {
     new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayIconChevron"),
     new PropertyCondition(AutomationElement.AutomationIdProperty,"HiddenIconsButton"),
     new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayChevron"),
+    new PropertyCondition(AutomationElement.NameProperty,"Меню скрытых значков"),
+    new PropertyCondition(AutomationElement.NameProperty,"Hidden icons menu"),
     new PropertyCondition(AutomationElement.NameProperty,"Показать скрытые значки"),
     new PropertyCondition(AutomationElement.NameProperty,"Notification Chevron"),
     new PropertyCondition(AutomationElement.NameProperty,"Show hidden icons"));
-   var roots=AuraShell.TrayRoots(bar);
+   var roots=AuraShell.TrayRoots(bar);result.roots=roots.Length;
    for(int pass=0;pass<2;pass++)foreach(IntPtr root in roots){
     if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar())return false;
     try{
@@ -129,7 +145,10 @@ internal sealed partial class Aura {
      var cache=new CacheRequest{TreeFilter=Automation.RawViewCondition};
      foreach(var prop in new[]{AutomationElement.NameProperty,AutomationElement.AutomationIdProperty,AutomationElement.ClassNameProperty})cache.Add(prop);
      AutomationElementCollection buttons;
-     using(cache.Activate())buttons=container.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
+     // XAML can report the chevron as Custom, Group or MenuItem. Read
+     // identity properties in one batch and validate before invoking anything.
+     using(cache.Activate())buttons=container.FindAll(TreeScope.Descendants,Automation.RawViewCondition);
+     result.nodes+=buttons.Count;
      foreach(AutomationElement el in buttons){
       if(cancel.IsCancellationRequested)return false;
       var info=el.Cached;
@@ -259,7 +278,7 @@ internal sealed partial class Aura {
   Func<bool> valid=()=>!ending&&!b.closed&&!token.IsCancellationRequested&&bar==AuraShell.Taskbar()&&!windowsPanel&&card==null;
   try{
    var foreground=AuraNative.GetForegroundWindow();
-   var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();
+   var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();var retry=new TrayAttempt();
    uint pid=AuraShell.WindowOwner(bar);
    var preferred=Replacing&&pid!=0&&pid==routePid&&bar==routeBar?lastRoute:TrayRoute.Direct;
    var used=TrayRoute.Direct;
@@ -300,9 +319,18 @@ internal sealed partial class Aura {
         }else used=TrayRoute.Host;
         opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,focused?focus:host,true,focused);
        }
-      }else host.Step="системная панель не готова";
+       if(!opened&&valid()&&!host.sent&&!focus.sent&&AuraShell.TrayMasked(bar)){
+        // Explorer can expose an empty XAML tree while resuming a hidden taskbar.
+        await Task.Delay(180);
+        if(!valid())return;
+        if(AuraShell.TrayMasked(bar)){
+         used=TrayRoute.Host;
+         opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,retry,true);
+        }
+       }
+      }else{host.started=true;host.Step="системная панель не готова";}
      }else{
-      host.Step=failure;
+      host.started=true;host.Step=failure;
       if(preferHost||!known)opened=await TryOverflow(bar,token,direct);
      }
     }
@@ -316,8 +344,8 @@ internal sealed partial class Aura {
    string elapsed=(life.ElapsedMilliseconds-clicked)+" мс";
    if(!opened){
     routeBar=IntPtr.Zero;
-    trayStatus="окно не появилось за "+elapsed+". "+(preferHost?"":"Прямой вызов — "+direct.Step+". ")+
-     (Replacing?"Проводник — "+host.Step+". ":"")+(focus.Step!="поиск кнопки"?"Фокус — "+focus.Step:"");
+    trayStatus="окно не появилось за "+elapsed+". "+direct.Report("Прямой вызов")+
+     host.Report("Проводник")+focus.Report("Фокус")+retry.Report("Повтор");
     OpenTrayBackup(b);
     return;
    }

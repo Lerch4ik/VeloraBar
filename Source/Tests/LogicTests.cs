@@ -117,6 +117,11 @@ internal static class LogicTests {
   Check(bounds.Right==0&&bounds.Bottom==-70&&bounds.Top==-198,"secondary monitor above and left");
   Check(AuraShell.IsChevron("SystemTray.ChevronIconView","","")&&AuraShell.IsChevron("","HiddenIconsButton","")&&
    AuraShell.IsChevron("","","Меню скрытых значков")&&AuraShell.IsChevron("","","Show hidden icons (Win+B)"),"native chevron");
+  Check(AuraShell.IsChevron("SystemTray.IconView","SystemTrayIcon","Меню скрытых значков")&&
+   AuraShell.IsChevron("SystemTray.IconView","SystemTrayIcon","Hidden icons menu (Win+B)")&&
+   AuraShell.IsChevron("Custom","SystemTrayChevronButton","")&&
+   !AuraShell.IsChevron("SystemTray.IconView","SystemTrayIcon","Spotify")&&
+   !AuraShell.IsChevron("SystemTray.IconView","AnotherApp","Меню скрытых значков"),"Windows 11 chevron wrapper");
   Check(!AuraShell.IsChevron("SystemTray.NotifyIconView","SystemTrayIcon","Show hidden icons")&&
    !AuraShell.IsChevron("","SystemTrayIcon","Spotify")&&!AuraShell.IsChevron("","ChevronOther","Search"),"non-tray controls");
   Console.WriteLine("PASS: audio session grouping, player time labels, stock chevron identity and non-target rejection");
