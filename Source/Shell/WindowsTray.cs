@@ -31,15 +31,19 @@ internal sealed partial class Aura {
  sealed class TrayAttempt {
   internal volatile string Step="поиск кнопки";
   internal volatile bool sent,started;
-  internal int roots,nodes;
+  internal int roots,nodes,normal,marked;
+  internal string match="";
   internal string Report(string title){
-   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем.)":"")+". ":"";
+   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем., "+normal+" системных кнопок, "+marked+" стрелок)":"")+". ":"";
   }
  }
- static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result){
+ static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result,bool structural=false){
   if(el==null||cancel.IsCancellationRequested)return false;
   var info=el.Current;
-  if(pid==0||info.ProcessId!=pid||!AuraShell.IsChevron(info.ClassName,info.AutomationId,info.Name))return false;
+  if(pid==0||info.ProcessId!=pid)return false;
+  if(structural){
+   if(!AuraShell.TrayButton(info.ClassName,info.AutomationId))return false;
+  }else if(!AuraShell.IsChevron(info.ClassName,info.AutomationId,info.Name))return false;
   if(!info.IsEnabled){result.Step="кнопка недоступна";return false;}
   object pattern;
   if(!el.TryGetCurrentPattern(InvokePattern.Pattern,out pattern)&&
@@ -48,7 +52,8 @@ internal sealed partial class Aura {
    result.Step="нет команды открытия";return false;
   }
   if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar()||AuraShell.WindowOwner(bar)!=pid)return false;
-  lastChevron=el;lastBar=bar;lastPid=pid;
+  // Never reuse a structural match without rechecking uniqueness.
+  if(!structural){lastChevron=el;lastBar=bar;lastPid=pid;}
   if(prepare||AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
   if(cancel.IsCancellationRequested)return false;
   result.Step="команда отправлена";result.sent=true;
@@ -98,6 +103,40 @@ internal sealed partial class Aura {
    using(var limit=new CancellationTokenSource(400))RequestOverflow(bar,limit.Token,new TrayAttempt(),true);
   });
  }
+ static bool HasChevronMarker(AutomationElement button,uint pid,CancellationToken cancel){
+  var parent=button;
+  for(int n=0;n<3&&!cancel.IsCancellationRequested;n++){
+   parent=TreeWalker.RawViewWalker.GetParent(parent);
+   if(parent==null||parent.Current.ProcessId!=pid)break;
+   var p=parent.Current;
+   if(p.ClassName=="SystemTray.ChevronIconView"||p.AutomationId=="Chevron")return true;
+  }
+  if(cancel.IsCancellationRequested)return false;
+  foreach(AutomationElement child in button.FindAll(TreeScope.Descendants,Automation.RawViewCondition)){
+   if(cancel.IsCancellationRequested)return false;
+   var c=child.Current;
+   if(c.ProcessId==pid&&AuraShell.TrayGlyph(c.Name))return true;
+  }
+  return false;
+ }
+ static AutomationElement FindTrayButton(AutomationElement container,uint pid,CancellationToken cancel,TrayAttempt result){
+  // Count within one Explorer subtree, never across overlapping UIA roots.
+  var condition=new AndCondition(
+   new PropertyCondition(AutomationElement.ClassNameProperty,"SystemTray.NormalButton"),
+   new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayIcon"),
+   new PropertyCondition(AutomationElement.ProcessIdProperty,(int)pid));
+  var candidates=container.FindAll(TreeScope.Descendants,condition);
+  if(candidates.Count==0||cancel.IsCancellationRequested)return null;
+  result.normal=candidates.Count;result.marked=0;
+  if(candidates.Count==1){result.match="SystemTrayIcon";return candidates[0];}
+  AutomationElement selected=null;
+  foreach(AutomationElement button in candidates){
+   if(cancel.IsCancellationRequested)return null;
+   if(HasChevronMarker(button,pid,cancel)){selected=button;result.marked++;}
+  }
+  if(result.marked!=1){result.Step="неоднозначный выбор";return null;}
+  result.match="символ стрелки";return selected;
+ }
  static bool RequestOverflow(IntPtr bar,CancellationToken cancel,TrayAttempt result,bool prepare=false,bool focused=false){
   result.started=true;
   if(!trayGate.Wait(prepare?0:100)){result.Step="Проводник занят";return false;}
@@ -133,13 +172,22 @@ internal sealed partial class Aura {
     new PropertyCondition(AutomationElement.NameProperty,"Notification Chevron"),
     new PropertyCondition(AutomationElement.NameProperty,"Show hidden icons"));
    var roots=AuraShell.TrayRoots(bar);result.roots=roots.Length;
-   for(int pass=0;pass<2;pass++)foreach(IntPtr root in roots){
+   var wholeFirst=(IntPtr[])roots.Clone();
+   Array.Reverse(wholeFirst);
+   for(int pass=0;pass<3;pass++)foreach(IntPtr root in pass==1?wholeFirst:roots){
     if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar())return false;
     try{
      var container=AutomationElement.FromHandle(root);
      if(cancel.IsCancellationRequested)return false;
      if(pass==0){
       if(attempt(container.FindFirst(TreeScope.Descendants,exact)))return true;
+      continue;
+     }
+     if(pass==1){
+      // Check the whole taskbar first. A bridge may expose only a subset.
+      if(result.normal!=0)continue;
+      var candidate=FindTrayButton(container,pid,cancel,result);
+      if(candidate!=null&&OperateChevron(candidate,bar,pid,prepare,cancel,result,true))return true;
       continue;
      }
      var cache=new CacheRequest{TreeFilter=Automation.RawViewCondition};
@@ -154,7 +202,7 @@ internal sealed partial class Aura {
       var info=el.Cached;
       if(AuraShell.IsChevron(info.ClassName,info.AutomationId,info.Name)&&attempt(el))return true;
      }
-    }catch(Exception e){result.Step="поиск UIA 0x"+e.HResult.ToString("X8");}
+    }catch(Exception e){result.Step="поиск UIA 0x"+e.HResult.ToString("X8");if(result.sent)return true;}
    }
    if(result.Step=="поиск кнопки")result.Step="кнопка не найдена";
   }catch(Exception e){result.Step="UIA 0x"+e.HResult.ToString("X8");Log(e);}
@@ -352,6 +400,8 @@ internal sealed partial class Aura {
    string route=used==TrayRoute.Reveal?"окно Проводника":used==TrayRoute.Focus?"область уведомлений":
     used==TrayRoute.Host?"системная панель":"прямой вызов";
    // Cache only a popup that stayed open beyond the first animation frames.
+   var matched=used==TrayRoute.Focus?focus:used==TrayRoute.Direct?direct:retry.sent?retry:host;
+   if(matched.sent&&matched.match!="")route+=" · "+matched.match;
    trayStatus="проверка окна · "+route;
    var layout=new AuraShell.OverflowLayout();
    var candidate=AuraShell.OpenOverflow();
