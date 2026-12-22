@@ -162,6 +162,24 @@ public static class AuraShell {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder text,int max);
  public static bool TrayEscape(){return GetAsyncKeyState(27)<0;}
  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
+ internal static void PositionHiddenOverflow(IntPtr bar,int center,int edge,int left,int top,int right,int bottom){
+  uint pid=WindowOwner(bar);
+  if(pid==0||bar!=Taskbar())return;
+  foreach(string cls in new[]{"TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"}){
+   IntPtr h=IntPtr.Zero;
+   for(int i=0;i<12;i++){
+    h=FindWindowEx(IntPtr.Zero,h,cls,null);
+    if(h==IntPtr.Zero)break;
+    Rect box;
+    if(WindowOwner(h)!=pid||IsWindowVisible(h)||!GetWindowRect(h,out box))continue;
+    int width=box.Right-box.Left,height=box.Bottom-box.Top;
+    if(width<16||height<16||width>right-left||height>bottom-top)continue;
+    var pos=OverflowBounds(width,height,center,edge,left,top,right,bottom);
+    if(pos.Left!=box.Left||pos.Top!=box.Top)
+     SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,0,0,0x4215u);
+   }
+  }
+ }
  // Reuse only an initialized Explorer flyout, never a placeholder or another process.
  public static bool RevealOverflow(IntPtr bar){
   uint pid=WindowOwner(bar);
