@@ -43,9 +43,11 @@ internal sealed partial class Aura {
    bool startupBefore=Startup;
    var old=p;
    if(!pinsImported)foreach(string persistent in new[]{"pins","layoutOrder"})if(old.data.ContainsKey(persistent))draft.data[persistent]=old.data[persistent];
-   p=draft;
+   // Keep the controls bound to the draft, never to the saved snapshot.
+   p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
+   pinsImported=false;
    if(!p.On("RecentApps"))ClearRecent();
   };
   SettingsLayout(w,commit);
@@ -63,10 +65,13 @@ internal sealed partial class Aura {
   };
   w.Closed+=delegate{
    wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
-   if(ending)return;
-   ApplyPanelMode();ConfigureWin();UpdateWall();Motion();Displays();StartMedia();Idle();Weather();Clock();SetBadges();Tasks(true);ScanDevices();
+   ApplySettings();
   };
   Navigate(section,initial);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
+ }
+ void ApplySettings(){
+   if(ending||checking)return;
+   ApplyPanelMode();ConfigureWin();UpdateWall();Motion();Displays();StartMedia();Idle();Weather();Clock();SetBadges();Tasks(true);ScanDevices();
  }
  void Changed(){
   if(settings==null||checking)return;
@@ -223,6 +228,19 @@ internal sealed partial class Aura {
     SliderRow("Размер",C.data,"iconSize",20,30,25," пкс");SliderRow("Расстояние",o,"Gap",0,10,2," пкс");
     Toggle("Рамка активного приложения","TileOutline",false);Toggle("Количество окон на значке","Badges");
     SliderRow("Скругление значка",o,"TileRadius",0,20,10," пкс");
+    Heading("Полоска под значком");
+    int mode=C.N("MarkMode",0,0,3);
+    Slider activeLength=null,otherLength=null,thickness=null;
+    Action<int> showLengths=n=>{
+     ((FrameworkElement)activeLength.Parent).Visibility=V(n==0||n==2);
+     ((FrameworkElement)otherLength.Parent).Visibility=V(n==0);
+     ((FrameworkElement)thickness.Parent).Visibility=V(n==0||n==2);
+    };
+    Choice(new[]{"Все открытые","Точки","Только активное","Скрыть"},mode,n=>{o["MarkMode"]=n;showLengths(n);});
+    activeLength=SliderRow("Активное окно",o,"MarkWidth",4,36,20," пкс");
+    otherLength=SliderRow("Фоновые окна",o,"InactiveMarkWidth",4,36,6," пкс");
+    thickness=SliderRow("Толщина",o,"MarkHeight",1,5,2," пкс");
+    showLengths(mode);
     Heading("Движение при наведении",1);
     Toggle("Включить движение", "motion",true,C.data);
     Choice(new[]{"Подскок","Масштаб","Пульс","Наклон","Подъём","Без эффекта"},C.N("IconEffect",0,0,5),n=>o["IconEffect"]=n);
