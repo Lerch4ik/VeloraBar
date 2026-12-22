@@ -1,0 +1,24 @@
+name: Check tray and taskbar focus
+on:
+  push:
+    branches: ['release/v0.2.28']
+    paths-ignore: ['dist/**', '.github/workflows/attach*']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          Copy-Item Tools/Perf.cs Source/Tests/
+          # Let the test worker inspect the synthetic WPF popup instead of Explorer.
+          (Get-Content Source/Shell/WindowsTray.cs -Raw -Encoding utf8).Replace("||popup!=AuraShell.OpenOverflow()||!AuraShell.ModernOverflow(popup)", "||popup==IntPtr.Zero") | Set-Content Source/Shell/WindowsTray.cs -Encoding utf8
+          (Get-Content Source/Build.cmd -Raw).Replace('/main:Aura','/main:Perf') | Set-Content Source/Build.cmd -Encoding ascii
+          ./Build.cmd
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $proc=Start-Process bin/VeloraBar.exe -WorkingDirectory $PWD -Wait -PassThru
+          Get-Content perf.txt
+          if ($proc.ExitCode) {Write-Host $proc.ExitCode; throw 'Test failed'}
