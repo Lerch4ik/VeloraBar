@@ -61,7 +61,7 @@ internal sealed partial class Aura {
   if(wait(ShowExistingTray(()=>false,visible,show))||attempts!=3)throw new Exception("cancelled");
   if(wait(ShowExistingTray(()=>true,visible,()=>true)))throw new Exception("missing popup");
   if(wait(ShowExistingTray(()=>true,visible,()=>false)))throw new Exception("no fallback");
-  a.RapidClicks(b,test);
+  a.RapidClicks(b,test);b.MenuChecks();
   test.Close();LogPerf("PASS tray open x3, already visible, cancellation, timeout, fallback");
   LogPerf(a.TestUI(b));
   System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
@@ -69,6 +69,23 @@ internal sealed partial class Aura {
   app.DispatcherUnhandledException+=(s,e)=>LogPerf(e.Exception.ToString());
   a.CaptionChecks(b);
   a.ending=true;a.settings.Close();b.Dispose();app.Shutdown();
+ }
+ sealed partial class Bar {
+  internal void MenuChecks(){
+   for(int i=0;i<2;i++){
+    var menu=PanelMenu(new Point(-1,-1));
+    ShowMenu(menu,w);Pump(150);
+    var watch=new MenuWatch(menu);
+    if(watch.hook==IntPtr.Zero)throw new Exception("menu hook");
+    var p=menu.PointToScreen(new Point(18,18));
+    watch.Down((int)p.X,(int)p.Y);Pump(60);
+    if(!menu.IsOpen)throw new Exception("inside click");
+    watch.Down((int)p.X-100,(int)p.Y);Pump(130);
+    watch.Stop();
+    if(menu.IsOpen||openMenu!=null)throw new Exception("outside click");
+   }
+   LogPerf("PASS menu inside, outside and reopen");
+  }
  }
  void RapidClicks(Bar b,Window popup){
   int running=0,peak=0,shows=0;
