@@ -157,7 +157,7 @@ internal sealed partial class Aura {
     displayList.Children.Count!=bars.Count)RefreshPage();
  }
  void Safety(){
-  Tasks(false);UpdateActive();
+  Tasks(false);UpdateActive();AuraDepth.RepairDesktop();
   Defer("Сверка",hooks.Count<6?2000:game?30000:15000,Safety);
  }
  void Clock(){
@@ -198,6 +198,10 @@ internal sealed partial class Aura {
   var previousActive=active;
   var fg=AuraNative.GetForegroundWindow();
   bool external=fg!=IntPtr.Zero&&AuraNative.ProcessId(fg)!=Pid;
+  if(external&&fg!=previousActive){
+   var cls=AuraNative.WindowClass(fg);
+   if(cls=="WorkerW"||cls=="Progman")Defer("Слой часов",160,AuraDepth.RepairDesktop,true);
+  }
   if(external){active=fg;activeOwner=AuraNative.ProcessId(fg);}
   var prev=scene;
   if(external)scene=C.Rule("Desktop")||C.Rule("Browser")?AuraNative.Scene():"";
