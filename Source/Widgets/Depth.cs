@@ -190,7 +190,7 @@ public class AuraDepth {
         if(desktop==IntPtr.Zero)return new IntPtr(1);
         var above=GetWindow(desktop,3); // GW_HWNDPREV
         if(above==clock)return clock;
-        return above==IntPtr.Zero||(GetWindowLongW(above,-20)&8)!=0?new IntPtr(-2):above;
+        return above==IntPtr.Zero||(GetWindowLongW(above,-20)&8)!=0?IntPtr.Zero:above;
     }
     internal static void RepairLayer(IntPtr h,IntPtr desktop){
         if(h==IntPtr.Zero||desktop==IntPtr.Zero)return;
