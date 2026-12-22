@@ -162,7 +162,15 @@ public static class AuraShell {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder text,int max);
  public static bool TrayEscape(){return GetAsyncKeyState(27)<0;}
  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
- internal static void PositionHiddenOverflow(IntPtr bar,int center,int edge,int left,int top,int right,int bottom){
+ [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
+ const int TransitionsForcedDisabled=3;
+ internal static void RestoreOverflowTransitions(IntPtr h,uint pid){
+  if(WindowOwner(h)!=pid||pid==0)return;
+  int enabled=0;
+  DwmSetWindowAttribute(h,TransitionsForcedDisabled,ref enabled,4);
+ }
+ internal static void PositionHiddenOverflow(IntPtr bar,int center,int edge,int left,int top,int right,int bottom,
+  System.Collections.Generic.HashSet<IntPtr> suppressedTransitions){
   uint pid=WindowOwner(bar);
   if(pid==0||bar!=Taskbar())return;
   foreach(string cls in new[]{"TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"}){
@@ -174,6 +182,13 @@ public static class AuraShell {
     if(WindowOwner(h)!=pid||IsWindowVisible(h)||!GetWindowRect(h,out box))continue;
     int width=box.Right-box.Left,height=box.Bottom-box.Top;
     if(width<16||height<16||width>right-left||height>bottom-top)continue;
+    int disabled;
+    if(!suppressedTransitions.Contains(h)&&
+       DwmGetWindowAttribute(h,TransitionsForcedDisabled,out disabled,4)==0&&disabled==0){
+     disabled=1;
+     if(DwmSetWindowAttribute(h,TransitionsForcedDisabled,ref disabled,4)==0)
+      suppressedTransitions.Add(h);
+    }
     var pos=OverflowBounds(width,height,center,edge,left,top,right,bottom);
     if(pos.Left!=box.Left||pos.Top!=box.Top)
      SetWindowPos(h,IntPtr.Zero,pos.Left,pos.Top,0,0,0x4215u);

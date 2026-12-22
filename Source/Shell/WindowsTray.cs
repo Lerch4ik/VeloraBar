@@ -368,6 +368,8 @@ internal sealed partial class Aura {
   watch.Start();
   var arrow=button.Content as FrameworkElement;
   Func<bool> valid=()=>!ending&&!b.closed&&!token.IsCancellationRequested&&bar==AuraShell.Taskbar()&&!windowsPanel&&card==null;
+  var suppressedTransitions=new System.Collections.Generic.HashSet<IntPtr>();
+  uint shellOwner=AuraShell.WindowOwner(bar);
   try{
    var layout=new AuraShell.OverflowLayout();
    Action<IntPtr> position=h=>{
@@ -388,7 +390,7 @@ internal sealed partial class Aura {
     if(!Replacing||!button.IsLoaded||!valid())return;
     var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
     var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
-    AuraShell.PositionHiddenOverflow(bar,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom);
+    AuraShell.PositionHiddenOverflow(bar,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,suppressedTransitions);
    };
    Func<bool> reveal=()=>{
     if(!Replacing)return false;
@@ -541,6 +543,7 @@ internal sealed partial class Aura {
   }
   finally{
    watch.Stop();
+   foreach(var h in suppressedTransitions)AuraShell.RestoreOverflowTransitions(h,shellOwner);
    button.Background=oldBrush;
    button.Foreground=oldForeground;
    button.ToolTip="Скрытые значки Windows · ПКМ — параметры панели задач";
