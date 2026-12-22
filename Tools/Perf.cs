@@ -72,7 +72,7 @@ internal sealed partial class Aura {
     if(opened){Pump(300);LogPerf("Native Explorer reachable "+AuraShell.TrayReachable(AuraShell.OpenOverflow(),d.Left,d.Top,d.Right,d.Bottom));AuraShell.CancelOverflow(AuraShell.OpenOverflow());Pump(300);}
     if(opened){
      try{
-      AuraShell.HidePrimary();Pump(240);
+      a.DismissTray(shell,AuraShell.OpenOverflow(),a.trayEpoch);Pump(400);AuraShell.HidePrimary();Pump(240);if(AuraShell.OpenOverflow()!=IntPtr.Zero)throw new Exception("tray not initially closed");
       a.demo=false;a.ready=true;a.armed=true;
       for(int cycle=0;cycle<2;cycle++){
        b.Btn("TrayArrow").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
