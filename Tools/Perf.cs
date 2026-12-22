@@ -66,6 +66,13 @@ internal sealed partial class Aura {
   if(shell!=IntPtr.Zero&&AuraShell.IsWindowVisible(shell)){
    using(var icon=new System.Windows.Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="VeloraBar tray check",Visible=true}){
     Pump(600);
+    var query=System.Threading.Tasks.Task.Run(()=>{
+     var root=System.Windows.Automation.AutomationElement.FromHandle(shell);
+     foreach(System.Windows.Automation.AutomationElement el in root.FindAll(System.Windows.Automation.TreeScope.Descendants,System.Windows.Automation.Condition.TrueCondition)){
+      var c=el.Current;LogPerf("UIA node "+c.ClassName+" / "+c.AutomationId+" / "+(c.ControlType==System.Windows.Automation.ControlType.Button?c.Name:""));
+     }
+    });
+    for(int k=0;k<80&&!query.IsCompleted;k++)Pump(20);
     var attempt=new TrayAttempt();
     bool opened=wait(a.TryOverflow(shell,System.Threading.CancellationToken.None,attempt,true));
     LogPerf("Native Explorer result "+opened+" "+attempt.Step);
