@@ -176,13 +176,52 @@ public class AuraDepth {
         windows[name]=w;
         return w;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flag);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    static IntPtr DesktopHost(){
+        var list=IconList();
+        return list==IntPtr.Zero?GetShellWindow():GetAncestor(list,2); // GA_ROOT
+    }
+    // Insert immediately above Explorer's desktop, without activating the clock
+    // or joining the topmost band. HWND_BOTTOM can end up behind WorkerW.
+    internal static IntPtr ClockAnchor(IntPtr desktop,IntPtr clock){
+        if(desktop==IntPtr.Zero)return new IntPtr(1);
+        var above=GetWindow(desktop,3); // GW_HWNDPREV
+        if(above==clock)return clock;
+        return above==IntPtr.Zero||(GetWindowLongW(above,-20)&8)!=0?new IntPtr(-2):above;
+    }
+    internal static void RepairLayer(IntPtr h,IntPtr desktop){
+        if(h==IntPtr.Zero||desktop==IntPtr.Zero)return;
+        if(IsIconic(h))ShowWindowAsync(h,4); // SW_SHOWNOACTIVATE
+        // Only raise a buried clock. Do not reorder healthy mirrored layers.
+        var next=desktop;
+        for(int i=0;i<128;i++){
+            next=GetWindow(next,2); // GW_HWNDNEXT
+            if(next==IntPtr.Zero)return;
+            if(next!=h)continue;
+            SetWindowPos(h,ClockAnchor(desktop,h),0,0,0,0,0x13);
+            return;
+        }
+    }
+    public static void RepairDesktop(){
+        if(clocks.Count+copies.Count==0)return;
+        var desktop=DesktopHost();
+        foreach(var w in clocks.Values)RepairLayer(new WindowInteropHelper(w).Handle,desktop);
+        foreach(var w in copies.Values)RepairLayer(new WindowInteropHelper(w).Handle,desktop);
+    }
     static void Place(Window w,FrameworkElement visual,System.Drawing.Rectangle screen,Rect box,double scale){
         int[] pos=AuraClockLayout.Pixels(screen.Left,screen.Top,screen.Width,screen.Height,
             box.X,box.Y,box.Width,box.Height,scale);
         if(!w.IsVisible)w.Show();
         // SetWindowPos consumes physical virtual-desktop coordinates, including negative origins.
         // Viewbox adjusts the WPF content to the receiving window's DPI.
-        SetWindowPos(new WindowInteropHelper(w).Handle,new IntPtr(1),pos[0],pos[1],pos[2],pos[3],0x10);
+        var h=new WindowInteropHelper(w).Handle;
+        var after=ClockAnchor(DesktopHost(),h);
+        if(!SetWindowPos(h,after,pos[0],pos[1],pos[2],pos[3],after==h?0x14u:0x10u))
+            SetWindowPos(h,IntPtr.Zero,pos[0],pos[1],pos[2],pos[3],0x14);
+        if(IsIconic(h))ShowWindowAsync(h,4);
         w.Content=new Viewbox{Stretch=Stretch.Uniform,Child=visual};
     }
     static void ClearDepth(){
@@ -345,10 +384,32 @@ public class AuraDepth {
         Get<CheckBox>("Guide").IsChecked=true; Preview();
         Get<TextBlock>("Hint").Text="Другая граница? В режиме «Контур» зажми Shift и щёлкни по нужному краю для повторного поиска.";
     }
+    internal static bool VisibleDigits(AuraDepthOptions options){
+        if(options.Ridge.Length<2)return true;
+        // Test the actual clipped glyphs, excluding the optional date.
+        bool date=options.Date;
+        try{
+            options.Date=false;
+            Rect bounds;
+            var block=DrawAt(options,H,out bounds);
+            block.Arrange(new Rect(bounds.Size));
+            int width=(int)Math.Ceiling(bounds.Width),height=(int)Math.Ceiling(bounds.Height);
+            var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            image.Render(block);
+            var pixels=new byte[width*height*4];
+            image.CopyPixels(pixels,width*4,0);
+            for(int i=3;i<pixels.Length;i+=4)if(pixels[i]>0)return true;
+            return false;
+        }finally{options.Date=date;}
+    }
     void Commit(string path,bool hide){
         try{
             var o=Read();
             o.Hidden=hide;
+            if(!hide&&!VisibleDigits(o)){
+                MessageBox.Show(dialog,"Контур полностью закрывает время. Подними часы выше или нажми «Стереть контур».","Часы на обоях");
+                return;
+            }
             if(!String.IsNullOrEmpty(path)){
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                 string temp=path+".tmp";
