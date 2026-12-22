@@ -408,6 +408,12 @@ internal sealed partial class Aura {
    bool reachable=false;
    for(int n=0;n<24&&valid();n++){
     var h=AuraShell.OpenOverflow();
+    // Classic Explorer can dismiss the first flyout while its owner is
+    // changing visibility. Reuse the initialized toolbar once, never toggle.
+    if(n==9&&h==IntPtr.Zero&&Replacing&&candidate!=IntPtr.Zero&&
+       !AuraShell.ModernOverflow(candidate)&&!AuraShell.TrayEscape()&&!AuraShell.TrayMouse()&&reveal()){
+     used=TrayRoute.Reveal;route="окно Проводника";
+    }
     if(h!=IntPtr.Zero&&button.IsLoaded){
      candidate=h;
      var d=b.d;
@@ -422,7 +428,7 @@ internal sealed partial class Aura {
    if(!valid())return;
    if(!reachable){
     routeBar=IntPtr.Zero;
-    trayStatus="окно недоступно · "+route+layout.Report;
+    trayStatus=(AuraShell.OpenOverflow()==IntPtr.Zero?"окно исчезло":"окно недоступно")+" · "+route+layout.Report;
     if(candidate!=IntPtr.Zero&&candidate==AuraShell.OpenOverflow())await DismissTray(bar,candidate,epoch);
     if(valid())OpenTrayBackup(b);
     return;
