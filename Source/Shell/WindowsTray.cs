@@ -31,10 +31,11 @@ internal sealed partial class Aura {
  sealed class TrayAttempt {
   internal volatile string Step="поиск кнопки";
   internal volatile bool sent,started;
-  internal int roots,nodes,normal,marked;
+  internal int roots,nodes,normal,marked,anchors,before,focusIndex;
+  internal bool requestedFocus;
   internal string match="";
   internal string Report(string title){
-   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем., "+normal+" системных кнопок, "+marked+" стрелок)":"")+". ":"";
+   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем., "+normal+" кноп., "+marked+" стрел., значков "+anchors+", до них "+before+", фокус "+focusIndex+")":"")+". ":"";
   }
  }
  static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result,bool structural=false){
@@ -55,6 +56,7 @@ internal sealed partial class Aura {
   // Never reuse a structural match without rechecking uniqueness.
   if(!structural){lastChevron=el;lastBar=bar;lastPid=pid;}
   if(prepare||AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
+  if(result.match=="Win+B"&&AuraNative.GetForegroundWindow()!=bar)return false;
   if(cancel.IsCancellationRequested)return false;
   result.Step="команда отправлена";result.sent=true;
   if(pattern is ExpandCollapsePattern)((ExpandCollapsePattern)pattern).Expand();
@@ -119,23 +121,56 @@ internal sealed partial class Aura {
   }
   return false;
  }
- static AutomationElement FindTrayButton(AutomationElement container,uint pid,CancellationToken cancel,TrayAttempt result){
-  // Count within one Explorer subtree, never across overlapping UIA roots.
-  var condition=new AndCondition(
+ static AutomationElement FindTrayButton(AutomationElement container,uint pid,CancellationToken cancel,TrayAttempt result,IntPtr focusHost=default(IntPtr)){
+  // Read both types in one UIA snapshot. Separate queries cannot preserve
+  // tree order when Explorer inserts or removes a notification icon.
+  var buttonType=new AndCondition(
    new PropertyCondition(AutomationElement.ClassNameProperty,"SystemTray.NormalButton"),
-   new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayIcon"),
-   new PropertyCondition(AutomationElement.ProcessIdProperty,(int)pid));
-  var candidates=container.FindAll(TreeScope.Descendants,condition);
+   new PropertyCondition(AutomationElement.AutomationIdProperty,"SystemTrayIcon"));
+  var items=container.FindAll(TreeScope.Descendants,new AndCondition(
+   new PropertyCondition(AutomationElement.ProcessIdProperty,(int)pid),
+   new OrCondition(buttonType,new PropertyCondition(AutomationElement.AutomationIdProperty,"NotifyItemIcon"),
+    new PropertyCondition(AutomationElement.ClassNameProperty,"SystemTray.NotifyIconView"))));
+  var candidates=new System.Collections.Generic.List<AutomationElement>();
+  int anchors=0,before=0;
+  foreach(AutomationElement item in items){
+   if(cancel.IsCancellationRequested)return null;
+   var info=item.Current;
+   if(!AuraShell.TrayButton(info.ClassName,info.AutomationId)){anchors++;continue;}
+   if(anchors==0)before++;
+   candidates.Add(item);
+  }
   if(candidates.Count==0||cancel.IsCancellationRequested)return null;
-  result.normal=candidates.Count;result.marked=0;
+  result.normal=candidates.Count;result.marked=0;result.anchors=anchors;result.before=before;
   if(candidates.Count==1){result.match="SystemTrayIcon";return candidates[0];}
   AutomationElement selected=null;
   foreach(AutomationElement button in candidates){
    if(cancel.IsCancellationRequested)return null;
    if(HasChevronMarker(button,pid,cancel)){selected=button;result.marked++;}
   }
-  if(result.marked!=1){result.Step="неоднозначный выбор";return null;}
-  result.match="символ стрелки";return selected;
+  if(result.marked==1){result.match="символ стрелки";return selected;}
+  if(result.marked==0&&anchors>0&&before==1){
+   result.match="перед значками";return candidates[0];
+  }
+  // With no pinned icons there may be no NotifyItemIcon. Only trust focus
+  // transferred by this click, on this taskbar and in the current candidate set.
+  if(result.marked==0&&result.requestedFocus&&focusHost!=IntPtr.Zero){
+   for(int poll=0;poll<5&&!cancel.IsCancellationRequested;poll++){
+    if(AuraNative.GetForegroundWindow()!=focusHost)break;
+    var el=AutomationElement.FocusedElement;
+    for(int depth=0;depth<4&&el!=null&&!cancel.IsCancellationRequested;depth++){
+     if(el.Current.ProcessId!=pid)break;
+     for(int i=0;i<candidates.Count;i++){
+      if(!Automation.Compare(el,candidates[i]))continue;
+      if(AuraNative.GetForegroundWindow()!=focusHost)return null;
+      result.focusIndex=i+1;result.match="Win+B";return candidates[i];
+     }
+     el=TreeWalker.RawViewWalker.GetParent(el);
+    }
+    if(poll<4)Thread.Sleep(16);
+   }
+  }
+  result.Step="неоднозначный выбор";return null;
  }
  static bool RequestOverflow(IntPtr bar,CancellationToken cancel,TrayAttempt result,bool prepare=false,bool focused=false){
   result.started=true;
@@ -186,7 +221,7 @@ internal sealed partial class Aura {
      if(pass==1){
       // Check the whole taskbar first. A bridge may expose only a subset.
       if(result.normal!=0)continue;
-      var candidate=FindTrayButton(container,pid,cancel,result);
+      var candidate=FindTrayButton(container,pid,cancel,result,focused?bar:IntPtr.Zero);
       if(candidate!=null&&OperateChevron(candidate,bar,pid,prepare,cancel,result,true))return true;
       continue;
      }
@@ -360,7 +395,10 @@ internal sealed partial class Aura {
         if(!AuraShell.TrayMasked(bar)||host.sent||focus.sent)break;
         bool focused=(pass==0)==(preferred==TrayRoute.Focus);
         if(focused){
-         if(AuraNative.GetForegroundWindow()!=bar&&!AuraNative.FocusNotificationArea(foreground))continue;
+         var currentForeground=AuraNative.GetForegroundWindow();
+         if(currentForeground!=foreground&&currentForeground!=bar)continue;
+         focus.requestedFocus=AuraNative.FocusNotificationArea(currentForeground);
+         if(!focus.requestedFocus&&currentForeground!=bar)continue;
          used=TrayRoute.Focus;
          for(int i=0;i<8&&valid()&&AuraNative.GetForegroundWindow()!=bar&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
          if(!valid())return;
