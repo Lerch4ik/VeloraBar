@@ -164,6 +164,18 @@ public static class AuraShell {
  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
  const int TransitionsForcedDisabled=3;
+ const int CloakWindow=13;
+ static IntPtr stagedOverflow;
+ internal static bool IsStagedOverflow(IntPtr h){return h!=IntPtr.Zero&&h==stagedOverflow;}
+ internal static void RevealStagedOverflow(uint owner){
+  var h=stagedOverflow;
+  if(h==IntPtr.Zero)return;
+  if(owner!=0&&WindowOwner(h)==owner){
+   int show=0;
+   if(DwmSetWindowAttribute(h,CloakWindow,ref show,4)!=0)return;
+  }
+  stagedOverflow=IntPtr.Zero;
+ }
  internal static void RestoreOverflowTransitions(IntPtr h,uint pid){
   if(WindowOwner(h)!=pid||pid==0)return;
   int enabled=0;
@@ -182,6 +194,13 @@ public static class AuraShell {
     if(WindowOwner(h)!=pid||IsWindowVisible(h)||!GetWindowRect(h,out box))continue;
     int width=box.Right-box.Left,height=box.Bottom-box.Top;
     if(width<16||height<16||width>right-left||height>bottom-top)continue;
+    // Explorer can reset the initial position as part of opening the XAML flyout.
+    // Keep an existing flyout out of composition until the opening loop moves it.
+    if(stagedOverflow==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland"){
+     int cloak=1,current;
+     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&
+        DwmSetWindowAttribute(h,CloakWindow,ref cloak,4)==0)stagedOverflow=h;
+    }
     int disabled;
     if(!suppressedTransitions.Contains(h)&&
        DwmGetWindowAttribute(h,TransitionsForcedDisabled,out disabled,4)==0&&disabled==0){
@@ -270,7 +289,7 @@ public static class AuraShell {
     int cloaked;Rect box;
     if(WindowOwner(h)!=pid||!IsWindowVisible(h)||!GetWindowRect(h,out box)||
        box.Right-box.Left<16||box.Bottom-box.Top<16)continue;
-    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)continue;
+    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0&&!(cloaked==1&&IsStagedOverflow(h)))continue;
     return h;
    }
   }

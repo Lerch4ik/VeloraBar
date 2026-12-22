@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.41.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.2.41.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.42.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.42.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {

@@ -485,6 +485,8 @@ internal sealed partial class Aura {
      candidate=h;
      var d=b.d;
      position(h);
+     // Give Explorer a dispatcher turn to apply the move before uncloaking.
+     if(n>=2&&AuraShell.IsStagedOverflow(h))AuraShell.RevealStagedOverflow(shellOwner);
      if(n>=2&&AuraShell.TrayReachable(h,d.Left,d.Top,d.Right,d.Bottom)){reachable=true;break;}
      if(n==5||n==15)AuraShell.RaiseOverflow(h);
     }
@@ -543,6 +545,7 @@ internal sealed partial class Aura {
   }
   finally{
    watch.Stop();
+   AuraShell.RevealStagedOverflow(shellOwner);
    foreach(var h in suppressedTransitions)AuraShell.RestoreOverflowTransitions(h,shellOwner);
    button.Background=oldBrush;
    button.Foreground=oldForeground;
