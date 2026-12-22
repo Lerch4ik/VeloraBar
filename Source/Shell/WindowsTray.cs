@@ -384,7 +384,18 @@ internal sealed partial class Aura {
    trayStatus="запрос к Проводнику";
    if(!valid())return;
    Func<bool> visible=()=>AuraShell.OpenOverflow()!=IntPtr.Zero;
-   Func<bool> reveal=()=>Replacing&&AuraShell.RevealOverflow(bar);
+   Action preparePosition=()=>{
+    if(!Replacing||!button.IsLoaded||!valid())return;
+    var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
+    var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
+    AuraShell.PositionHiddenOverflow(bar,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom);
+   };
+   Func<bool> reveal=()=>{
+    if(!Replacing)return false;
+    preparePosition();
+    return AuraShell.RevealOverflow(bar);
+   };
+   preparePosition();
    bool known=pid!=0&&pid==routePid&&bar==routeBar;
    bool opened=visible();
    if(!opened&&Replacing&&known&&preferred==TrayRoute.Reveal)
@@ -419,6 +430,7 @@ internal sealed partial class Aura {
          for(int i=0;i<8&&valid()&&AuraNative.GetForegroundWindow()!=bar&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
          if(!valid())return;
         }else used=TrayRoute.Host;
+        preparePosition();
         opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,focused?focus:host,true,focused);
        }
        if(!opened&&valid()&&!host.sent&&!focus.sent&&AuraShell.TrayMasked(bar)){
