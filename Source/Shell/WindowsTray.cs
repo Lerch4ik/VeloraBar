@@ -153,6 +153,33 @@ internal sealed partial class Aura {
    }finally{attempt.Cancel();}
   }
  }
+ static readonly SemaphoreSlim measureGate=new SemaphoreSlim(1);
+ static int[] MeasureTray(IntPtr popup,CancellationToken cancel){
+  if(!measureGate.Wait(0))return null;
+  try{
+   if(cancel.IsCancellationRequested||popup!=AuraShell.OpenOverflow()||!AuraShell.ModernOverflow(popup))return null;
+   var root=AutomationElement.FromHandle(popup);
+   var frame=root.Current.BoundingRectangle;
+   if(frame.IsEmpty)return null;
+   var cache=new CacheRequest{TreeFilter=Automation.RawViewCondition};
+   cache.Add(AutomationElement.BoundingRectangleProperty);
+   AutomationElementCollection icons;
+   using(cache.Activate())icons=root.FindAll(TreeScope.Descendants,new OrCondition(
+    new PropertyCondition(AutomationElement.ClassNameProperty,"SystemTray.NotifyIconView"),
+    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button)));
+   var starts=new System.Collections.Generic.SortedSet<int>();
+   foreach(AutomationElement icon in icons){
+    var box=icon.Cached.BoundingRectangle;
+    if(box.IsEmpty||box.Width<2||box.Height<12||box.Top<frame.Top-2||box.Top>=frame.Bottom||box.Left<frame.Left||box.Left>=frame.Right)continue;
+    starts.Add((int)Math.Round(box.Left-frame.Left));
+   }
+   if(starts.Count<2||starts.Count>8||cancel.IsCancellationRequested)return null;
+   int pitch=(int)Math.Round((starts.Max-starts.Min)/(double)(starts.Count-1));
+   int n=0;
+   foreach(int x in starts)if(Math.Abs(x-starts.Min-n++*pitch)>3)return null;
+   return new[]{starts.Min,starts.Max,pitch};
+  }catch(Exception){return null;}finally{measureGate.Release();}
+ }
  async void Overflow(Bar b){
   long clicked=life.ElapsedMilliseconds;
   if(trayCancel!=null){StopTray();return;}
@@ -191,16 +218,9 @@ internal sealed partial class Aura {
    var preferred=Replacing&&pid!=0&&pid==routePid&&bar==routeBar?lastRoute:TrayRoute.Direct;
    var used=TrayRoute.Direct;
    trayStatus="запрос к Проводнику";
-   bool opened=false,revealed=false;
+   bool opened=false;
    if(!valid())return;
-   // Only take this shortcut after Explorer's existing flyout has worked before.
-   if(preferred==TrayRoute.Reveal&&AuraShell.RevealOverflow(bar)){
-    revealed=true;
-    for(int i=0;i<12&&valid()&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
-    if(!valid())return;
-    opened=AuraShell.OpenOverflow()!=IntPtr.Zero;
-    if(opened)used=TrayRoute.Reveal;
-   }
+   // Invoke Explorer first so it rebuilds its XAML layout even after a fallback.
    bool preferHost=preferred==TrayRoute.Host||preferred==TrayRoute.Focus;
    if(!opened&&!preferHost)opened=await TryOverflow(bar,token,direct);
    if(!valid())return;
@@ -234,7 +254,7 @@ internal sealed partial class Aura {
     }
    }
    if(!valid())return;
-   if(!opened&&!revealed&&Replacing&&AuraShell.RevealOverflow(bar)){
+   if(!opened&&Replacing&&AuraShell.RevealOverflow(bar)){
     used=TrayRoute.Reveal;
     for(int i=0;i<12&&valid()&&AuraShell.OpenOverflow()==IntPtr.Zero;i++)await Task.Delay(12);
     if(!valid())return;
@@ -256,6 +276,8 @@ internal sealed partial class Aura {
    hadPopup=true;
    if(arrow!=null){arrow.RenderTransformOrigin=new Point(.5,.5);arrow.RenderTransform=new RotateTransform(180);}
    var layout=new AuraShell.OverflowLayout();
+   string openedStatus=trayStatus;
+   Task<int[]> measure=null;bool measured=false;
    int missing=0;IntPtr tracked=AuraShell.OpenOverflow();
    for(int i=0;valid();i++){
     var pop=AuraShell.OpenOverflow();
@@ -275,7 +297,15 @@ internal sealed partial class Aura {
      if((i<14||i%4==0)&&Replacing&&button.IsLoaded){
       var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
       var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;
+      if(!measured&&i>=9){
+       if(measure==null)measure=Task.Run(()=>MeasureTray(pop,token));
+       else if(measure.IsCompleted){
+        measured=true;var icons=measure.Result;
+        if(icons!=null)layout.SetIcons(icons);
+       }
+      }
       layout.Position(pop,(int)x.X,(int)edge.Y,d.Left,d.Top,d.Right,d.Bottom,life.ElapsedMilliseconds);
+      trayStatus=openedStatus+layout.Report;
      }
     }
     await Task.Delay(i<13||missing!=0?16:48);

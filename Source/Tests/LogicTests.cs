@@ -105,6 +105,9 @@ internal static class LogicTests {
   Check(AuraShell.OverflowWidth(210,62,120,210,1920)==210&&AuraShell.OverflowWidth(228,86,120,228,1920)==228&&AuraShell.OverflowWidth(260,60,120,260,1920)==260,"keep full columns and unknown grids");
   var laptopTray=AuraShell.OverflowBounds(260,62,1820,1000,0,0,1920,1080);
   Check(laptopTray.Right==1920&&laptopTray.Left==1660&&laptopTray.Bottom==1000,"reanchor expanded tray at right edge");
+  Check(AuraShell.IconWidth(228,61,6,206,50,1920)==262&&AuraShell.IconWidth(262,61,6,206,50,1920)==262,"measured clipped fifth button and stable full width");
+  Check(AuraShell.SingleRowWidth(228,61,120,1920)==261&&AuraShell.SingleRowWidth(228,62,120,1920)==262&&AuraShell.SingleRowWidth(212,62,120,1920)==212,"account for window border");
+  Check(AuraShell.IconWidth(228,61,6,206,50,240)==228&&AuraShell.IconWidth(228,61,6,206,0,1920)==228,"invalid cell or insufficient space");
   var trayLayout=new AuraShell.OverflowLayout();
   Check(!trayLayout.Settled(208,88,0)&&!trayLayout.Settled(208,101,160)&&!trayLayout.Settled(208,101,260)&&trayLayout.Settled(208,101,360),"wait for tray animation");
   Check(AuraShell.OverflowHeight(208,101,96,101,800)==128&&AuraShell.OverflowHeight(260,126,120,126,800)==160&&AuraShell.OverflowHeight(312,152,144,152,800)==192,"clipped third row at 100/125/150 percent");
