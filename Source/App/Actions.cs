@@ -195,9 +195,7 @@ internal sealed partial class Aura {
     if(a.editing)return;
     e.Handled=true;
     // Explorer can dismiss on mouse-down before Button.Click fires on release.
-    if(a.trayCancel!=null){
-     a.StopTray();
-    }else if(a.life.ElapsedMilliseconds-a.trayClosedAt>=100)a.Overflow(this);
+    a.Overflow(this);
    };
    Btn("TrayArrow").PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;Open("ms-settings:taskbar");};
    Click("Start",()=>{if(c.On("AuraStart")&&!a.windowsPanel){a.ToggleLauncher(this);return;}var result=AuraShell.ToggleStart(h,false,false);if(result!="Requested"&&result!="Closed")AuraNative.StartMenu();a.ShellChanged();});
