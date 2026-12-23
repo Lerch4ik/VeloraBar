@@ -1,0 +1,276 @@
+From 5851134cf60de362f97053b2337ff5de2fa6b0a2 Mon Sep 17 00:00:00 2001
+From: VeloraBar <163652303+Lerch4ik@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:59:24 +0000
+Subject: [PATCH] Add player volume controls (0.2.46)
+
+---
+ Docs/QuickStart.txt             |  5 ++++-
+ Docs/README.txt                 |  5 ++++-
+ Source/App/Actions.cs           |  5 +++++
+ Source/App/Core.cs              |  4 ++--
+ Source/App/Model.cs             |  4 ++--
+ Source/Audio/AudioMixer.cs      | 40 +++++++++++++++++++++++++++++++++
+ Source/Audio/Playback.cs        | 29 +++++++++++++++++++++++-
+ Source/UI/Panel.xaml            |  3 +++
+ Source/Updates/UpdatePackage.cs |  4 ++--
+ Tools/Setup.nsi                 |  4 ++--
+ 10 files changed, 92 insertions(+), 11 deletions(-)
+
+diff --git a/Docs/QuickStart.txt b/Docs/QuickStart.txt
+index 2f3ecfc..00e2733 100644
+--- a/Docs/QuickStart.txt
++++ b/Docs/QuickStart.txt
+@@ -1,4 +1,4 @@
+-VeloraBar   /   Windows 11 x64   /   0.2.45
++VeloraBar   /   Windows 11 x64   /   0.2.46
+ 
+ Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
+ Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
+@@ -8,6 +8,9 @@ VeloraBar   /   Windows 11 x64   /   0.2.45
+ Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
+ Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
+ 
++Что изменилось в 0.2.46
++• Громкость плеера: кнопка на панели и ползунок в окне плеера.
++
+ Что изменилось в 0.2.45
+ • Пункт «Открыть расположение» в меню приложений.
+ • Когда закреплений много, ряд занимает свободное место сбоку.
+diff --git a/Docs/README.txt b/Docs/README.txt
+index 5d556c1..25b2774 100644
+--- a/Docs/README.txt
++++ b/Docs/README.txt
+@@ -1,4 +1,4 @@
+-﻿VELORABAR   /   0.2.45   /   Windows 11 x64
++﻿VELORABAR   /   0.2.46   /   Windows 11 x64
+ 
+ Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
+ Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
+@@ -8,6 +8,9 @@
+ Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
+ Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
+ 
++Что изменилось в 0.2.46
++• Громкость плеера: кнопка на панели и ползунок в окне плеера.
++
+ Что изменилось в 0.2.45
+ • Пункт «Открыть расположение» в меню приложений.
+ • Когда закреплений много, ряд занимает свободное место сбоку.
+diff --git a/Source/App/Actions.cs b/Source/App/Actions.cs
+index d224618..adf863a 100644
+--- a/Source/App/Actions.cs
++++ b/Source/App/Actions.cs
+@@ -201,6 +201,11 @@ internal sealed partial class Aura {
+    Click("Start",()=>{if(c.On("AuraStart")&&!a.windowsPanel){a.ToggleLauncher(this);return;}var result=AuraShell.ToggleStart(h,false,false);if(result!="Requested"&&result!="Closed")AuraNative.StartMenu();a.ShellChanged();});
+    Click("Language",()=>a.ChangeLanguage(this));
+    Click("Media",()=>a.Player(E("Media")));Click("BarPlay",()=>a.Transport("play"));
++   Click("BarVolume",()=>a.VolumeCard(E("BarVolume")));
++   E("BarVolume").PreviewMouseWheel+=(s,e)=>{
++    e.Handled=true;int now=a.PlayerVolume(-1);
++    if(now>=0)a.PlayerVolume(Math.Max(0,Math.Min(100,now+(e.Delta>0?5:-5))));
++   };
+    Click("BarNext",()=>a.Transport("next"));Click("BarBack",()=>a.Transport("back"));
+    foreach(string id in new[]{"TrackLine","CompactLine"})E(id).PreviewMouseLeftButtonDown+=(s,e)=>{
+     var line=(FrameworkElement)s;
+diff --git a/Source/App/Core.cs b/Source/App/Core.cs
+index 952eac6..c6e8f66 100644
+--- a/Source/App/Core.cs
++++ b/Source/App/Core.cs
+@@ -14,8 +14,8 @@ using System.Windows.Threading;
+ using Microsoft.Win32;
+ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+-[assembly: System.Reflection.AssemblyVersion("0.2.45.0")]
+-[assembly: System.Reflection.AssemblyFileVersion("0.2.45.0")]
++[assembly: System.Reflection.AssemblyVersion("0.2.46.0")]
++[assembly: System.Reflection.AssemblyFileVersion("0.2.46.0")]
+ [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
+ 
+ internal sealed partial class Aura {
+diff --git a/Source/App/Model.cs b/Source/App/Model.cs
+index 9505020..c581c7b 100644
+--- a/Source/App/Model.cs
++++ b/Source/App/Model.cs
+@@ -8,7 +8,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+ internal sealed class Profile {
+  internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AuraDesktop");
+- internal static readonly string FileName=Path.Combine(Home,"settings173.json");
++ internal static readonly string FileName=Path.Combine(Home,"settings174.json");
+  internal static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=2097152,RecursionLimit=24};
+  internal Map data,options,studio;
+  internal static Map Sub(Map m,string key){
+@@ -171,7 +171,7 @@ internal sealed class Profile {
+   }
+  }
+  internal static Profile Load(){
+-  foreach(var file in new[]{FileName,FileName+".bak",Path.Combine(Home,"settings172.json"),Path.Combine(Home,"settings172.json.bak"),Path.Combine(Home,"settings171.json"),Path.Combine(Home,"settings171.json.bak"),Path.Combine(Home,"settings170.json"),Path.Combine(Home,"settings170.json.bak"),Path.Combine(Home,"settings169.json"),Path.Combine(Home,"settings169.json.bak"),Path.Combine(Home,"settings168.json"),Path.Combine(Home,"settings168.json.bak"),Path.Combine(Home,"settings167.json"),Path.Combine(Home,"settings167.json.bak"),Path.Combine(Home,"settings166.json"),Path.Combine(Home,"settings166.json.bak"),Path.Combine(Home,"settings165.json"),Path.Combine(Home,"settings165.json.bak"),Path.Combine(Home,"settings164.json"),Path.Combine(Home,"settings164.json.bak"),Path.Combine(Home,"settings163.json"),Path.Combine(Home,"settings163.json.bak"),Path.Combine(Home,"settings162.json"),Path.Combine(Home,"settings162.json.bak"),Path.Combine(Home,"settings161.json"),Path.Combine(Home,"settings161.json.bak"),Path.Combine(Home,"settings160.json"),Path.Combine(Home,"settings160.json.bak"),Path.Combine(Home,"settings159.json"),Path.Combine(Home,"settings159.json.bak"),Path.Combine(Home,"settings158.json"),Path.Combine(Home,"settings158.json.bak"),Path.Combine(Home,"settings157.json"),Path.Combine(Home,"settings157.json.bak"),Path.Combine(Home,"settings156.json"),Path.Combine(Home,"settings156.json.bak"),Path.Combine(Home,"settings155.json"),Path.Combine(Home,"settings155.json.bak"),Path.Combine(Home,"settings154.json"),Path.Combine(Home,"settings154.json.bak"),Path.Combine(Home,"settings153.json"),Path.Combine(Home,"settings153.json.bak"),Path.Combine(Home,"settings152.json"),Path.Combine(Home,"settings152.json.bak"),Path.Combine(Home,"settings151.json"),Path.Combine(Home,"settings151.json.bak"),Path.Combine(Home,"settings150.json"),Path.Combine(Home,"settings150.json.bak"),Path.Combine(Home,"settings149.json"),Path.Combine(Home,"settings149.json.bak"),Path.Combine(Home,"settings148.json"),Path.Combine(Home,"settings148.json.bak"),Path.Combine(Home,"settings147.json"),Path.Combine(Home,"settings147.json.bak"),Path.Combine(Home,"settings146.json"),Path.Combine(Home,"settings146.json.bak"),Path.Combine(Home,"settings145.json"),Path.Combine(Home,"settings145.json.bak"),Path.Combine(Home,"settings144.json"),Path.Combine(Home,"settings144.json.bak"),Path.Combine(Home,"settings143.json"),Path.Combine(Home,"settings143.json.bak"),Path.Combine(Home,"settings142.json"),Path.Combine(Home,"settings142.json.bak"),Path.Combine(Home,"settings141.json"),Path.Combine(Home,"settings141.json.bak"),Path.Combine(Home,"settings140.json"),Path.Combine(Home,"settings140.json.bak"),Path.Combine(Home,"settings139.json"),Path.Combine(Home,"settings139.json.bak"),Path.Combine(Home,"settings138.json"),Path.Combine(Home,"settings138.json.bak"),Path.Combine(Home,"settings137.json"),Path.Combine(Home,"settings137.json.bak"),Path.Combine(Home,"settings136.json"),Path.Combine(Home,"settings136.json.bak"),Path.Combine(Home,"settings135.json"),Path.Combine(Home,"settings135.json.bak"),Path.Combine(Home,"settings134.json"),Path.Combine(Home,"settings134.json.bak"),Path.Combine(Home,"settings133.json"),Path.Combine(Home,"settings133.json.bak"),Path.Combine(Home,"settings132.json"),Path.Combine(Home,"settings132.json.bak"),Path.Combine(Home,"settings131.json"),Path.Combine(Home,"settings131.json.bak"),Path.Combine(Home,"settings130.json"),Path.Combine(Home,"settings130.json.bak"),Path.Combine(Home,"settings129.json"),Path.Combine(Home,"settings129.json.bak"),Path.Combine(Home,"settings128.json"),Path.Combine(Home,"settings128.json.bak"),Path.Combine(Home,"settings127.json"),Path.Combine(Home,"settings127.json.bak"),Path.Combine(Home,"settings126.json"),Path.Combine(Home,"settings126.json.bak"),Path.Combine(Home,"settings125.json"),Path.Combine(Home,"settings125.json.bak"),Path.Combine(Home,"settings124.json"),Path.Combine(Home,"settings124.json.bak"),Path.Combine(Home,"settings123.json"),Path.Combine(Home,"settings123.json.bak"),Path.Combine(Home,"settings122.json"),Path.Combine(Home,"settings122.json.bak"),Path.Combine(Home,"settings121.json"),Path.Combine(Home,"settings121.json.bak"),Path.Combine(Home,"settings120.json"),Path.Combine(Home,"settings120.json.bak"),Path.Combine(Home,"settings119.json"),Path.Combine(Home,"settings119.json.bak"),Path.Combine(Home,"settings118.json"),Path.Combine(Home,"settings118.json.bak"),Path.Combine(Home,"settings117.json"),Path.Combine(Home,"settings117.json.bak"),Path.Combine(Home,"settings116.json"),Path.Combine(Home,"settings116.json.bak"),Path.Combine(Home,"settings115.json"),Path.Combine(Home,"settings115.json.bak"),Path.Combine(Home,"settings114.json"),Path.Combine(Home,"settings114.json.bak"),Path.Combine(Home,"settings113.json"),Path.Combine(Home,"settings113.json.bak"),Path.Combine(Home,"settings112.json"),Path.Combine(Home,"settings112.json.bak"),Path.Combine(Home,"settings111.json"),Path.Combine(Home,"settings111.json.bak"),Path.Combine(Home,"settings110.json"),Path.Combine(Home,"settings110.json.bak"),Path.Combine(Home,"settings109.json"),Path.Combine(Home,"settings109.json.bak"),Path.Combine(Home,"settings108.json"),Path.Combine(Home,"settings108.json.bak"),Path.Combine(Home,"settings107.json"),Path.Combine(Home,"settings107.json.bak"),Path.Combine(Home,"settings106.json"),Path.Combine(Home,"settings106.json.bak"),Path.Combine(Home,"settings105.json"),Path.Combine(Home,"settings105.json.bak"),Path.Combine(Home,"settings104.json"),Path.Combine(Home,"settings104.json.bak"),Path.Combine(Home,"settings103.json"),Path.Combine(Home,"settings103.json.bak"),Path.Combine(Home,"settings102.json"),Path.Combine(Home,"settings102.json.bak"),Path.Combine(Home,"settings101.json"),Path.Combine(Home,"settings101.json.bak"),Path.Combine(Home,"settings100.json"),Path.Combine(Home,"settings100.json.bak"),Path.Combine(Home,"settings99.json"),Path.Combine(Home,"settings99.json.bak"),Path.Combine(Home,"settings98.json"),Path.Combine(Home,"settings98.json.bak"),Path.Combine(Home,"settings.json"),Path.Combine(Home,"settings.json.bak")})
++  foreach(var file in new[]{FileName,FileName+".bak",Path.Combine(Home,"settings173.json"),Path.Combine(Home,"settings173.json.bak"),Path.Combine(Home,"settings172.json"),Path.Combine(Home,"settings172.json.bak"),Path.Combine(Home,"settings171.json"),Path.Combine(Home,"settings171.json.bak"),Path.Combine(Home,"settings170.json"),Path.Combine(Home,"settings170.json.bak"),Path.Combine(Home,"settings169.json"),Path.Combine(Home,"settings169.json.bak"),Path.Combine(Home,"settings168.json"),Path.Combine(Home,"settings168.json.bak"),Path.Combine(Home,"settings167.json"),Path.Combine(Home,"settings167.json.bak"),Path.Combine(Home,"settings166.json"),Path.Combine(Home,"settings166.json.bak"),Path.Combine(Home,"settings165.json"),Path.Combine(Home,"settings165.json.bak"),Path.Combine(Home,"settings164.json"),Path.Combine(Home,"settings164.json.bak"),Path.Combine(Home,"settings163.json"),Path.Combine(Home,"settings163.json.bak"),Path.Combine(Home,"settings162.json"),Path.Combine(Home,"settings162.json.bak"),Path.Combine(Home,"settings161.json"),Path.Combine(Home,"settings161.json.bak"),Path.Combine(Home,"settings160.json"),Path.Combine(Home,"settings160.json.bak"),Path.Combine(Home,"settings159.json"),Path.Combine(Home,"settings159.json.bak"),Path.Combine(Home,"settings158.json"),Path.Combine(Home,"settings158.json.bak"),Path.Combine(Home,"settings157.json"),Path.Combine(Home,"settings157.json.bak"),Path.Combine(Home,"settings156.json"),Path.Combine(Home,"settings156.json.bak"),Path.Combine(Home,"settings155.json"),Path.Combine(Home,"settings155.json.bak"),Path.Combine(Home,"settings154.json"),Path.Combine(Home,"settings154.json.bak"),Path.Combine(Home,"settings153.json"),Path.Combine(Home,"settings153.json.bak"),Path.Combine(Home,"settings152.json"),Path.Combine(Home,"settings152.json.bak"),Path.Combine(Home,"settings151.json"),Path.Combine(Home,"settings151.json.bak"),Path.Combine(Home,"settings150.json"),Path.Combine(Home,"settings150.json.bak"),Path.Combine(Home,"settings149.json"),Path.Combine(Home,"settings149.json.bak"),Path.Combine(Home,"settings148.json"),Path.Combine(Home,"settings148.json.bak"),Path.Combine(Home,"settings147.json"),Path.Combine(Home,"settings147.json.bak"),Path.Combine(Home,"settings146.json"),Path.Combine(Home,"settings146.json.bak"),Path.Combine(Home,"settings145.json"),Path.Combine(Home,"settings145.json.bak"),Path.Combine(Home,"settings144.json"),Path.Combine(Home,"settings144.json.bak"),Path.Combine(Home,"settings143.json"),Path.Combine(Home,"settings143.json.bak"),Path.Combine(Home,"settings142.json"),Path.Combine(Home,"settings142.json.bak"),Path.Combine(Home,"settings141.json"),Path.Combine(Home,"settings141.json.bak"),Path.Combine(Home,"settings140.json"),Path.Combine(Home,"settings140.json.bak"),Path.Combine(Home,"settings139.json"),Path.Combine(Home,"settings139.json.bak"),Path.Combine(Home,"settings138.json"),Path.Combine(Home,"settings138.json.bak"),Path.Combine(Home,"settings137.json"),Path.Combine(Home,"settings137.json.bak"),Path.Combine(Home,"settings136.json"),Path.Combine(Home,"settings136.json.bak"),Path.Combine(Home,"settings135.json"),Path.Combine(Home,"settings135.json.bak"),Path.Combine(Home,"settings134.json"),Path.Combine(Home,"settings134.json.bak"),Path.Combine(Home,"settings133.json"),Path.Combine(Home,"settings133.json.bak"),Path.Combine(Home,"settings132.json"),Path.Combine(Home,"settings132.json.bak"),Path.Combine(Home,"settings131.json"),Path.Combine(Home,"settings131.json.bak"),Path.Combine(Home,"settings130.json"),Path.Combine(Home,"settings130.json.bak"),Path.Combine(Home,"settings129.json"),Path.Combine(Home,"settings129.json.bak"),Path.Combine(Home,"settings128.json"),Path.Combine(Home,"settings128.json.bak"),Path.Combine(Home,"settings127.json"),Path.Combine(Home,"settings127.json.bak"),Path.Combine(Home,"settings126.json"),Path.Combine(Home,"settings126.json.bak"),Path.Combine(Home,"settings125.json"),Path.Combine(Home,"settings125.json.bak"),Path.Combine(Home,"settings124.json"),Path.Combine(Home,"settings124.json.bak"),Path.Combine(Home,"settings123.json"),Path.Combine(Home,"settings123.json.bak"),Path.Combine(Home,"settings122.json"),Path.Combine(Home,"settings122.json.bak"),Path.Combine(Home,"settings121.json"),Path.Combine(Home,"settings121.json.bak"),Path.Combine(Home,"settings120.json"),Path.Combine(Home,"settings120.json.bak"),Path.Combine(Home,"settings119.json"),Path.Combine(Home,"settings119.json.bak"),Path.Combine(Home,"settings118.json"),Path.Combine(Home,"settings118.json.bak"),Path.Combine(Home,"settings117.json"),Path.Combine(Home,"settings117.json.bak"),Path.Combine(Home,"settings116.json"),Path.Combine(Home,"settings116.json.bak"),Path.Combine(Home,"settings115.json"),Path.Combine(Home,"settings115.json.bak"),Path.Combine(Home,"settings114.json"),Path.Combine(Home,"settings114.json.bak"),Path.Combine(Home,"settings113.json"),Path.Combine(Home,"settings113.json.bak"),Path.Combine(Home,"settings112.json"),Path.Combine(Home,"settings112.json.bak"),Path.Combine(Home,"settings111.json"),Path.Combine(Home,"settings111.json.bak"),Path.Combine(Home,"settings110.json"),Path.Combine(Home,"settings110.json.bak"),Path.Combine(Home,"settings109.json"),Path.Combine(Home,"settings109.json.bak"),Path.Combine(Home,"settings108.json"),Path.Combine(Home,"settings108.json.bak"),Path.Combine(Home,"settings107.json"),Path.Combine(Home,"settings107.json.bak"),Path.Combine(Home,"settings106.json"),Path.Combine(Home,"settings106.json.bak"),Path.Combine(Home,"settings105.json"),Path.Combine(Home,"settings105.json.bak"),Path.Combine(Home,"settings104.json"),Path.Combine(Home,"settings104.json.bak"),Path.Combine(Home,"settings103.json"),Path.Combine(Home,"settings103.json.bak"),Path.Combine(Home,"settings102.json"),Path.Combine(Home,"settings102.json.bak"),Path.Combine(Home,"settings101.json"),Path.Combine(Home,"settings101.json.bak"),Path.Combine(Home,"settings100.json"),Path.Combine(Home,"settings100.json.bak"),Path.Combine(Home,"settings99.json"),Path.Combine(Home,"settings99.json.bak"),Path.Combine(Home,"settings98.json"),Path.Combine(Home,"settings98.json.bak"),Path.Combine(Home,"settings.json"),Path.Combine(Home,"settings.json.bak")})
+    if(File.Exists(file))try{return new Profile(File.ReadAllText(file));}catch{}
+   return new Profile("{}");
+  }
+diff --git a/Source/Audio/AudioMixer.cs b/Source/Audio/AudioMixer.cs
+index e329459..facfd50 100644
+--- a/Source/Audio/AudioMixer.cs
++++ b/Source/Audio/AudioMixer.cs
+@@ -1,4 +1,5 @@
+ ﻿using System;
++using System.Linq;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+ using System.Runtime.InteropServices;
+@@ -371,6 +372,45 @@ public static class AuraAudio {
+    return (int)Math.Round(level*100);
+   }finally{Release(output);}
+  }
++ // The media source id is an executable name or an app id ending in "!name".
++ public static bool MediaProcess(string source,string process){
++  if(String.IsNullOrEmpty(source)||String.IsNullOrEmpty(process))return false;
++  string name=source.Substring(Math.Max(source.LastIndexOf('!'),source.LastIndexOf('\\'))+1);
++  if(name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))name=name.Substring(0,name.Length-4);
++  // Firefox publishes a hash of its install folder.
++  if(name.Length==16&&name.All(Uri.IsHexDigit))name="firefox";
++  return String.Equals(name,process,StringComparison.OrdinalIgnoreCase);
++ }
++ // Sets the player's own volume when desired is 0..100; returns it, or -1 without a session.
++ public static int MediaVolume(string source,int desired){
++  IEnum audio=null;IDevice device=null;object manager=null;ISessions sessions=null;
++  try{
++   audio=(IEnum)new Enumerator();
++   if(audio.GetDefaultAudioEndpoint(0,1,out device)<0)return -1;
++   Guid id=typeof(IManager).GUID,context=Guid.Empty;
++   if(device.Activate(ref id,23,IntPtr.Zero,out manager)<0)return -1;
++   if(((IManager)manager).GetSessionEnumerator(out sessions)<0)return -1;
++   int count,result=-1;sessions.GetCount(out count);
++   for(int i=0;i<count;i++){
++    object session=null;
++    try{
++     if(sessions.GetSession(i,out session)<0)continue;
++     var control=(IControl)session;uint pid;int state;
++     if(control.GetState(out state)<0||state==2||control.GetProcessId(out pid)!=0||pid==0)continue;
++     using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))continue;
++     var volume=(IVolume)session;float level;
++     if(desired>=0){
++      Marshal.ThrowExceptionForHR(volume.SetMasterVolume(Math.Min(100,desired)/100f,ref context));
++      if(desired>0)volume.SetMute(false,ref context);
++     }
++     if(volume.GetMasterVolume(out level)>=0)result=Math.Max(result,(int)Math.Round(level*100));
++    }catch(ArgumentException){}catch(InvalidOperationException){}
++    finally{Release(session);}
++   }
++   return result;
++  }catch{return -1;}
++  finally{Release(sessions);Release(manager);Release(device);Release(audio);}
++ }
+  // Independent of the mixer. Match the executable path, including browser audio processes.
+  public static int AppSound(string path,int desired) {
+   if(String.IsNullOrEmpty(path))return -1;
+diff --git a/Source/Audio/Playback.cs b/Source/Audio/Playback.cs
+index 5e462bc..a3b9fcd 100644
+--- a/Source/Audio/Playback.cs
++++ b/Source/Audio/Playback.cs
+@@ -191,6 +191,19 @@ internal sealed partial class Aura {
+   HintButton(b,label);
+   return b;
+  }
++ int PlayerVolume(int desired){
++  try{return session==null?-1:AuraAudio.MediaVolume(session.SourceAppUserModelId,desired);}
++  catch(Exception ex){Log(ex);return -1;}
++ }
++ void VolumeCard(FrameworkElement target){
++  var list=Card(target,"Громкость плеера",260,()=>Settings(3));if(list==null)return;
++  var text=Single(list,"",13);text.Margin=new Thickness(2,4,2,6);
++  var slider=MediaSlider(list,card,"Громкость плеера",100);
++  int now=PlayerVolume(-1);
++  slider.IsEnabled=now>=0;slider.Value=Math.Max(0,now);
++  text.Text=now<0?"Не удалось найти звук этого плеера":now+"%";
++  slider.ValueChanged+=delegate{int set=PlayerVolume((int)Math.Round(slider.Value));if(set>=0)text.Text=set+"%";};
++ }
+  void Player(FrameworkElement target){
+   var list=Card(target,"Плеер",342,()=>Settings(3));if(list==null)return;
+   var host=card;
+@@ -222,6 +235,13 @@ internal sealed partial class Aura {
+   const string triangle="M1,0 L16,9 L1,18 Z",pause="M0,0 H5 V18 H0 Z M10,0 H15 V18 H10 Z";
+   var play=TransportButton(controls,"Воспроизвести","play",triangle,true);
+   var next=TransportButton(controls,"Следующий трек","next","M12,0 H14 V14 H12 Z M11,7 L0,0 V14 Z");
++  var loudness=Child(list,new StackPanel{Margin=new Thickness(2,4,2,4)});
++  var loudnessText=Single(loudness,"Громкость плеера",11);loudnessText.Opacity=.78;
++  var loudnessSlider=MediaSlider(loudness,host,"Громкость плеера",100);
++  int volumeNow=PlayerVolume(-1);
++  loudness.Visibility=V(volumeNow>=0);loudnessSlider.Value=Math.Max(0,volumeNow);
++  string volumeSource=session==null?null:session.SourceAppUserModelId;
++  loudnessSlider.ValueChanged+=delegate{PlayerVolume((int)Math.Round(loudnessSlider.Value));};
+   var links=Child(list,new StackPanel());
+   string linked=null;BitmapSource previous=null;bool dragging=false;string dragId=null;
+   Action seek=()=>{if(host==card&&dragId==mediaId&&seeking&&length>0)Transport("seek",slider.Value/slider.Maximum);};
+@@ -253,6 +273,12 @@ internal sealed partial class Aura {
+   playerCard=()=>{
+    if(host!=card)return;
+    bool loaded=session!=null||(checking&&track.Length>0);
++   // Another player took over: show its volume without writing the old value to it.
++   string source=session==null?null:session.SourceAppUserModelId;
++   if(source!=volumeSource){
++    volumeSource=source;int level=PlayerVolume(-1);
++    loudness.Visibility=V(level>=0);if(level>=0)loudnessSlider.Value=level;
++   }
+    status.Text=!loaded?"НЕТ ВОСПРОИЗВЕДЕНИЯ":playing?"СЕЙЧАС ИГРАЕТ":"ПАУЗА";
+    name.Text=track!=""?track:loaded?"Аудио":"Включи музыку";
+    name.ToolTip=track;by.Text=loaded?artist:"В любом плеере Windows";by.ToolTip=by.Text;
+@@ -299,8 +325,9 @@ internal sealed partial class Aura {
+    Txt("BarTitle").Text=a.track;Txt("BarArtist").Text=a.artist;
+    int size=mode==1?92:w.ActualWidth<1150?99:128;
+    E("BarDetails").Width=size;E("Media").Width=song&&mode!=2?size+44:34;
++   HintButton(Btn("BarVolume"),"Громкость плеера");
+    Show("BarDetails",song&&mode!=2);Show("BarArtist",mode==0&&!String.IsNullOrWhiteSpace(a.artist));
+-   foreach(string id in new[]{"BarBack","BarNext","BarPlay"})Show(id,song);
++   foreach(string id in new[]{"BarBack","BarNext","BarPlay","BarVolume"})Show(id,song);
+    Show("LevelBars",song&&a.MeterEnabled&&a.playing);
+    HintButton(Btn("BarPlay"),a.playing?"Пауза":"Воспроизвести");
+    Find<System.Windows.Shapes.Path>("PlaySymbol").Data=a.playing?pauseShape:playShape;
+diff --git a/Source/UI/Panel.xaml b/Source/UI/Panel.xaml
+index 89377b5..ff3bc8f 100644
+--- a/Source/UI/Panel.xaml
++++ b/Source/UI/Panel.xaml
+@@ -264,6 +264,9 @@
+               <Button Style="{StaticResource PlayerControl}" x:Name="BarNext" Visibility="Collapsed" Width="27" Height="28" ToolTip="Следующий трек" AutomationProperties.Name="Следующий трек">
+                 <Path Fill="#EEFFFFFF" Data="M10,0 H12 V12 H10 Z M9,6 L0,0 V12 Z"/>
+               </Button>
++              <Button Style="{StaticResource PlayerControl}" x:Name="BarVolume" Visibility="Collapsed" Width="27" Height="28" ToolTip="Громкость плеера" AutomationProperties.Name="Громкость плеера">
++                <TextBlock Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#EEFFFFFF"/>
++              </Button>
+             </StackPanel>
+             <Grid x:Name="CompactLine" Visibility="Collapsed" Height="6" VerticalAlignment="Bottom" Margin="42,0,18,0" Background="Transparent">
+               <Border Height="2" CornerRadius="1" Background="#38FFFFFF"/>
+diff --git a/Source/Updates/UpdatePackage.cs b/Source/Updates/UpdatePackage.cs
+index 7be7edc..340839a 100644
+--- a/Source/Updates/UpdatePackage.cs
++++ b/Source/Updates/UpdatePackage.cs
+@@ -12,8 +12,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+ internal sealed class UpdatePackage {
+  // Internal build IDs keep portable restart and profile migration independent of public tags.
+- internal const int Build=173;
+- internal const string CurrentVersion="0.2.45";
++ internal const int Build=174;
++ internal const string CurrentVersion="0.2.46";
+  internal const string Repo="Lerch4ik/VeloraBar";
+  const int Limit=16*1024*1024;
+  internal System.Version Version;
+diff --git a/Tools/Setup.nsi b/Tools/Setup.nsi
+index c0e46ff..eb7b0db 100644
+--- a/Tools/Setup.nsi
++++ b/Tools/Setup.nsi
+@@ -4,8 +4,8 @@ RequestExecutionLevel user
+ !include "FileFunc.nsh"
+ !include "LogicLib.nsh"
+ !include "x64.nsh"
+-!define VERSION "0.2.45"
+-VIProductVersion "0.2.45.0"
++!define VERSION "0.2.46"
++VIProductVersion "0.2.46.0"
+ VIAddVersionKey "ProductName" "VeloraBar"
+ VIAddVersionKey "FileDescription" "VeloraBar Setup"
+ VIAddVersionKey "FileVersion" "${VERSION}"
+-- 
+2.43.0
+
