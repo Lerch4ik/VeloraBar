@@ -6,7 +6,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - run: git apply VeloraBar-0.2.45.patch
+      - run: git apply VeloraBar-0.2.46.patch
       - run: .\Build.cmd
         shell: cmd
       - run: python Tools/package.py
@@ -15,7 +15,7 @@ jobs:
         shell: cmd
       - uses: actions/upload-artifact@v4
         with:
-          name: VeloraBar-0.2.45
+          name: VeloraBar-0.2.46
           path: |
             dist/VeloraBar-Portable.zip
             dist/VeloraBar-Setup.exe
