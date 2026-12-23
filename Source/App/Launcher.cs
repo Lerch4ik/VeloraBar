@@ -588,6 +588,7 @@ internal sealed partial class Aura {
      var app=resolve(entry);if(app==null)return;
      var pin=saved.FirstOrDefault(x=>SameApp(x,app));
      LaunchAction(ctx,"\uE8E5",entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
+     if(Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
      LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
       if(pin!=null)saved.RemoveAll(x=>SameApp(x,app));else AssignFolder(saved,app,"");
       commit();

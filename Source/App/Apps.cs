@@ -42,6 +42,27 @@ internal sealed partial class Aura {
   }catch{}
   return paths[path]=path;
  }
+ // Select the program's file in Explorer; packaged apps only expose their folder.
+ void Reveal(string launch){
+  try{
+   string path=launch??"";
+   const string apps=@"shell:AppsFolder\";
+   if(path.StartsWith(apps,StringComparison.OrdinalIgnoreCase)){
+    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+    dynamic entry=shell.NameSpace("shell:AppsFolder").ParseName(path.Substring(apps.Length));
+    path=entry.ExtendedProperty("System.Link.TargetParsingPath") as string;
+    if(String.IsNullOrEmpty(path))path=entry.ExtendedProperty("System.AppUserModel.PackageInstallPath") as string;
+   }else if(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
+    string target=Link(path);
+    if(File.Exists(target)||target.StartsWith(apps,StringComparison.OrdinalIgnoreCase)){
+     if(target!=path){Reveal(target);return;}
+    }
+   }
+   if(!String.IsNullOrEmpty(path)&&File.Exists(path))Open("explorer.exe","/select,\""+path+"\"");
+   else if(!String.IsNullOrEmpty(path)&&Directory.Exists(path))Open("explorer.exe","\""+path+"\"");
+   else Error("Windows не сообщает, где лежит это приложение.");
+  }catch(Exception e){Log(e);Error("Не удалось открыть расположение приложения.");}
+ }
  string PinKey(string path){return Profile.SafePin(path)?Profile.PinId(path,Link(path)):"";}
  void Tasks(bool force){
   if(drag!=null)return;
@@ -74,10 +95,13 @@ internal sealed partial class Aura {
    string path=AuraNative.ProcessPath(h),app=AuraNative.AppId(h);
    string id=Profile.WindowId(path,app,cls,row.Key,pinned);
    Item it;
+   if(!byId.ContainsKey(id))id=Profile.ShortcutMatch(id,byId.Keys)??id;
    if(!byId.TryGetValue(id,out it)){
+    // An unpinned Steam tile must launch and show Steam itself, not its helper.
+    if(id.EndsWith(@"\steam.exe")&&path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase))path=id;
     it=new Item{path=path,launch=path,package=app,id=id,name=row.Value,folder=""};items.Add(it);byId[id]=it;
    }
-   if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;
+   if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase)&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;
    it.windows.Add(h);
    current[row.Key]=owner;
    opened[row.Key]=it;
@@ -262,6 +286,7 @@ internal sealed partial class Aura {
    var it=(Item)btn.Tag;var menu=new ContextMenu();
    if(Profile.SafePin(it.launch)){
     Menu(menu,"Открыть новое окно",()=>Open(it.launch));
+    Menu(menu,"Открыть расположение",()=>a.Reveal(it.launch),"\uE838");
     Menu(menu,it.pin==null?"Закрепить":"Открепить",()=>a.Pin(it));
    }
    if(it.pin!=null){

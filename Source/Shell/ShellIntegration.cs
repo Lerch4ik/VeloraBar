@@ -164,15 +164,16 @@ public static class AuraShell {
  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
  const int TransitionsForcedDisabled=3;
- const int CloakWindow=13;
  static IntPtr stagedOverflow;
  internal static bool IsStagedOverflow(IntPtr h){return h!=IntPtr.Zero&&h==stagedOverflow;}
  internal static void RevealStagedOverflow(uint owner){
   var h=stagedOverflow;
   if(h==IntPtr.Zero)return;
   if(owner!=0&&WindowOwner(h)==owner){
-   int show=0;
-   if(DwmSetWindowAttribute(h,CloakWindow,ref show,4)!=0)return;
+   // Staging added the layered style, so removing it restores the original window.
+   int style=GetWindowLongW(h,-20);
+   SetWindowLongW(h,-20,style&~0x80000);
+   if((GetWindowLongW(h,-20)&0x80000)!=0)return;
   }
   stagedOverflow=IntPtr.Zero;
  }
@@ -197,9 +198,13 @@ public static class AuraShell {
     // Explorer can reset the initial position as part of opening the XAML flyout.
     // Keep an existing flyout out of composition until the opening loop moves it.
     if(stagedOverflow==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland"){
-     int cloak=1,current;
-     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&
-        DwmSetWindowAttribute(h,CloakWindow,ref cloak,4)==0)stagedOverflow=h;
+     // DWM cloaking is refused for another process's window; zero alpha is not.
+     int current,style=GetWindowLongW(h,-20);
+     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&(style&0x80000)==0){
+      SetWindowLongW(h,-20,style|0x80000);
+      if(SetLayeredWindowAttributes(h,0,0,2))stagedOverflow=h;
+      else SetWindowLongW(h,-20,style);
+     }
     }
     int disabled;
     if(!suppressedTransitions.Contains(h)&&
@@ -289,7 +294,7 @@ public static class AuraShell {
     int cloaked;Rect box;
     if(WindowOwner(h)!=pid||!IsWindowVisible(h)||!GetWindowRect(h,out box)||
        box.Right-box.Left<16||box.Bottom-box.Top<16)continue;
-    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0&&!(cloaked==1&&IsStagedOverflow(h)))continue;
+    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)continue;
     return h;
    }
   }

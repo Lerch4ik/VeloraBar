@@ -533,6 +533,11 @@ internal sealed partial class Aura {
    r.Measure(new Size(double.PositiveInfinity,height+20));
    double reserve=Math.Max(l.DesiredSize.Width,r.DesiredSize.Width);
    reserve=Math.Min(reserve,Math.Max(0,(available-130)/2));
+   // A crowded rail uses the free side space instead of staying centred and clipping Start.
+   var rail=Find<FrameworkElement>("AppRail");
+   rail.InvalidateMeasure();rail.Measure(new Size(double.PositiveInfinity,height+20));
+   if(rail.DesiredSize.Width>available-2*reserve)reserve=0;
+   rail.InvalidateMeasure();
    Find<ColumnDefinition>("LeftSpace").MinWidth=reserve;
    Find<ColumnDefinition>("RightSpace").MinWidth=reserve;
    Show("StartDivider",E("Apps").Visibility==Visibility.Visible&&E("Start").Visibility==Visibility.Visible&&Find<Panel>("Apps").Children.Count>0);

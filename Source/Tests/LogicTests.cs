@@ -249,6 +249,10 @@ internal static class LogicTests {
   Check(Profile.WindowId("","Test.App_123!App","",22,ids.Contains)==Profile.Id(custom),"package with unknown path");
   Check(Profile.WindowId("","","",23,ids.Contains)!=Profile.WindowId("","","",24,ids.Contains),"unknown windows kept separate");
   Check(Profile.Id(Profile.LinkTarget(@"D:\Client\Update.exe",@"--processStart ""Client.exe"""))==Profile.Id(@"D:\Client\app-1.0.17\Client.exe"),"versioned application");
+  Check(Profile.Id(@"D:\Steam\bin\cef\cef.win64\steamwebhelper.exe")==Profile.Id(@"D:\Steam\steam.exe"),"Steam helper");
+  Check(Profile.ShortcutMatch(@"d:\apps\tool.exe",new[]{@"c:\pins\tool (2).lnk"})==@"c:\pins\tool (2).lnk"&&
+   Profile.ShortcutMatch(@"d:\apps\other.exe",new[]{@"c:\pins\tool.lnk"})==null,"unresolved shortcut");
+  Check(Profile.Id(@"D:\Discord\phoenix-2.0.101989\Discord.exe")==Profile.Id(@"D:\Discord\Discord.exe"),"Discord phoenix folder");
   Check(Profile.Id(pinRoot+"Discord PTB.lnk")!=Profile.Id(@"D:\Discord\Update.exe"),"Discord variants");
   Check(AuraShell.IsTaskbarClass("Shell_TrayWnd")&&AuraShell.IsTaskbarClass("Shell_SecondaryTrayWnd")&&!AuraShell.IsTaskbarClass("TopLevelWindowForOverflowXamlIsland")&&!AuraShell.IsTaskbarClass("NotifyIconOverflowWindow")&&!AuraShell.IsTaskbarClass("Windows.UI.Core.CoreWindow"),"tray popup and Start excluded");
   Console.WriteLine("PASS: Explorer, Radeon, package and launcher aliases, divider order, taskbar classes and tray exclusions");
