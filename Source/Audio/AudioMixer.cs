@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -370,6 +371,45 @@ public static class AuraAudio {
    Marshal.ThrowExceptionForHR(device.GetMasterVolumeLevelScalar(out level));
    return (int)Math.Round(level*100);
   }finally{Release(output);}
+ }
+ // The media source id is an executable name or an app id ending in "!name".
+ public static bool MediaProcess(string source,string process){
+  if(String.IsNullOrEmpty(source)||String.IsNullOrEmpty(process))return false;
+  string name=source.Substring(Math.Max(source.LastIndexOf('!'),source.LastIndexOf('\\'))+1);
+  if(name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))name=name.Substring(0,name.Length-4);
+  // Firefox publishes a hash of its install folder.
+  if(name.Length==16&&name.All(Uri.IsHexDigit))name="firefox";
+  return String.Equals(name,process,StringComparison.OrdinalIgnoreCase);
+ }
+ // Sets the player's own volume when desired is 0..100; returns it, or -1 without a session.
+ public static int MediaVolume(string source,int desired){
+  IEnum audio=null;IDevice device=null;object manager=null;ISessions sessions=null;
+  try{
+   audio=(IEnum)new Enumerator();
+   if(audio.GetDefaultAudioEndpoint(0,1,out device)<0)return -1;
+   Guid id=typeof(IManager).GUID,context=Guid.Empty;
+   if(device.Activate(ref id,23,IntPtr.Zero,out manager)<0)return -1;
+   if(((IManager)manager).GetSessionEnumerator(out sessions)<0)return -1;
+   int count,result=-1;sessions.GetCount(out count);
+   for(int i=0;i<count;i++){
+    object session=null;
+    try{
+     if(sessions.GetSession(i,out session)<0)continue;
+     var control=(IControl)session;uint pid;int state;
+     if(control.GetState(out state)<0||state==2||control.GetProcessId(out pid)!=0||pid==0)continue;
+     using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))continue;
+     var volume=(IVolume)session;float level;
+     if(desired>=0){
+      Marshal.ThrowExceptionForHR(volume.SetMasterVolume(Math.Min(100,desired)/100f,ref context));
+      if(desired>0)volume.SetMute(false,ref context);
+     }
+     if(volume.GetMasterVolume(out level)>=0)result=Math.Max(result,(int)Math.Round(level*100));
+    }catch(ArgumentException){}catch(InvalidOperationException){}
+    finally{Release(session);}
+   }
+   return result;
+  }catch{return -1;}
+  finally{Release(sessions);Release(manager);Release(device);Release(audio);}
  }
  // Independent of the mixer. Match the executable path, including browser audio processes.
  public static int AppSound(string path,int desired) {

@@ -191,6 +191,19 @@ internal sealed partial class Aura {
   HintButton(b,label);
   return b;
  }
+ int PlayerVolume(int desired){
+  try{return session==null?-1:AuraAudio.MediaVolume(session.SourceAppUserModelId,desired);}
+  catch(Exception ex){Log(ex);return -1;}
+ }
+ void VolumeCard(FrameworkElement target){
+  var list=Card(target,"Громкость плеера",260,()=>Settings(3));if(list==null)return;
+  var text=Single(list,"",13);text.Margin=new Thickness(2,4,2,6);
+  var slider=MediaSlider(list,card,"Громкость плеера",100);
+  int now=PlayerVolume(-1);
+  slider.IsEnabled=now>=0;slider.Value=Math.Max(0,now);
+  text.Text=now<0?"Не удалось найти звук этого плеера":now+"%";
+  slider.ValueChanged+=delegate{int set=PlayerVolume((int)Math.Round(slider.Value));if(set>=0)text.Text=set+"%";};
+ }
  void Player(FrameworkElement target){
   var list=Card(target,"Плеер",342,()=>Settings(3));if(list==null)return;
   var host=card;
@@ -222,6 +235,13 @@ internal sealed partial class Aura {
   const string triangle="M1,0 L16,9 L1,18 Z",pause="M0,0 H5 V18 H0 Z M10,0 H15 V18 H10 Z";
   var play=TransportButton(controls,"Воспроизвести","play",triangle,true);
   var next=TransportButton(controls,"Следующий трек","next","M12,0 H14 V14 H12 Z M11,7 L0,0 V14 Z");
+  var loudness=Child(list,new StackPanel{Margin=new Thickness(2,4,2,4)});
+  var loudnessText=Single(loudness,"Громкость плеера",11);loudnessText.Opacity=.78;
+  var loudnessSlider=MediaSlider(loudness,host,"Громкость плеера",100);
+  int volumeNow=PlayerVolume(-1);
+  loudness.Visibility=V(volumeNow>=0);loudnessSlider.Value=Math.Max(0,volumeNow);
+  string volumeSource=session==null?null:session.SourceAppUserModelId;
+  loudnessSlider.ValueChanged+=delegate{PlayerVolume((int)Math.Round(loudnessSlider.Value));};
   var links=Child(list,new StackPanel());
   string linked=null;BitmapSource previous=null;bool dragging=false;string dragId=null;
   Action seek=()=>{if(host==card&&dragId==mediaId&&seeking&&length>0)Transport("seek",slider.Value/slider.Maximum);};
@@ -253,6 +273,12 @@ internal sealed partial class Aura {
   playerCard=()=>{
    if(host!=card)return;
    bool loaded=session!=null||(checking&&track.Length>0);
+   // Another player took over: show its volume without writing the old value to it.
+   string source=session==null?null:session.SourceAppUserModelId;
+   if(source!=volumeSource){
+    volumeSource=source;int level=PlayerVolume(-1);
+    loudness.Visibility=V(level>=0);if(level>=0)loudnessSlider.Value=level;
+   }
    status.Text=!loaded?"НЕТ ВОСПРОИЗВЕДЕНИЯ":playing?"СЕЙЧАС ИГРАЕТ":"ПАУЗА";
    name.Text=track!=""?track:loaded?"Аудио":"Включи музыку";
    name.ToolTip=track;by.Text=loaded?artist:"В любом плеере Windows";by.ToolTip=by.Text;
@@ -299,8 +325,9 @@ internal sealed partial class Aura {
    Txt("BarTitle").Text=a.track;Txt("BarArtist").Text=a.artist;
    int size=mode==1?92:w.ActualWidth<1150?99:128;
    E("BarDetails").Width=size;E("Media").Width=song&&mode!=2?size+44:34;
+   HintButton(Btn("BarVolume"),"Громкость плеера");
    Show("BarDetails",song&&mode!=2);Show("BarArtist",mode==0&&!String.IsNullOrWhiteSpace(a.artist));
-   foreach(string id in new[]{"BarBack","BarNext","BarPlay"})Show(id,song);
+   foreach(string id in new[]{"BarBack","BarNext","BarPlay","BarVolume"})Show(id,song);
    Show("LevelBars",song&&a.MeterEnabled&&a.playing);
    HintButton(Btn("BarPlay"),a.playing?"Пауза":"Воспроизвести");
    Find<System.Windows.Shapes.Path>("PlaySymbol").Data=a.playing?pauseShape:playShape;

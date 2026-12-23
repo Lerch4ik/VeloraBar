@@ -264,6 +264,9 @@
               <Button Style="{StaticResource PlayerControl}" x:Name="BarNext" Visibility="Collapsed" Width="27" Height="28" ToolTip="Следующий трек" AutomationProperties.Name="Следующий трек">
                 <Path Fill="#EEFFFFFF" Data="M10,0 H12 V12 H10 Z M9,6 L0,0 V12 Z"/>
               </Button>
+              <Button Style="{StaticResource PlayerControl}" x:Name="BarVolume" Visibility="Collapsed" Width="27" Height="28" ToolTip="Громкость плеера" AutomationProperties.Name="Громкость плеера">
+                <TextBlock Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#EEFFFFFF"/>
+              </Button>
             </StackPanel>
             <Grid x:Name="CompactLine" Visibility="Collapsed" Height="6" VerticalAlignment="Bottom" Margin="42,0,18,0" Background="Transparent">
               <Border Height="2" CornerRadius="1" Background="#38FFFFFF"/>

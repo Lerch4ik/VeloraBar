@@ -201,6 +201,11 @@ internal sealed partial class Aura {
    Click("Start",()=>{if(c.On("AuraStart")&&!a.windowsPanel){a.ToggleLauncher(this);return;}var result=AuraShell.ToggleStart(h,false,false);if(result!="Requested"&&result!="Closed")AuraNative.StartMenu();a.ShellChanged();});
    Click("Language",()=>a.ChangeLanguage(this));
    Click("Media",()=>a.Player(E("Media")));Click("BarPlay",()=>a.Transport("play"));
+   Click("BarVolume",()=>a.VolumeCard(E("BarVolume")));
+   E("BarVolume").PreviewMouseWheel+=(s,e)=>{
+    e.Handled=true;int now=a.PlayerVolume(-1);
+    if(now>=0)a.PlayerVolume(Math.Max(0,Math.Min(100,now+(e.Delta>0?5:-5))));
+   };
    Click("BarNext",()=>a.Transport("next"));Click("BarBack",()=>a.Transport("back"));
    foreach(string id in new[]{"TrackLine","CompactLine"})E(id).PreviewMouseLeftButtonDown+=(s,e)=>{
     var line=(FrameworkElement)s;
