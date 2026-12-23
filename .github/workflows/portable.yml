@@ -6,7 +6,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - run: git apply VeloraBar-0.2.44.patch
+      - run: git apply VeloraBar-0.2.45.patch
       - run: .\Build.cmd
         shell: cmd
       - run: python Tools/package.py
