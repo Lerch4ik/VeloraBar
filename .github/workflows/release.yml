@@ -19,6 +19,6 @@ jobs:
       - run: git add Source Docs Tools
       - run: git -c user.name=Lerch4ik -c user.email=163652303+Lerch4ik@users.noreply.github.com commit -m "VeloraBar 0.2.46"
       - run: git push
-      - run: gh release create v0.2.46 dist/VeloraBar-Setup.exe dist/VeloraBar-Portable.zip --target main --title "VeloraBar 0.2.46" --notes "Исправления значков Steam и Discord, трея и ряда закрепов. Новый пункт «Открыть расположение»." --latest
+      - run: gh release create v0.2.46 dist/VeloraBar-Setup.exe dist/VeloraBar-Portable.zip --target main --title "VeloraBar 0.2.46" --notes "Исправления значков Steam и Discord, трея и ряда закрепов. Новый пункт «Открыть расположение». Добавление редактирования громкости возле плеера." --latest
         env:
           GH_TOKEN: ${{ github.token }}
