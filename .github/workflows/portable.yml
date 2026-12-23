@@ -1,0 +1,21 @@
+name: Portable
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - run: git apply VeloraBar-0.2.44.patch
+      - run: .\Build.cmd
+        shell: cmd
+      - run: python Tools/package.py
+      - run: choco install nsis -y
+      - run: .\Tools\BuildSetup.cmd
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeloraBar-0.2.44
+          path: |
+            dist/VeloraBar-Portable.zip
+            dist/VeloraBar-Setup.exe
