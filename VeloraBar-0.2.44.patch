@@ -1,22 +1,23 @@
-From e447dfd59b0eab04add32796066dca7b423c3f1b Mon Sep 17 00:00:00 2001
+From 6708e5f9b1121b52eceda355abfa6f15eea08ea8 Mon Sep 17 00:00:00 2001
 From: VeloraBar <163652303+Lerch4ik@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 09:34:56 +0000
 Subject: [PATCH] Merge duplicate taskbar icons for Steam and unresolved
  shortcuts (0.2.44)
 
 ---
- Docs/QuickStart.txt             |  7 ++++++-
- Docs/README.txt                 |  7 ++++++-
- Source/App/Apps.cs              |  5 ++++-
- Source/App/Core.cs              |  4 ++--
- Source/App/Model.cs             | 22 ++++++++++++++++++----
- Source/Tests/LogicTests.cs      |  4 ++++
- Source/Updates/UpdatePackage.cs |  4 ++--
- Tools/Setup.nsi                 |  4 ++--
- 8 files changed, 44 insertions(+), 13 deletions(-)
+ Docs/QuickStart.txt              |  8 +++++++-
+ Docs/README.txt                  |  8 +++++++-
+ Source/App/Apps.cs               |  5 ++++-
+ Source/App/Core.cs               |  4 ++--
+ Source/App/Model.cs              | 22 ++++++++++++++++++----
+ Source/Shell/ShellIntegration.cs | 19 ++++++++++++-------
+ Source/Tests/LogicTests.cs       |  4 ++++
+ Source/Updates/UpdatePackage.cs  |  4 ++--
+ Tools/Setup.nsi                  |  4 ++--
+ 9 files changed, 58 insertions(+), 20 deletions(-)
 
 diff --git a/Docs/QuickStart.txt b/Docs/QuickStart.txt
-index c88c86a..6662f49 100644
+index c88c86a..9670729 100644
 --- a/Docs/QuickStart.txt
 +++ b/Docs/QuickStart.txt
 @@ -1,4 +1,4 @@
@@ -25,11 +26,12 @@ index c88c86a..6662f49 100644
  
  Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
  Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
-@@ -8,6 +8,11 @@ VeloraBar   /   Windows 11 x64   /   0.2.43
+@@ -8,6 +8,12 @@ VeloraBar   /   Windows 11 x64   /   0.2.43
  Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
  Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
  
 +Что изменилось в 0.2.44
++• Окно трея скрыто, пока не встанет на своё место.
 +• Discord из папки phoenix объединяется с закреплённым значком.
 +• Окна Steam объединяются с закреплённым значком Steam.
 +• Ярлык без читаемой цели объединяется с окном программы с тем же именем файла.
@@ -38,7 +40,7 @@ index c88c86a..6662f49 100644
  • При быстрых повторных кликах трей ждёт завершения закрытия и ещё 120 мс перед повторным открытием.
  • Клики за это время по-прежнему переключают отложенное открытие.
 diff --git a/Docs/README.txt b/Docs/README.txt
-index 048fe0d..a136bcc 100644
+index 048fe0d..edb84e5 100644
 --- a/Docs/README.txt
 +++ b/Docs/README.txt
 @@ -1,4 +1,4 @@
@@ -47,11 +49,12 @@ index 048fe0d..a136bcc 100644
  
  Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
  Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
-@@ -8,6 +8,11 @@
+@@ -8,6 +8,12 @@
  Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
  Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
  
 +Что изменилось в 0.2.44
++• Окно трея скрыто, пока не встанет на своё место.
 +• Discord из папки phoenix объединяется с закреплённым значком.
 +• Окна Steam объединяются с закреплённым значком Steam.
 +• Ярлык без читаемой цели объединяется с окном программы с тем же именем файла.
@@ -148,6 +151,56 @@ index f19e740..774cec4 100644
     if(File.Exists(file))try{return new Profile(File.ReadAllText(file));}catch{}
    return new Profile("{}");
   }
+diff --git a/Source/Shell/ShellIntegration.cs b/Source/Shell/ShellIntegration.cs
+index 8a3df47..5a4b085 100644
+--- a/Source/Shell/ShellIntegration.cs
++++ b/Source/Shell/ShellIntegration.cs
+@@ -164,15 +164,16 @@ public static class AuraShell {
+  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
+  const int TransitionsForcedDisabled=3;
+- const int CloakWindow=13;
+  static IntPtr stagedOverflow;
+  internal static bool IsStagedOverflow(IntPtr h){return h!=IntPtr.Zero&&h==stagedOverflow;}
+  internal static void RevealStagedOverflow(uint owner){
+   var h=stagedOverflow;
+   if(h==IntPtr.Zero)return;
+   if(owner!=0&&WindowOwner(h)==owner){
+-   int show=0;
+-   if(DwmSetWindowAttribute(h,CloakWindow,ref show,4)!=0)return;
++   // Staging added the layered style, so removing it restores the original window.
++   int style=GetWindowLongW(h,-20);
++   SetWindowLongW(h,-20,style&~0x80000);
++   if((GetWindowLongW(h,-20)&0x80000)!=0)return;
+   }
+   stagedOverflow=IntPtr.Zero;
+  }
+@@ -197,9 +198,13 @@ public static class AuraShell {
+     // Explorer can reset the initial position as part of opening the XAML flyout.
+     // Keep an existing flyout out of composition until the opening loop moves it.
+     if(stagedOverflow==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland"){
+-     int cloak=1,current;
+-     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&
+-        DwmSetWindowAttribute(h,CloakWindow,ref cloak,4)==0)stagedOverflow=h;
++     // DWM cloaking is refused for another process's window; zero alpha is not.
++     int current,style=GetWindowLongW(h,-20);
++     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&(style&0x80000)==0){
++      SetWindowLongW(h,-20,style|0x80000);
++      if(SetLayeredWindowAttributes(h,0,0,2))stagedOverflow=h;
++      else SetWindowLongW(h,-20,style);
++     }
+     }
+     int disabled;
+     if(!suppressedTransitions.Contains(h)&&
+@@ -289,7 +294,7 @@ public static class AuraShell {
+     int cloaked;Rect box;
+     if(WindowOwner(h)!=pid||!IsWindowVisible(h)||!GetWindowRect(h,out box)||
+        box.Right-box.Left<16||box.Bottom-box.Top<16)continue;
+-    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0&&!(cloaked==1&&IsStagedOverflow(h)))continue;
++    if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)continue;
+     return h;
+    }
+   }
 diff --git a/Source/Tests/LogicTests.cs b/Source/Tests/LogicTests.cs
 index 80d1ac2..e227173 100644
 --- a/Source/Tests/LogicTests.cs
