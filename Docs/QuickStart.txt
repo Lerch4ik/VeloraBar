@@ -1,4 +1,4 @@
-VeloraBar   /   Windows 11 x64   /   1.0.1
+VeloraBar   /   Windows 11 x64   /   1.0.2
 
 Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
 Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
@@ -7,6 +7,9 @@ VeloraBar   /   Windows 11 x64   /   1.0.1
 Вернуть панель Windows можно через настройки VeloraBar или Tools\Restore.cmd.
 Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
 Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
+
+Что изменилось в 1.0.2
+• Значок «Параметров» больше не пропадает.
 
 Что изменилось в 1.0.1
 • У «Параметров» и других встроенных приложений Windows свой значок на панели.

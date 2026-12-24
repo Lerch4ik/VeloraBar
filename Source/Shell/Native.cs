@@ -185,10 +185,36 @@ public class AuraNative {
  [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="FindWindowExW")]
  static extern IntPtr FindChild(IntPtr parent,IntPtr after,string cls,string title);
  static readonly Dictionary<IntPtr,string> hostedApps=new Dictionary<IntPtr,string>();
+ [StructLayout(LayoutKind.Sequential)] struct PropKey { public Guid fmtid; public uint pid; }
+ [StructLayout(LayoutKind.Sequential)] struct PropValue { public ushort vt,r1,r2,r3; public IntPtr value,extra; }
+ [ComImport,Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IWindowProperties {
+  [PreserveSig] int GetCount(out uint count);
+  [PreserveSig] int GetAt(uint index,out PropKey key);
+  [PreserveSig] int GetValue(ref PropKey key,out PropValue value);
+ }
+ [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr window,ref Guid iid,[MarshalAs(UnmanagedType.Interface)] out IWindowProperties store);
+ [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropValue value);
+ // The id stored on the window itself; present even while a packaged app is suspended.
+ static string WindowAppId(IntPtr window){
+  IWindowProperties store=null;
+  try{
+   Guid iid=typeof(IWindowProperties).GUID;
+   if(SHGetPropertyStoreForWindow(window,ref iid,out store)!=0||store==null)return "";
+   var key=new PropKey{fmtid=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),pid=5};
+   PropValue value;
+   if(store.GetValue(ref key,out value)!=0)return "";
+   try{return value.vt==31?Marshal.PtrToStringUni(value.value)??"":"";}
+   finally{PropVariantClear(ref value);}
+  }catch(COMException){return "";}
+  finally{if(store!=null)Marshal.ReleaseComObject(store);}
+ }
  public static string AppId(IntPtr window){
   string id=ProcessAppId(ProcessId(window));
   if(id!=""||WindowClass(window)!="ApplicationFrameWindow")return id;
-  // A packaged app's frame belongs to a host process; the app owns the child window.
+  // A packaged app's frame belongs to a host process.
+  id=WindowAppId(window);
+  if(id!="")return id;
   IntPtr child=FindChild(window,IntPtr.Zero,"Windows.UI.Core.CoreWindow",null);
   if(child!=IntPtr.Zero)id=ProcessAppId(ProcessId(child));
   lock(hostedApps){
