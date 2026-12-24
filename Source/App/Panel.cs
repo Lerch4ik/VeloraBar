@@ -534,9 +534,18 @@ internal sealed partial class Aura {
    double reserve=Math.Max(l.DesiredSize.Width,r.DesiredSize.Width);
    reserve=Math.Min(reserve,Math.Max(0,(available-130)/2));
    // A crowded rail uses the free side space instead of staying centred and clipping Start.
-   var rail=Find<FrameworkElement>("AppRail");
+   var rail=Find<Border>("AppRail");
+   rail.LayoutTransform=Transform.Identity;rail.Padding=new Thickness(14,20,14,0);
    rail.InvalidateMeasure();rail.Measure(new Size(double.PositiveInfinity,height+20));
-   if(rail.DesiredSize.Width>available-2*reserve)reserve=0;
+   double wanted=rail.DesiredSize.Width;
+   if(wanted>available-2*reserve)reserve=0;
+   // On narrow screens the icons shrink to fit; scrolling starts only below 60%.
+   double room=available-l.DesiredSize.Width-r.DesiredSize.Width;
+   if(reserve==0&&wanted>room&&room>0){
+    double shrink=Math.Max(.6,room/wanted);
+    rail.LayoutTransform=new ScaleTransform(shrink,shrink);
+    rail.Padding=new Thickness(14,20/shrink,14,0);
+   }
    rail.InvalidateMeasure();
    Find<ColumnDefinition>("LeftSpace").MinWidth=reserve;
    Find<ColumnDefinition>("RightSpace").MinWidth=reserve;
