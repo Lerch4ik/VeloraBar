@@ -99,6 +99,8 @@ internal sealed partial class Aura {
    if(!byId.TryGetValue(id,out it)){
     // An unpinned Steam tile must launch and show Steam itself, not its helper.
     if(id.EndsWith(@"\steam.exe")&&path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase))path=id;
+    // The frame host has only a generic icon; use the hosted app for icon and launch.
+    if(app!=""&&path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path=@"shell:AppsFolder\"+app;
     it=new Item{path=path,launch=path,package=app,id=id,name=row.Value,folder=""};items.Add(it);byId[id]=it;
    }
    if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase)&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;

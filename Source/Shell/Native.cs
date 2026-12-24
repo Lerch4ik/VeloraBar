@@ -182,8 +182,21 @@ public class AuraNative {
  public static void EnableDpi() { try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch(EntryPointNotFoundException){} }
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
  static extern int GetApplicationUserModelId(IntPtr process,ref uint length,StringBuilder id);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="FindWindowExW")]
+ static extern IntPtr FindChild(IntPtr parent,IntPtr after,string cls,string title);
+ static readonly Dictionary<IntPtr,string> hostedApps=new Dictionary<IntPtr,string>();
  public static string AppId(IntPtr window){
-  return ProcessAppId(ProcessId(window));
+  string id=ProcessAppId(ProcessId(window));
+  if(id!=""||WindowClass(window)!="ApplicationFrameWindow")return id;
+  // A packaged app's frame belongs to a host process; the app owns the child window.
+  IntPtr child=FindChild(window,IntPtr.Zero,"Windows.UI.Core.CoreWindow",null);
+  if(child!=IntPtr.Zero)id=ProcessAppId(ProcessId(child));
+  lock(hostedApps){
+   if(id!="")hostedApps[window]=id;
+   // The child is detached while the window is minimized.
+   else if(!hostedApps.TryGetValue(window,out id))id="";
+  }
+  return id;
  }
  static string ProcessAppId(uint pid){
   IntPtr process=OpenProcess(0x1000,false,pid);
