@@ -1,0 +1,166 @@
+From 821a6b7f42c3aad74dae8582e255e596c069c2b3 Mon Sep 17 00:00:00 2001
+From: VeloraBar <163652303+Lerch4ik@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:14:18 +0000
+Subject: [PATCH] Show hosted app icons for Windows frame windows (0.2.48)
+
+---
+ Docs/QuickStart.txt             |  5 ++++-
+ Docs/README.txt                 |  5 ++++-
+ Source/App/Apps.cs              |  2 ++
+ Source/App/Core.cs              |  4 ++--
+ Source/App/Model.cs             |  4 ++--
+ Source/Shell/Native.cs          | 15 ++++++++++++++-
+ Source/Updates/UpdatePackage.cs |  4 ++--
+ Tools/Setup.nsi                 |  4 ++--
+ 8 files changed, 32 insertions(+), 11 deletions(-)
+
+diff --git a/Docs/QuickStart.txt b/Docs/QuickStart.txt
+index fa788c7..2092d68 100644
+--- a/Docs/QuickStart.txt
++++ b/Docs/QuickStart.txt
+@@ -1,4 +1,4 @@
+-VeloraBar   /   Windows 11 x64   /   0.2.47
++VeloraBar   /   Windows 11 x64   /   0.2.48
+ 
+ Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
+ Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
+@@ -8,6 +8,9 @@ VeloraBar   /   Windows 11 x64   /   0.2.47
+ Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
+ Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
+ 
++Что изменилось в 0.2.48
++• У «Параметров» и других встроенных приложений Windows свой значок на панели.
++
+ Что изменилось в 0.2.47
+ • «Пуск» подхватывает приложения, закреплённые в стандартном «Пуске» Windows.
+ 
+diff --git a/Docs/README.txt b/Docs/README.txt
+index 181097c..13fb753 100644
+--- a/Docs/README.txt
++++ b/Docs/README.txt
+@@ -1,4 +1,4 @@
+-﻿VELORABAR   /   0.2.47   /   Windows 11 x64
++﻿VELORABAR   /   0.2.48   /   Windows 11 x64
+ 
+ Распакуй архив целиком. Запусти VeloraBar.exe без прав администратора.
+ Для предварительной проверки открой Tools\Check.cmd, для демонстрации — Tools\Demo.cmd.
+@@ -8,6 +8,9 @@
+ Настройки и часы хранятся в %LOCALAPPDATA%\AuraDesktop.
+ Инструкции и загрузки — https://github.com/Lerch4ik/VeloraBar
+ 
++Что изменилось в 0.2.48
++• У «Параметров» и других встроенных приложений Windows свой значок на панели.
++
+ Что изменилось в 0.2.47
+ • «Пуск» подхватывает приложения, закреплённые в стандартном «Пуске» Windows.
+ 
+diff --git a/Source/App/Apps.cs b/Source/App/Apps.cs
+index 64420ad..0f3344f 100644
+--- a/Source/App/Apps.cs
++++ b/Source/App/Apps.cs
+@@ -99,6 +99,8 @@ internal sealed partial class Aura {
+    if(!byId.TryGetValue(id,out it)){
+     // An unpinned Steam tile must launch and show Steam itself, not its helper.
+     if(id.EndsWith(@"\steam.exe")&&path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase))path=id;
++    // The frame host has only a generic icon; use the hosted app for icon and launch.
++    if(app!=""&&path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path=@"shell:AppsFolder\"+app;
+     it=new Item{path=path,launch=path,package=app,id=id,name=row.Value,folder=""};items.Add(it);byId[id]=it;
+    }
+    if(it.windows.Count==0&&path!=""&&!path.EndsWith(@"\steamwebhelper.exe",StringComparison.OrdinalIgnoreCase)&&!path.EndsWith(@"\ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))it.path=path;
+diff --git a/Source/App/Core.cs b/Source/App/Core.cs
+index bf2fe98..5b855bb 100644
+--- a/Source/App/Core.cs
++++ b/Source/App/Core.cs
+@@ -14,8 +14,8 @@ using System.Windows.Threading;
+ using Microsoft.Win32;
+ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+-[assembly: System.Reflection.AssemblyVersion("0.2.47.0")]
+-[assembly: System.Reflection.AssemblyFileVersion("0.2.47.0")]
++[assembly: System.Reflection.AssemblyVersion("0.2.48.0")]
++[assembly: System.Reflection.AssemblyFileVersion("0.2.48.0")]
+ [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
+ 
+ internal sealed partial class Aura {
+diff --git a/Source/App/Model.cs b/Source/App/Model.cs
+index b5c9c27..ffa542c 100644
+--- a/Source/App/Model.cs
++++ b/Source/App/Model.cs
+@@ -8,7 +8,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+ internal sealed class Profile {
+  internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AuraDesktop");
+- internal static readonly string FileName=Path.Combine(Home,"settings175.json");
++ internal static readonly string FileName=Path.Combine(Home,"settings176.json");
+  internal static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=2097152,RecursionLimit=24};
+  internal Map data,options,studio;
+  internal static Map Sub(Map m,string key){
+@@ -171,7 +171,7 @@ internal sealed class Profile {
+   }
+  }
+  internal static Profile Load(){
+-  foreach(var file in new[]{FileName,FileName+".bak",Path.Combine(Home,"settings174.json"),Path.Combine(Home,"settings174.json.bak"),Path.Combine(Home,"settings173.json"),Path.Combine(Home,"settings173.json.bak"),Path.Combine(Home,"settings172.json"),Path.Combine(Home,"settings172.json.bak"),Path.Combine(Home,"settings171.json"),Path.Combine(Home,"settings171.json.bak"),Path.Combine(Home,"settings170.json"),Path.Combine(Home,"settings170.json.bak"),Path.Combine(Home,"settings169.json"),Path.Combine(Home,"settings169.json.bak"),Path.Combine(Home,"settings168.json"),Path.Combine(Home,"settings168.json.bak"),Path.Combine(Home,"settings167.json"),Path.Combine(Home,"settings167.json.bak"),Path.Combine(Home,"settings166.json"),Path.Combine(Home,"settings166.json.bak"),Path.Combine(Home,"settings165.json"),Path.Combine(Home,"settings165.json.bak"),Path.Combine(Home,"settings164.json"),Path.Combine(Home,"settings164.json.bak"),Path.Combine(Home,"settings163.json"),Path.Combine(Home,"settings163.json.bak"),Path.Combine(Home,"settings162.json"),Path.Combine(Home,"settings162.json.bak"),Path.Combine(Home,"settings161.json"),Path.Combine(Home,"settings161.json.bak"),Path.Combine(Home,"settings160.json"),Path.Combine(Home,"settings160.json.bak"),Path.Combine(Home,"settings159.json"),Path.Combine(Home,"settings159.json.bak"),Path.Combine(Home,"settings158.json"),Path.Combine(Home,"settings158.json.bak"),Path.Combine(Home,"settings157.json"),Path.Combine(Home,"settings157.json.bak"),Path.Combine(Home,"settings156.json"),Path.Combine(Home,"settings156.json.bak"),Path.Combine(Home,"settings155.json"),Path.Combine(Home,"settings155.json.bak"),Path.Combine(Home,"settings154.json"),Path.Combine(Home,"settings154.json.bak"),Path.Combine(Home,"settings153.json"),Path.Combine(Home,"settings153.json.bak"),Path.Combine(Home,"settings152.json"),Path.Combine(Home,"settings152.json.bak"),Path.Combine(Home,"settings151.json"),Path.Combine(Home,"settings151.json.bak"),Path.Combine(Home,"settings150.json"),Path.Combine(Home,"settings150.json.bak"),Path.Combine(Home,"settings149.json"),Path.Combine(Home,"settings149.json.bak"),Path.Combine(Home,"settings148.json"),Path.Combine(Home,"settings148.json.bak"),Path.Combine(Home,"settings147.json"),Path.Combine(Home,"settings147.json.bak"),Path.Combine(Home,"settings146.json"),Path.Combine(Home,"settings146.json.bak"),Path.Combine(Home,"settings145.json"),Path.Combine(Home,"settings145.json.bak"),Path.Combine(Home,"settings144.json"),Path.Combine(Home,"settings144.json.bak"),Path.Combine(Home,"settings143.json"),Path.Combine(Home,"settings143.json.bak"),Path.Combine(Home,"settings142.json"),Path.Combine(Home,"settings142.json.bak"),Path.Combine(Home,"settings141.json"),Path.Combine(Home,"settings141.json.bak"),Path.Combine(Home,"settings140.json"),Path.Combine(Home,"settings140.json.bak"),Path.Combine(Home,"settings139.json"),Path.Combine(Home,"settings139.json.bak"),Path.Combine(Home,"settings138.json"),Path.Combine(Home,"settings138.json.bak"),Path.Combine(Home,"settings137.json"),Path.Combine(Home,"settings137.json.bak"),Path.Combine(Home,"settings136.json"),Path.Combine(Home,"settings136.json.bak"),Path.Combine(Home,"settings135.json"),Path.Combine(Home,"settings135.json.bak"),Path.Combine(Home,"settings134.json"),Path.Combine(Home,"settings134.json.bak"),Path.Combine(Home,"settings133.json"),Path.Combine(Home,"settings133.json.bak"),Path.Combine(Home,"settings132.json"),Path.Combine(Home,"settings132.json.bak"),Path.Combine(Home,"settings131.json"),Path.Combine(Home,"settings131.json.bak"),Path.Combine(Home,"settings130.json"),Path.Combine(Home,"settings130.json.bak"),Path.Combine(Home,"settings129.json"),Path.Combine(Home,"settings129.json.bak"),Path.Combine(Home,"settings128.json"),Path.Combine(Home,"settings128.json.bak"),Path.Combine(Home,"settings127.json"),Path.Combine(Home,"settings127.json.bak"),Path.Combine(Home,"settings126.json"),Path.Combine(Home,"settings126.json.bak"),Path.Combine(Home,"settings125.json"),Path.Combine(Home,"settings125.json.bak"),Path.Combine(Home,"settings124.json"),Path.Combine(Home,"settings124.json.bak"),Path.Combine(Home,"settings123.json"),Path.Combine(Home,"settings123.json.bak"),Path.Combine(Home,"settings122.json"),Path.Combine(Home,"settings122.json.bak"),Path.Combine(Home,"settings121.json"),Path.Combine(Home,"settings121.json.bak"),Path.Combine(Home,"settings120.json"),Path.Combine(Home,"settings120.json.bak"),Path.Combine(Home,"settings119.json"),Path.Combine(Home,"settings119.json.bak"),Path.Combine(Home,"settings118.json"),Path.Combine(Home,"settings118.json.bak"),Path.Combine(Home,"settings117.json"),Path.Combine(Home,"settings117.json.bak"),Path.Combine(Home,"settings116.json"),Path.Combine(Home,"settings116.json.bak"),Path.Combine(Home,"settings115.json"),Path.Combine(Home,"settings115.json.bak"),Path.Combine(Home,"settings114.json"),Path.Combine(Home,"settings114.json.bak"),Path.Combine(Home,"settings113.json"),Path.Combine(Home,"settings113.json.bak"),Path.Combine(Home,"settings112.json"),Path.Combine(Home,"settings112.json.bak"),Path.Combine(Home,"settings111.json"),Path.Combine(Home,"settings111.json.bak"),Path.Combine(Home,"settings110.json"),Path.Combine(Home,"settings110.json.bak"),Path.Combine(Home,"settings109.json"),Path.Combine(Home,"settings109.json.bak"),Path.Combine(Home,"settings108.json"),Path.Combine(Home,"settings108.json.bak"),Path.Combine(Home,"settings107.json"),Path.Combine(Home,"settings107.json.bak"),Path.Combine(Home,"settings106.json"),Path.Combine(Home,"settings106.json.bak"),Path.Combine(Home,"settings105.json"),Path.Combine(Home,"settings105.json.bak"),Path.Combine(Home,"settings104.json"),Path.Combine(Home,"settings104.json.bak"),Path.Combine(Home,"settings103.json"),Path.Combine(Home,"settings103.json.bak"),Path.Combine(Home,"settings102.json"),Path.Combine(Home,"settings102.json.bak"),Path.Combine(Home,"settings101.json"),Path.Combine(Home,"settings101.json.bak"),Path.Combine(Home,"settings100.json"),Path.Combine(Home,"settings100.json.bak"),Path.Combine(Home,"settings99.json"),Path.Combine(Home,"settings99.json.bak"),Path.Combine(Home,"settings98.json"),Path.Combine(Home,"settings98.json.bak"),Path.Combine(Home,"settings.json"),Path.Combine(Home,"settings.json.bak")})
++  foreach(var file in new[]{FileName,FileName+".bak",Path.Combine(Home,"settings175.json"),Path.Combine(Home,"settings175.json.bak"),Path.Combine(Home,"settings174.json"),Path.Combine(Home,"settings174.json.bak"),Path.Combine(Home,"settings173.json"),Path.Combine(Home,"settings173.json.bak"),Path.Combine(Home,"settings172.json"),Path.Combine(Home,"settings172.json.bak"),Path.Combine(Home,"settings171.json"),Path.Combine(Home,"settings171.json.bak"),Path.Combine(Home,"settings170.json"),Path.Combine(Home,"settings170.json.bak"),Path.Combine(Home,"settings169.json"),Path.Combine(Home,"settings169.json.bak"),Path.Combine(Home,"settings168.json"),Path.Combine(Home,"settings168.json.bak"),Path.Combine(Home,"settings167.json"),Path.Combine(Home,"settings167.json.bak"),Path.Combine(Home,"settings166.json"),Path.Combine(Home,"settings166.json.bak"),Path.Combine(Home,"settings165.json"),Path.Combine(Home,"settings165.json.bak"),Path.Combine(Home,"settings164.json"),Path.Combine(Home,"settings164.json.bak"),Path.Combine(Home,"settings163.json"),Path.Combine(Home,"settings163.json.bak"),Path.Combine(Home,"settings162.json"),Path.Combine(Home,"settings162.json.bak"),Path.Combine(Home,"settings161.json"),Path.Combine(Home,"settings161.json.bak"),Path.Combine(Home,"settings160.json"),Path.Combine(Home,"settings160.json.bak"),Path.Combine(Home,"settings159.json"),Path.Combine(Home,"settings159.json.bak"),Path.Combine(Home,"settings158.json"),Path.Combine(Home,"settings158.json.bak"),Path.Combine(Home,"settings157.json"),Path.Combine(Home,"settings157.json.bak"),Path.Combine(Home,"settings156.json"),Path.Combine(Home,"settings156.json.bak"),Path.Combine(Home,"settings155.json"),Path.Combine(Home,"settings155.json.bak"),Path.Combine(Home,"settings154.json"),Path.Combine(Home,"settings154.json.bak"),Path.Combine(Home,"settings153.json"),Path.Combine(Home,"settings153.json.bak"),Path.Combine(Home,"settings152.json"),Path.Combine(Home,"settings152.json.bak"),Path.Combine(Home,"settings151.json"),Path.Combine(Home,"settings151.json.bak"),Path.Combine(Home,"settings150.json"),Path.Combine(Home,"settings150.json.bak"),Path.Combine(Home,"settings149.json"),Path.Combine(Home,"settings149.json.bak"),Path.Combine(Home,"settings148.json"),Path.Combine(Home,"settings148.json.bak"),Path.Combine(Home,"settings147.json"),Path.Combine(Home,"settings147.json.bak"),Path.Combine(Home,"settings146.json"),Path.Combine(Home,"settings146.json.bak"),Path.Combine(Home,"settings145.json"),Path.Combine(Home,"settings145.json.bak"),Path.Combine(Home,"settings144.json"),Path.Combine(Home,"settings144.json.bak"),Path.Combine(Home,"settings143.json"),Path.Combine(Home,"settings143.json.bak"),Path.Combine(Home,"settings142.json"),Path.Combine(Home,"settings142.json.bak"),Path.Combine(Home,"settings141.json"),Path.Combine(Home,"settings141.json.bak"),Path.Combine(Home,"settings140.json"),Path.Combine(Home,"settings140.json.bak"),Path.Combine(Home,"settings139.json"),Path.Combine(Home,"settings139.json.bak"),Path.Combine(Home,"settings138.json"),Path.Combine(Home,"settings138.json.bak"),Path.Combine(Home,"settings137.json"),Path.Combine(Home,"settings137.json.bak"),Path.Combine(Home,"settings136.json"),Path.Combine(Home,"settings136.json.bak"),Path.Combine(Home,"settings135.json"),Path.Combine(Home,"settings135.json.bak"),Path.Combine(Home,"settings134.json"),Path.Combine(Home,"settings134.json.bak"),Path.Combine(Home,"settings133.json"),Path.Combine(Home,"settings133.json.bak"),Path.Combine(Home,"settings132.json"),Path.Combine(Home,"settings132.json.bak"),Path.Combine(Home,"settings131.json"),Path.Combine(Home,"settings131.json.bak"),Path.Combine(Home,"settings130.json"),Path.Combine(Home,"settings130.json.bak"),Path.Combine(Home,"settings129.json"),Path.Combine(Home,"settings129.json.bak"),Path.Combine(Home,"settings128.json"),Path.Combine(Home,"settings128.json.bak"),Path.Combine(Home,"settings127.json"),Path.Combine(Home,"settings127.json.bak"),Path.Combine(Home,"settings126.json"),Path.Combine(Home,"settings126.json.bak"),Path.Combine(Home,"settings125.json"),Path.Combine(Home,"settings125.json.bak"),Path.Combine(Home,"settings124.json"),Path.Combine(Home,"settings124.json.bak"),Path.Combine(Home,"settings123.json"),Path.Combine(Home,"settings123.json.bak"),Path.Combine(Home,"settings122.json"),Path.Combine(Home,"settings122.json.bak"),Path.Combine(Home,"settings121.json"),Path.Combine(Home,"settings121.json.bak"),Path.Combine(Home,"settings120.json"),Path.Combine(Home,"settings120.json.bak"),Path.Combine(Home,"settings119.json"),Path.Combine(Home,"settings119.json.bak"),Path.Combine(Home,"settings118.json"),Path.Combine(Home,"settings118.json.bak"),Path.Combine(Home,"settings117.json"),Path.Combine(Home,"settings117.json.bak"),Path.Combine(Home,"settings116.json"),Path.Combine(Home,"settings116.json.bak"),Path.Combine(Home,"settings115.json"),Path.Combine(Home,"settings115.json.bak"),Path.Combine(Home,"settings114.json"),Path.Combine(Home,"settings114.json.bak"),Path.Combine(Home,"settings113.json"),Path.Combine(Home,"settings113.json.bak"),Path.Combine(Home,"settings112.json"),Path.Combine(Home,"settings112.json.bak"),Path.Combine(Home,"settings111.json"),Path.Combine(Home,"settings111.json.bak"),Path.Combine(Home,"settings110.json"),Path.Combine(Home,"settings110.json.bak"),Path.Combine(Home,"settings109.json"),Path.Combine(Home,"settings109.json.bak"),Path.Combine(Home,"settings108.json"),Path.Combine(Home,"settings108.json.bak"),Path.Combine(Home,"settings107.json"),Path.Combine(Home,"settings107.json.bak"),Path.Combine(Home,"settings106.json"),Path.Combine(Home,"settings106.json.bak"),Path.Combine(Home,"settings105.json"),Path.Combine(Home,"settings105.json.bak"),Path.Combine(Home,"settings104.json"),Path.Combine(Home,"settings104.json.bak"),Path.Combine(Home,"settings103.json"),Path.Combine(Home,"settings103.json.bak"),Path.Combine(Home,"settings102.json"),Path.Combine(Home,"settings102.json.bak"),Path.Combine(Home,"settings101.json"),Path.Combine(Home,"settings101.json.bak"),Path.Combine(Home,"settings100.json"),Path.Combine(Home,"settings100.json.bak"),Path.Combine(Home,"settings99.json"),Path.Combine(Home,"settings99.json.bak"),Path.Combine(Home,"settings98.json"),Path.Combine(Home,"settings98.json.bak"),Path.Combine(Home,"settings.json"),Path.Combine(Home,"settings.json.bak")})
+    if(File.Exists(file))try{return new Profile(File.ReadAllText(file));}catch{}
+   return new Profile("{}");
+  }
+diff --git a/Source/Shell/Native.cs b/Source/Shell/Native.cs
+index db8c18c..5715e4a 100644
+--- a/Source/Shell/Native.cs
++++ b/Source/Shell/Native.cs
+@@ -182,8 +182,21 @@ public class AuraNative {
+  public static void EnableDpi() { try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch(EntryPointNotFoundException){} }
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+  static extern int GetApplicationUserModelId(IntPtr process,ref uint length,StringBuilder id);
++ [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="FindWindowExW")]
++ static extern IntPtr FindChild(IntPtr parent,IntPtr after,string cls,string title);
++ static readonly Dictionary<IntPtr,string> hostedApps=new Dictionary<IntPtr,string>();
+  public static string AppId(IntPtr window){
+-  return ProcessAppId(ProcessId(window));
++  string id=ProcessAppId(ProcessId(window));
++  if(id!=""||WindowClass(window)!="ApplicationFrameWindow")return id;
++  // A packaged app's frame belongs to a host process; the app owns the child window.
++  IntPtr child=FindChild(window,IntPtr.Zero,"Windows.UI.Core.CoreWindow",null);
++  if(child!=IntPtr.Zero)id=ProcessAppId(ProcessId(child));
++  lock(hostedApps){
++   if(id!="")hostedApps[window]=id;
++   // The child is detached while the window is minimized.
++   else if(!hostedApps.TryGetValue(window,out id))id="";
++  }
++  return id;
+  }
+  static string ProcessAppId(uint pid){
+   IntPtr process=OpenProcess(0x1000,false,pid);
+diff --git a/Source/Updates/UpdatePackage.cs b/Source/Updates/UpdatePackage.cs
+index 9f290fc..dafc024 100644
+--- a/Source/Updates/UpdatePackage.cs
++++ b/Source/Updates/UpdatePackage.cs
+@@ -12,8 +12,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
+ 
+ internal sealed class UpdatePackage {
+  // Internal build IDs keep portable restart and profile migration independent of public tags.
+- internal const int Build=175;
+- internal const string CurrentVersion="0.2.47";
++ internal const int Build=176;
++ internal const string CurrentVersion="0.2.48";
+  internal const string Repo="Lerch4ik/VeloraBar";
+  const int Limit=16*1024*1024;
+  internal System.Version Version;
+diff --git a/Tools/Setup.nsi b/Tools/Setup.nsi
+index 15303a8..4f2f901 100644
+--- a/Tools/Setup.nsi
++++ b/Tools/Setup.nsi
+@@ -4,8 +4,8 @@ RequestExecutionLevel user
+ !include "FileFunc.nsh"
+ !include "LogicLib.nsh"
+ !include "x64.nsh"
+-!define VERSION "0.2.47"
+-VIProductVersion "0.2.47.0"
++!define VERSION "0.2.48"
++VIProductVersion "0.2.48.0"
+ VIAddVersionKey "ProductName" "VeloraBar"
+ VIAddVersionKey "FileDescription" "VeloraBar Setup"
+ VIAddVersionKey "FileVersion" "${VERSION}"
+-- 
+2.43.0
+
