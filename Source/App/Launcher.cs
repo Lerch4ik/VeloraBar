@@ -181,6 +181,47 @@ internal sealed partial class Aura {
   }));
   worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();
  }
+ List<Entry> windowsStart;
+ Action importStart;
+ bool startSyncing;
+ long startSynced=-30000;
+ // Windows 11 lists its own Start pins through Export-StartLayout.
+ void SyncWindowsStart(){
+  if(checking||startSyncing||life.ElapsedMilliseconds-startSynced<30000)return;
+  startSyncing=true;
+  var worker=new Thread(new ThreadStart(delegate{
+   var found=new List<Entry>();
+   string file=Path.Combine(Path.GetTempPath(),"velorabar-start-"+Guid.NewGuid().ToString("N")+".json");
+   try{
+    var info=new System.Diagnostics.ProcessStartInfo("powershell.exe",
+     "-NoProfile -NonInteractive -Command \"Export-StartLayout -Path '"+file.Replace("'","''")+"'\""){UseShellExecute=false,CreateNoWindow=true};
+    using(var process=System.Diagnostics.Process.Start(info))
+     if(!process.WaitForExit(20000))process.Kill();
+    var layout=Profile.Json.DeserializeObject(File.ReadAllText(file)) as Map;
+    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+    dynamic apps=shell.NameSpace("shell:AppsFolder");
+    foreach(var item in Profile.List(layout,"pinnedList").OfType<Map>())try{
+     string path=Environment.ExpandEnvironmentVariables(Profile.Get(item,"desktopAppLink")),title="";
+     string id=Profile.Get(item,"packagedAppId");
+     if(id=="")id=Profile.Get(item,"desktopAppId");
+     if(path!="")title=Path.GetFileNameWithoutExtension(path);
+     else if(id!=""){
+      dynamic app=apps.ParseName(id);
+      if(app==null)continue;
+      title=app.Name;path=@"shell:AppsFolder\"+id;
+      if(!Profile.SafePin(path))path=app.ExtendedProperty("System.Link.TargetParsingPath") as string;
+     }
+     if(Profile.SafePin(path)&&!String.IsNullOrWhiteSpace(title))found.Add(new Entry{path=path,title=title});
+    }catch(Exception e){Log(e);}
+   }catch(Exception e){Log(e);}
+   finally{try{File.Delete(file);}catch{}}
+   Post(()=>{
+    startSyncing=false;startSynced=life.ElapsedMilliseconds;windowsStart=found;
+    if(importStart!=null)importStart();
+   });
+  }));
+  worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();
+ }
  void CloseLauncher(){if(launcher!=null)launcher.Close();}
  WinTap winTap;
  void ConfigureWin(){
@@ -357,6 +398,20 @@ internal sealed partial class Aura {
    p.data["launcherFolders"]=folders.ToArray();
    if(draft!=null)foreach(string k in new[]{"launcherPins","launcherFolders","launcherOrder"})draft.data[k]=p.data[k];
    Save();if(launcher==w)refreshLaunch();
+  };
+  // Each Windows pin is taken once, so unpinning it here stays in effect.
+  importStart=()=>{
+   if(launcher!=w||windowsStart==null)return;
+   var seen=Profile.List(p.data,"windowsStartSeen").OfType<string>().ToList();
+   var fresh=windowsStart.Where(x=>!seen.Contains(x.path.ToLowerInvariant())).ToList();
+   if(fresh.Count==0)return;
+   foreach(var app in fresh){
+    seen.Add(app.path.ToLowerInvariant());
+    if(!saved.Any(x=>SameApp(x,app)||String.Equals(x.title,app.title,StringComparison.CurrentCultureIgnoreCase)))saved.Add(app);
+   }
+   p.data["windowsStartSeen"]=seen.ToArray();
+   if(draft!=null)draft.data["windowsStartSeen"]=p.data["windowsStartSeen"];
+   commit();
   };
   finish=()=>{
    foreach(var target in picked)AssignFolder(saved,target,folder);
@@ -759,13 +814,13 @@ internal sealed partial class Aura {
   input.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(choosing)finish();else run(first);}else if(e.Key==Key.Down){e.Handled=true;scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}};
   w.Closed+=delegate{
    if(launcher!=w)return;
-   launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;launchImages.Clear();
+   launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;importStart=null;launchImages.Clear();
    if(!b.closed&&!ending){b.Btn("Start").ClearValue(Control.BackgroundProperty);b.Wings();Defer("После Пуска VeloraBar",40,UpdateActive,true);}
   };
   w.Deactivated+=delegate{Defer("Скрыть Пуск VeloraBar",125,()=>{
    if(launcher==w&&!w.IsActive)CloseLauncher();
   },true);};
-  if(!checking)IndexLaunch();
+  if(!checking){IndexLaunch();Post(()=>{if(importStart!=null)importStart();});SyncWindowsStart();}
   else{
    folders.Clear();folders.Add("Проверка");
    saved.Clear();order.Clear();
