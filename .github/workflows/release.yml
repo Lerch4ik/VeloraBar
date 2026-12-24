@@ -8,7 +8,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - run: git apply VeloraBar-0.2.47.patch
+      - run: git apply VeloraBar-1.0.1.patch
       - run: .\Build.cmd
         shell: cmd
       - run: python Tools/package.py
@@ -17,8 +17,8 @@ jobs:
         shell: cmd
       - run: git rm -q "*.patch"
       - run: git add Source Docs Tools
-      - run: git -c user.name=Lerch4ik -c user.email=163652303+Lerch4ik@users.noreply.github.com commit -m "VeloraBar 0.2.47"
+      - run: git -c user.name=Lerch4ik -c user.email=163652303+Lerch4ik@users.noreply.github.com commit -m "VeloraBar 1.0.1"
       - run: git push
-      - run: gh release create v0.2.47 dist/VeloraBar-Setup.exe dist/VeloraBar-Portable.zip --target main --title "VeloraBar 0.2.47" --notes "Исправления значков Steam и Discord, трея и ряда закрепов. Новый пункт «Открыть расположение». Добавление редактирования громкости возле плеера." --latest
+      - run: gh release create v1.0.1 dist/VeloraBar-Setup.exe dist/VeloraBar-Portable.zip --target main --title "VeloraBar 1.0.1" --notes "Исправления значков Steam и Discord, трея и ряда закрепов. Новый пункт «Открыть расположение». Добавление редактирования громкости возле плеера." --latest
         env:
           GH_TOKEN: ${{ github.token }}
