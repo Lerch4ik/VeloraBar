@@ -831,7 +831,7 @@ internal sealed partial class Aura {
   // Resolve the anchor once. Layout changes during activation must not move the first frame.
   b.w.UpdateLayout();
   var startButton=b.Btn("Start");
-  int startCenter=startButton.IsVisible?(int)startButton.PointToScreen(new Point(startButton.ActualWidth/2,0)).X:area.Left+area.Width/2;
+  int startCenter=!p.On("LauncherCentered")&&startButton.IsVisible?(int)startButton.PointToScreen(new Point(startButton.ActualWidth/2,0)).X:area.Left+area.Width/2;
   var initial=StartBounds(area.Left,area.Right,floor,startCenter,width,height,scale);
   w.Left=initial[0]/scale;w.Top=initial[1]/scale;
   var handle=new WindowInteropHelper(w).EnsureHandle();
