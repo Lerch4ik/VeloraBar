@@ -192,6 +192,7 @@ internal sealed partial class Aura {
   devices["gamepad"]=new Device{Key="gamepad",Name="GameSir",Source="2,4 ГГц",Value=62,Updated=lastScan};
   devices["buds"]=new Device{Key="buds",Name="Studio Buds",Source="Bluetooth LE",Value=87,Updated=lastScan};
   BatteryCard(bar.Btn("Devices"));card.Show();card.UpdateLayout();
+  Shot(card,"battery");
   if(deviceList.Children.Count!=4||card.ActualHeight>475||!Inspect<TextBlock>(card).Any(t=>t.Text.Contains("Низкий заряд")))
    throw new InvalidDataException("Список устройств");
   accessories["demo"]=new Accessory{Id="demo",Name="Клавиатура",Address="00abcd010203",Ble=true};
@@ -201,6 +202,7 @@ internal sealed partial class Aura {
   DrawDevices();
   if(devices.ContainsKey("bt:00abcd010203")||deviceList.Children.Count!=5)throw new InvalidDataException("Дублирование заряда");
   devices.Clear();accessories.Clear();DrawDevices();card.UpdateLayout();
+  Shot(card,"battery-empty");
   if(!Inspect<TextBlock>(card).Any(t=>t.Text=="Пока нет данных о заряде"))throw new InvalidDataException("Пустой список");
   CloseCard();
   foreach(bool mobile in new[]{false,true}){
