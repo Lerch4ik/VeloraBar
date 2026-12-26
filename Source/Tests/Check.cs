@@ -210,7 +210,7 @@ internal sealed partial class Aura {
    double gap=fill.TranslatePoint(new Point(),artist).Y-artist.ActualHeight;
    if(gap<3||artist.ActualHeight<12||Math.Abs(fill.ActualWidth-width)>1||
       fill.TranslatePoint(new Point(0,fill.ActualHeight),capsule).Y>capsule.ActualHeight-1)
-    throw new InvalidDataException("Плеер · отступ линии воспроизведения");
+    throw new InvalidDataException("Player gap "+gap+" artist "+artist.ActualHeight+" width "+fill.ActualWidth+"/"+width+" bottom "+fill.TranslatePoint(new Point(0,fill.ActualHeight),capsule).Y+"/"+capsule.ActualHeight);
   }
   panel.Music();host.Progress();
   string report=host.TestUI(panel);
