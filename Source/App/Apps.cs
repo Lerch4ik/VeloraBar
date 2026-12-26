@@ -157,14 +157,15 @@ internal sealed partial class Aura {
    try{
     var size=BitmapSizeOptions.FromWidthAndHeight(48,48);
     var bmp=r.Bitmap!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHBitmap(r.Bitmap,IntPtr.Zero,Int32Rect.Empty,size):r.Icon!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHIcon(r.Icon,Int32Rect.Empty,size):null;
-    if(bmp==null)continue;bmp.Freeze();
+    if(bmp==null){ArtworkUnavailable(r.Key);continue;}
+    bmp.Freeze();
     if(r.Key.StartsWith("launch:")){LaunchIcon(r.Key,bmp);continue;}
     icons[r.Key]=bmp;
     Action<BitmapSource> render;
     if(mixerImages.TryGetValue(r.Key,out render))render(bmp);
     foreach(var bar in bars)bar.Icon(r.Key,bmp);
     if(peek!=null&&peek.ItemId==r.Key)peek.Icon(bmp);
-   }catch(Exception e){Log(e);}
+   }catch(Exception e){ArtworkUnavailable(r.Key);Log(e);}
   }
  }
  void Pin(Item it,string folder=null){

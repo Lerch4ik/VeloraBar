@@ -47,6 +47,23 @@ internal sealed partial class Aura {
     if(((Image)boxes[i].Children[1]).Source==null||boxes[i].Children[0].Visibility==Visibility.Visible)
      throw new InvalidDataException("Empty tile "+i+" / "+paths[i]+" pending "+probe.pending.Count);
    }
+   string delayed=Path.Combine(dir.FullName,"Поздний ярлык.lnk");
+   var late=new Grid{Width=36,Height=36};
+   probe.LaunchImage(late,new Entry{path=delayed,title="Позже"});
+   timer.Restart();
+   while(probe.failedArtwork.Count==0&&timer.ElapsedMilliseconds<4000){
+    System.Threading.Thread.Sleep(10);probe.CollectIcons();
+   }
+   if(probe.failedArtwork.Count!=1)throw new InvalidDataException("No retry scheduled");
+   File.Copy(paths[2],delayed);
+   while(((Image)late.Children[1]).Source==null&&timer.ElapsedMilliseconds<6000){
+    System.Threading.Thread.Sleep(20);
+    ui.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));
+    probe.CollectIcons();
+   }
+   if(((Image)late.Children[1]).Source==null||probe.failedArtwork.Count!=0)
+    throw new InvalidDataException("Delayed artwork missing");
+   Console.WriteLine("PASS: automatically recovered artwork after shortcut became available");
    Console.WriteLine("PASS: "+boxes.Count+" launcher images through native workers, WPF bindings, game icon and Unicode shortcuts");
   }finally{dir.Delete(true);}
  }

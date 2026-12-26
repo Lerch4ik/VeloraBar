@@ -62,12 +62,14 @@ internal sealed partial class Aura {
  }
  internal static void LoadArtwork(AuraNative.IconResult result,string path,int size){
   if(String.IsNullOrEmpty(path))return;
+  if(!path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)&&!File.Exists(path))return;
   string target=null;
   try{result.Icon=ShortcutIcon(path,out target);}catch{}
   if(result.Icon!=IntPtr.Zero)return;
   try{result.Bitmap=AuraNative.FileBitmap(path,size);}catch{}
   if(result.Bitmap!=IntPtr.Zero)return;
-  if(!Profile.SafePin(target))target=path;
+  if(!Profile.SafePin(target)||(!target.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)&&
+     new DriveInfo(target.Substring(0,3)).DriveType!=DriveType.Fixed))target=path;
   if(target!=path)try{result.Bitmap=AuraNative.FileBitmap(target,size);}catch{}
   if(result.Bitmap!=IntPtr.Zero)return;
   if(target.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))

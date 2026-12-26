@@ -53,6 +53,22 @@ internal sealed partial class Aura {
   long stamp=!String.IsNullOrEmpty(path)&&launchIndex!=null&&launchIndex.files.TryGetValue(path,out entry)?entry.stamp:0;
   return "launch:"+stamp+":"+path;
  }
+ readonly Dictionary<string,string> failedArtwork=new Dictionary<string,string>();
+ readonly HashSet<string> retriedArtwork=new HashSet<string>();
+ void ArtworkUnavailable(string key){
+  List<Image> images;
+  if(!launchImages.TryGetValue(key,out images)||images.Count==0||!retriedArtwork.Add(key))return;
+  failedArtwork[key]=(string)images[0].Tag;
+  Defer("Повторная загрузка значков",900,RetryArtwork);
+ }
+ void RetryArtwork(){
+  foreach(var pair in failedArtwork){
+   List<Image> images;
+   if(launchImages.TryGetValue(pair.Key,out images)&&images.Count!=0&&LaunchIconKey(pair.Value)==pair.Key)
+    RequestLaunchIcon(pair.Value);
+  }
+  failedArtwork.Clear();
+ }
  void RequestLaunchIcon(string path){
   string id=LaunchIconKey(path);
   if(!checking&&!launchIcons.ContainsKey(id)&&StartPath(path)&&pending.Add(id))AuraNative.QueueLauncher(id,path);
@@ -67,7 +83,7 @@ internal sealed partial class Aura {
    letter.Visibility=Visibility.Hidden;img.Source=bmp;
   }else if(!checking&&!entry.missing&&StartPath(entry.path)){
    if(!launchImages.ContainsKey(key))launchImages[key]=new List<Image>();
-   launchImages[key].Add(img);RequestLaunchIcon(entry.path);
+   img.Tag=entry.path;launchImages[key].Add(img);RequestLaunchIcon(entry.path);
   }
  }
  ContextMenu LaunchMenu(Window w){
@@ -323,7 +339,7 @@ internal sealed partial class Aura {
   Action rescan=()=>{
    if(checking)return;
    syncStatus.Visibility=Visibility.Visible;syncStatus.Text="Обновление ярлыков…";
-   launchIcons.Clear();iconOrder.Clear();
+   launchIcons.Clear();iconOrder.Clear();retriedArtwork.Clear();failedArtwork.Clear();
    syncMessage="";IndexLaunch(true);SyncWindowsStart(true);
   };
   var syncButton=Mini(line,"\uE72C","Обновить ярлыки и закрепления (F5)",rescan);
@@ -820,7 +836,7 @@ internal sealed partial class Aura {
   input.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(choosing)finish();else run(first);}else if(e.Key==Key.Down){e.Handled=true;scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}};
   w.Closed+=delegate{
    if(launcher!=w)return;
-   launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;launchImages.Clear();
+   launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;launchImages.Clear();retriedArtwork.Clear();failedArtwork.Clear();
    if(!b.closed&&!ending){b.Btn("Start").ClearValue(Control.BackgroundProperty);b.Wings();Defer("После Пуска VeloraBar",40,UpdateActive,true);}
   };
   w.Deactivated+=delegate{Defer("Скрыть Пуск VeloraBar",125,()=>{
