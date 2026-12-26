@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed partial class Aura {
- static void CheckStartSync(){
+ void CheckStartSync(){
   Action<bool,string> check=(ok,name)=>{if(!ok)throw new InvalidDataException("Пуск · "+name);};
   var root=Path.Combine(Path.GetTempPath(),"velora-start-test-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(root);
@@ -38,7 +38,17 @@ internal sealed partial class Aura {
    int pos=order.IndexOf(LaunchKey(pin));
    cfg.data["launcherPins"]=pins.Select(StoreEntry).ToArray();
    pins=SavedStart(cfg.Copy());pin=pins.Single(x=>x.path==first);
-   File.Move(first,renamed);
+   indexDirty=false;
+   WatchStartFolder(root,true,false);
+   try{
+    File.Move(first,renamed);
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    while(!indexDirty&&timer.ElapsedMilliseconds<2500){
+     System.Threading.Thread.Sleep(15);
+     ui.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));
+    }
+    check(indexDirty,"уведомление Проводника");
+   }finally{StopStartObservers();}
    var after=new StartIndex();ScanStartFolder(after,root,true,true,before);
    check(RefreshStartEntry(pin,after,order)&&pin.title=="Новое имя"&&pin.path==renamed&&
     pin.folder==folders[0]&&order[pos]==LaunchKey(pin),"перенос и переименование после перезапуска");
@@ -48,6 +58,13 @@ internal sealed partial class Aura {
    File.Delete(renamed);
    var updated=new StartIndex();ScanStartFolder(updated,root,true,true,null);
    check(RefreshStartEntry(pin,updated,order)&&pin.path==replacement,"новый ярлык того же приложения");
+   var ambiguous=new StartIndex();
+   ambiguous.Add(before.files[first],true);
+   ambiguous.Add(updated.files[replacement],true);
+   check(ambiguous.Match(new Entry{path=renamed,target=pin.target})==null,"неоднозначный ярлык");
+   var missing=new StartIndex();missing.checkedPaths.Add(pin.path);
+   check(RefreshStartEntry(pin,missing,order)&&pin.missing&&pin.folder==folders[0],"удалённый ярлык");
+   check(RefreshStartEntry(pin,updated,order)&&!pin.missing&&order[pos]==LaunchKey(pin),"возврат после переустановки");
    string game=Path.Combine(root,"Steam.url");
    File.WriteAllText(game,"[InternetShortcut]\r\nURL=steam://rungameid/100");
    check(ReadStartFile(game).title=="Steam"&&GameAddress(game)=="steam://rungameid/100","Steam");
@@ -59,6 +76,11 @@ internal sealed partial class Aura {
    pins.Clear();order.Clear();
    MergeWindowsPins(cfg,pins,order,layout,updated);SyncOrder(order,pins,folders);
    check(pins.Count==3&&pins[0].path==other&&pins[1].path==replacement,"импорт без потери одноимённых приложений");
+   var legacy=new Profile("{}");
+   legacy.data["windowsStartSeen"]=layout.pins.Select(x=>x.path.ToLowerInvariant()).ToArray();
+   var hidden=new List<Entry>();
+   MergeWindowsPins(legacy,hidden,new List<string>(),layout,updated);
+   check(hidden.Count==0,"локальное открепление в старой версии");
    layout.pins.Reverse();layout.pins[0].title="Обновлено";
    MergeWindowsPins(cfg,pins,order,layout,updated);SyncOrder(order,pins,folders);
    check(pins[0].title=="Обновлено"&&pins[2].path==other,"порядок Windows и имя приложения");

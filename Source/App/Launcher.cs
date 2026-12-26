@@ -44,7 +44,7 @@ internal sealed partial class Aura {
  readonly Queue<string> iconOrder=new Queue<string>();
  string LaunchIconKey(string path){
   Entry entry;
-  long stamp=launchIndex!=null&&launchIndex.files.TryGetValue(path,out entry)?entry.stamp:0;
+  long stamp=!String.IsNullOrEmpty(path)&&launchIndex!=null&&launchIndex.files.TryGetValue(path,out entry)?entry.stamp:0;
   return "launch:"+stamp+":"+path;
  }
  void RequestLaunchIcon(string path){
@@ -105,6 +105,7 @@ internal sealed partial class Aura {
  }
  // Side -1 / +1 inserts beside a tile. Zero groups apps or returns to the root.
  static bool PlaceTile(List<string> order,List<Entry> pins,List<string> names,Entry src,Entry dest,int side,string view){
+  if(src.path!=null)src=pins.FirstOrDefault(x=>SameApp(x,src))??src;
   string key=LaunchKey(src),target=dest==null?null:LaunchKey(dest);
   if(key==target||target!=null&&!order.Contains(target))return false;
   if(src.path==null){
@@ -142,11 +143,10 @@ internal sealed partial class Aura {
  }
  static Entry RunningPin(List<Entry> pins,List<Entry> catalog,string id,string path,string label,Func<string,string> identify){
   var existing=pins.FirstOrDefault(x=>String.Equals(x.path,path,StringComparison.OrdinalIgnoreCase));
-  if(existing==null&&!String.IsNullOrEmpty(id)&&!id.StartsWith("window:"))
-   {
-    var matches=pins.Where(x=>identify(x.path)==id).Take(2).ToList();
-    if(matches.Count==1)existing=matches[0];
-   }
+  if(existing==null&&!String.IsNullOrEmpty(id)&&!id.StartsWith("window:")){
+   var matches=pins.Where(x=>!x.missing&&identify(x.path)==id).Take(2).ToList();
+   if(matches.Count==1)existing=matches[0];
+  }
   if(existing!=null)return existing;
   if(!StartPath(path))return null;
   var known=catalog.FirstOrDefault(x=>String.Equals(x.path,path,StringComparison.OrdinalIgnoreCase));
@@ -318,6 +318,7 @@ internal sealed partial class Aura {
   Action rescan=()=>{
    if(checking)return;
    syncStatus.Visibility=Visibility.Visible;syncStatus.Text="Обновление ярлыков…";
+   launchIcons.Clear();iconOrder.Clear();
    syncMessage="";IndexLaunch(true);SyncWindowsStart(true);
   };
   var syncButton=Mini(line,"\uE72C","Обновить ярлыки и закрепления (F5)",rescan);
@@ -348,7 +349,7 @@ internal sealed partial class Aura {
   SyncOrder(order,saved,folders);
   if(!checking)ReconcileStart(saved,order,folders);
   if(!p.data.ContainsKey("launcherPins")){
-   saved=items.Where(x=>x.pin!=null&&Profile.SafePin(x.launch)).Select(x=>new Entry{path=x.launch,title=x.name}).Take(12).ToList();
+   saved=items.Where(x=>x.pin!=null&&Profile.SafePin(x.launch)).Select(IndexedTaskPin).Where(x=>!x.missing).Take(12).ToList();
    SyncOrder(order,saved,folders);
   }
   Action commit=()=>{
@@ -356,6 +357,23 @@ internal sealed partial class Aura {
    StoreStart(saved,order,folders);
    if(launcher==w)refreshLaunch();
    if(saved.Any(x=>!x.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)&&x.fileId==""&&!x.missing))IndexLaunch(true);
+  };
+  bool repairing=false;
+  Action<Entry> repair=pin=>{
+   repairing=true;
+   try{
+    var choose=new Microsoft.Win32.OpenFileDialog{
+     Title="Выберите ярлык для «"+pin.title+"»",CheckFileExists=true,DereferenceLinks=false,
+     Filter="Программы и ярлыки|*.exe;*.lnk;*.url"
+    };
+    if(choose.ShowDialog(w)!=true||launcher!=w)return;
+    var file=ReadStartFile(choose.FileName);
+    if(file==null){Error("Выбери программу, ярлык Windows или поддерживаемый ярлык игры.");return;}
+    if(saved.Any(x=>x!=pin&&SameApp(x,file))){Error("Это приложение уже закреплено.");return;}
+    pin.windowsPin="";
+    RenameStart(pin,file,order);
+    commit();IndexLaunch(true);
+   }finally{repairing=false;}
   };
   finish=()=>{
    foreach(var target in picked)AssignFolder(saved,target,folder);
@@ -591,9 +609,10 @@ internal sealed partial class Aura {
      LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить ярлыки":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
      if(!entry.missing&&StartPath(entry.path)&&StartShortcut(entry.path))
       LaunchAction(ctx,"\uE8B7","Показать ярлык в Проводнике",()=>{CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");});
-     if(Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
+     if(entry.missing&&pin!=null)LaunchAction(ctx,"\uE8B7","Указать новый ярлык…",()=>repair(pin));
+     if(!entry.missing&&Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
      LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
-      if(pin!=null)saved.RemoveAll(x=>SameApp(x,app));else AssignFolder(saved,app,"");
+      if(pin!=null)saved.Remove(pin);else AssignFolder(saved,app,"");
       commit();
      });
      if(entry.recent)LaunchAction(ctx,"\uE711","Убрать из недавних",()=>{
@@ -607,7 +626,7 @@ internal sealed partial class Aura {
     btn.ContextMenu=ctx;
    }else btn.ToolTip=entry.title+"\nWindows не предоставила путь запуска для закрепления.";
   };
-  int limit=48;
+  int limit=48,homeLimit=48;
 
   var homeTiles=tiles;
   Button opener=null;
@@ -664,20 +683,23 @@ internal sealed partial class Aura {
    else CloseLauncher();
   };
 
+  var renderedIndex=launchIndex;
   // Do not change item identities under an active drag, picker or folder editor.
   catalogReady=()=>{
    if(launcher!=w)return;
-   if(origin!=null||choosing||editor.Visibility==Visibility.Visible||tiles.Any(t=>t.Key.ContextMenu!=null&&t.Key.ContextMenu.IsOpen)){
+   if(repairing||origin!=null||choosing||editor.Visibility==Visibility.Visible||tiles.Any(t=>t.Key.ContextMenu!=null&&t.Key.ContextMenu.IsOpen)){
     Defer("Синхронизация Пуска",350,()=>{if(launcher==w)catalogReady();},true);
     return;
    }
    double offset=homeScroll.VerticalOffset;
-   bool layoutReady=pendingLayout!=null&&!indexing;
+   bool updated=renderedIndex!=launchIndex;
    bool changed=ReconcileStart(saved,order,folders);
-   if(changed||!layoutReady&&(homeSection==1||all||input.Text.Trim().Length>0||saved.Count==0||saved.Any(x=>x.stamp!=0))){
+   if(changed||updated&&(homeSection==1||all||input.Text.Trim().Length>0||saved.Count==0||
+      syncStatus.IsVisible||saved.Any(pin=>IconChanged(renderedIndex,launchIndex,pin.path)))){
     refreshLaunch();
     if(opener==null)homeScroll.ScrollToVerticalOffset(offset);
    }
+   renderedIndex=launchIndex;
    if(!indexing&&!startSyncing&&syncStatus.IsVisible){
     syncStatus.Text=syncMessage==""?"Ярлыки обновлены":syncMessage;
     Defer("Отчёт Пуска",3500,()=>{if(launcher==w&&!indexing&&!startSyncing)syncStatus.Visibility=Visibility.Collapsed;},true);
@@ -698,10 +720,10 @@ internal sealed partial class Aura {
    clear.Visibility=input.Text.Length>0?Visibility.Visible:Visibility.Hidden;
    heading.Text=list?(q.Length>0?"Результаты":"Приложения"):folder!=""?folder:"Закреплено";
    if(choosing){heading.Text="В папку «"+folder+"»";mode.Content=picked.Count==0?"Готово":"Добавить · "+picked.Count;}
-   var source=catalog.Concat(saved).Concat(items.Where(x=>x.pin!=null).Select(x=>new Entry{path=x.launch,title=x.name}))
+   var source=saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(x=>IndexedTaskPin(x)))
     .Where(x=>!x.missing&&!String.IsNullOrWhiteSpace(x.title)&&StartPath(x.path))
     .GroupBy(x=>x.path,StringComparer.OrdinalIgnoreCase).Select(x=>x.First())
-    .GroupBy(x=>String.IsNullOrEmpty(x.target)?"path:"+x.path:"target:"+x.target,StringComparer.Ordinal).Select(x=>x.First()).OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase);
+    .GroupBy(x=>String.IsNullOrEmpty(x.target)?"path:"+x.path:"target:"+x.target+"|"+x.title.ToUpperInvariant(),StringComparer.Ordinal).Select(x=>x.First()).OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase);
    var grid=Child(flow,new UniformGrid{Columns=list?(width<490?1:2):Math.Max(3,(int)(width/105))});
    if(list){
     var matches=source.Where(x=>x.title.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0).OrderByDescending(x=>x.title.StartsWith(q,StringComparison.CurrentCultureIgnoreCase)).ToList();
@@ -767,11 +789,11 @@ internal sealed partial class Aura {
      int shown=0;
      Button more=null;
      Action append=()=>{
-      int end=Math.Min(shown+48,apps.Count);
+      int end=Math.Min(homeLimit,apps.Count);
       while(shown<end)add(directory,apps[shown++],true);
       more.Visibility=V(shown<apps.Count);
      };
-     more=ActionButton(flow,"Показать ещё",append);
+     more=ActionButton(flow,"Показать ещё",()=>{homeLimit+=48;append();});
      append();
     }else if(homeSection==0){
     var running=items.SelectMany(x=>x.windows.Where(h=>titles.ContainsKey(h.ToInt64())).Select(h=>new Entry{title=titles[h.ToInt64()],handle=h,pid=AuraNative.ProcessId(h),key=x.id,path=RunningPath(x.pin!=null?x.launch:null,x.package,x.path),appName=x.pin!=null?x.name:null})).Where(x=>!String.IsNullOrWhiteSpace(x.title)).ToList();
@@ -799,7 +821,7 @@ internal sealed partial class Aura {
    if(!b.closed&&!ending){b.Btn("Start").ClearValue(Control.BackgroundProperty);b.Wings();Defer("После Пуска VeloraBar",40,UpdateActive,true);}
   };
   w.Deactivated+=delegate{Defer("Скрыть Пуск VeloraBar",125,()=>{
-   if(launcher==w&&!w.IsActive)CloseLauncher();
+   if(launcher==w&&!w.IsActive&&!repairing)CloseLauncher();
   },true);};
   if(!checking){IndexLaunch();SyncWindowsStart();}
   else{
@@ -839,6 +861,14 @@ internal sealed partial class Aura {
     throw new InvalidDataException("Папка в меню VeloraBar");
    dismiss();
    if(tiles[0].Key!=probe||scroll!=homeScroll||!root.IsEnabled)throw new InvalidDataException("Возврат к закреплённым");
+   probe.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   saved[0].fileId="renamed-file";
+   launchIndex=new StartIndex();
+   launchIndex.Add(new Entry{path=@"C:\Новое имя.lnk",title="Новое имя",fileId="renamed-file"},true);
+   catalogReady();w.UpdateLayout();
+   if(opener==null||tiles.Count!=12||!Equals(tiles[0].Key.ToolTip,"Новое имя")||order.IndexOf(LaunchKey(saved[0]))!=1)
+    throw new InvalidDataException("Обновление ярлыка внутри папки");
+   dismiss();launchIndex=null;
   }
 
  }

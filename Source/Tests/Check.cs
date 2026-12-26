@@ -260,10 +260,10 @@ internal sealed partial class Aura {
  static int SelfCheck(bool quiet){
   AuraNative.EnableDpi();
   LogicTests.Run();
-  CheckStartSync();
   if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  host.CheckStartSync();
   var view=Load("Depth");view.Close();
   var panel=new Bar(host,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));host.bars.Add(panel);
   panel.Style();panel.Apps();panel.Music();panel.Time();

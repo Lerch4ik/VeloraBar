@@ -49,6 +49,7 @@ internal sealed partial class Aura {
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
    pinsImported=false;
    if(!p.On("RecentApps"))ClearRecent();
+   if(p.On("StartSync")&&!old.On("StartSync")&&p.On("AuraStart")){IndexLaunch(true);SyncWindowsStart(true);}
   };
   SettingsLayout(w,commit);
   w.Activated+=delegate{w.Topmost=true;};

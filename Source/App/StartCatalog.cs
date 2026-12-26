@@ -63,7 +63,7 @@ internal sealed partial class Aura {
  static Entry ReadStartFile(string path){
   if(!StartPath(path)||!File.Exists(path))return null;
   var info=new FileInfo(path);
-  if((info.Attributes&FileAttributes.ReparsePoint)!=0)return null;
+  if((info.Attributes&FileAttributes.ReparsePoint)!=0&&(info.Attributes&FileAttributes.Offline)!=0)return null;
   string title=Path.GetFileNameWithoutExtension(info.Name);
   if(String.IsNullOrWhiteSpace(title))return null;
   var entry=new Entry{path=path,title=title,fileId=StartFileKey(path),stamp=info.LastWriteTimeUtc.Ticks};
@@ -105,9 +105,9 @@ internal sealed partial class Aura {
    if(!String.IsNullOrEmpty(pin.target)&&targets.TryGetValue(pin.target,out value))return value;
    return null;
   }
-  internal Entry ShortcutFor(string executable){
+  internal Entry ShortcutFor(string target){
    Entry item;
-   return targets.TryGetValue(StartTarget(executable,""),out item)?item:null;
+   return !String.IsNullOrEmpty(target)&&targets.TryGetValue(target,out item)?item:null;
   }
  }
  static IEnumerable<KeyValuePair<string,bool>> StartRoots(){
@@ -124,7 +124,7 @@ internal sealed partial class Aura {
    var dir=queue.Dequeue();
    try{
     foreach(string file in Directory.EnumerateFiles(dir)){
-     if(!StartShortcut(file)&&!( !listed&&file.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)))continue;
+     if(!StartShortcut(file)&&(listed||!file.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)))continue;
      if(index.files.ContainsKey(file))continue;
      try{
       Entry old;
@@ -146,12 +146,24 @@ internal sealed partial class Aura {
    items=((dynamic)apps).Items();
    foreach(object item in (dynamic)items)try{
     string id=((dynamic)item).Path;
-    if(String.IsNullOrEmpty(id)||!id.Contains("!"))continue;
-    string path=@"shell:AppsFolder\"+id,name=((dynamic)item).Name;
-    if(Profile.SafePin(path)&&!String.IsNullOrWhiteSpace(name))index.Add(new Entry{path=path,title=name},true);
+    if(String.IsNullOrEmpty(id))continue;
+    string path=@"shell:AppsFolder\"+id;
+    if(!Profile.SafePin(path))continue;
+    string name=((dynamic)item).Name;
+    if(!String.IsNullOrWhiteSpace(name))index.Add(new Entry{path=path,title=name},id.Contains("!"));
    }catch(COMException){}finally{ReleaseStartObject(item);}
    index.packagesLoaded=true;
   }finally{ReleaseStartObject(items);ReleaseStartObject(apps);ReleaseStartObject(shell);}
+ }
+ static bool IconChanged(StartIndex before,StartIndex after,string path){
+  Entry old,current;
+  return after!=null&&after.files.TryGetValue(path,out current)&&
+   (before==null||!before.files.TryGetValue(path,out old)||old.stamp!=current.stamp);
+ }
+ Entry IndexedTaskPin(Item item){
+  var pin=new Entry{path=item.launch,title=item.name};
+  RefreshStartEntry(pin,launchIndex,null);
+  return pin;
  }
  StartIndex launchIndex;
  bool indexDirty=true,indexAgain;
@@ -167,8 +179,12 @@ internal sealed partial class Aura {
     IncludeSubdirectories=recursive,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite
    };
    FileSystemEventHandler signal=(s,e)=>{
-    if(!layout&&e.ChangeType==WatcherChangeTypes.Changed&&!StartPath(e.FullPath))return;
-    if(!layout&&!(e is RenamedEventArgs)&&!StartPath(e.FullPath)&&Path.HasExtension(e.FullPath))return;
+    if(!layout&&!StartPath(e.FullPath)){
+     var renamed=e as RenamedEventArgs;
+     if(renamed==null||!StartPath(renamed.OldFullPath)){
+      if(!recursive||e.ChangeType==WatcherChangeTypes.Changed)return;
+     }
+    }
     Post(()=>StartChanged(layout));
    };
    watcher.Created+=signal;watcher.Deleted+=signal;watcher.Changed+=signal;
@@ -179,10 +195,10 @@ internal sealed partial class Aura {
  }
  void StartChanged(bool layout){
   if(layout)startSynced=-60000;else indexDirty=true;
-  if(launcher==null)return;
-  Defer(layout?"Закрепления Windows":"Ярлыки Пуска",layout?1100:350,()=>{
-   if(launcher==null)return;
-   if(layout)SyncWindowsStart(true);else IndexLaunch();
+  Defer(layout?"Закрепления Windows":"Ярлыки Пуска",layout?1100:500,()=>{
+   if(layout){
+    if(launcher!=null||(!game&&!windowsPanel&&p.On("AuraStart")))SyncWindowsStart(true);
+   }else if(launcher!=null||(!game&&!windowsPanel&&p.On("AuraStart")))IndexLaunch();
   },true);
  }
  void IndexLaunch(bool force=false){
@@ -203,17 +219,16 @@ internal sealed partial class Aura {
      if(ending)return;
     }
     var extra=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var scanned=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach(var path in tracked){
      if(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||index.files.ContainsKey(path))continue;
      try{
       var dir=Path.GetDirectoryName(path);
-      if(!Directory.Exists(dir))continue;
-      if(extra.Add(dir)){
-       if(watch.Count<48)watch.Add(new KeyValuePair<string,bool>(dir,false));
-       if(!File.Exists(path))ScanStartFolder(index,dir,false,false,previous);
-      }
-      index.Add(ReadStartFile(path),false);
       index.checkedPaths.Add(path);
+      if(!Directory.Exists(dir))continue;
+      if(extra.Add(dir)&&watch.Count<48)watch.Add(new KeyValuePair<string,bool>(dir,false));
+      if(!File.Exists(path)&&scanned.Add(dir))ScanStartFolder(index,dir,false,false,previous);
+      index.Add(ReadStartFile(path),false);
      }catch(Exception e){Log(e);}
     }
     try{LoadStartPackages(index);}catch(Exception e){Log(e);}
@@ -223,6 +238,8 @@ internal sealed partial class Aura {
     if(ending)return;
     if(!index.packagesLoaded&&launchIndex!=null)
      foreach(var app in launchIndex.apps.Where(x=>x.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))index.Add(app,true);
+    if(indexAgain||indexDirty){indexAgain=false;IndexLaunch(true);return;}
+    foreach(var path in tracked)if(index.checkedPaths.Contains(path)||IconChanged(launchIndex,index,path))paths.Remove(path);
     launchIndex=index;catalog=index.apps;
     StopStartObservers();
     foreach(var root in watch)WatchStartFolder(root.Key,root.Value,false);
@@ -232,7 +249,6 @@ internal sealed partial class Aura {
     if(Directory.Exists(local))WatchStartFolder(local,false,true);
     if(catalogReady!=null)catalogReady();else SyncClosedStart();
     foreach(var x in catalog.OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Take(30))RequestLaunchIcon(x.path);
-    if(indexAgain||indexDirty){indexAgain=false;IndexLaunch(true);}
    });
   }));
   worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();

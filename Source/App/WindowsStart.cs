@@ -28,7 +28,7 @@ internal sealed partial class Aura {
    Entry app=null;
    try{
     if(path!=""&&StartPath(path)&&File.Exists(path)){
-     app=new Entry{path=path,title=Path.GetFileNameWithoutExtension(path)};
+     app=ReadStartFile(path);
     }else if(id!="")app=resolve(id);
    }catch(Exception){result.complete=false;}
    if(app==null||!StartPath(app.path)||String.IsNullOrWhiteSpace(app.title)){result.complete=false;continue;}
@@ -120,7 +120,7 @@ internal sealed partial class Aura {
   string old=LaunchKey(pin);
   pin.title=app.title;pin.path=app.path;pin.target=app.target;pin.fileId=app.fileId;
   pin.missing=false;
-  int i=order.IndexOf(old);
+  int i=order==null?-1:order.IndexOf(old);
   if(i>=0)order[i]=LaunchKey(pin);
  }
  static bool RefreshStartEntry(Entry pin,StartIndex index,List<string> order){
@@ -133,7 +133,7 @@ internal sealed partial class Aura {
    pin.missing=missing;return true;
   }
   if(app.path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
-   var link=index.ShortcutFor(app.path);
+   var link=index.ShortcutFor(app.target);
    if(link!=null)app=new Entry{path=app.path,title=link.title,target=app.target,fileId=app.fileId};
   }
   if(!pin.missing&&pin.path==app.path&&pin.title==app.title&&pin.fileId==app.fileId&&pin.target==app.target)return false;
@@ -148,7 +148,8 @@ internal sealed partial class Aura {
   bool changed=legacy;
   var managed=new List<Entry>();
   foreach(var raw in layout.pins){
-   var app=(index==null?null:index.Match(raw))??raw;
+   var app=raw.CopyPin();
+   RefreshStartEntry(app,index,null);
    string key=raw.windowsPin;
    now.Add(key);
    var local=pins.FirstOrDefault(x=>String.Equals(x.windowsPin,key,StringComparison.OrdinalIgnoreCase))
@@ -161,7 +162,7 @@ internal sealed partial class Aura {
      local.windowsPin=key;
     if(String.IsNullOrEmpty(local.windowsPin)||managed.Contains(local))continue;
     if(local.windowsPin!=key){local.windowsPin=key;changed=true;}
-    if(local.path!=app.path||local.title!=app.title){
+    if(local.path!=app.path||local.title!=app.title||local.fileId!=app.fileId||local.target!=app.target){
      RenameStart(local,app,order);changed=true;
     }
    }
@@ -169,27 +170,29 @@ internal sealed partial class Aura {
   }
   if(layout.complete){
    changed|=pins.RemoveAll(x=>!String.IsNullOrEmpty(x.windowsPin)&&x.folder==""&&!now.Contains(x.windowsPin))>0;
-   // Replace only managed slots. Local apps and folders retain their positions.
-   var keys=managed.Select(LaunchKey).ToList();
-   var slots=new HashSet<string>(keys);
-   int pos=0;
-   for(int i=0;i<order.Count&&pos<keys.Count;i++)if(slots.Contains(order[i])){
-    if(order[i]!=keys[pos])changed=true;
-    order[i]=keys[pos++];
-   }
-   while(pos<keys.Count)order.Add(keys[pos++]);
-  }else now.UnionWith(previous);
+  }
+  else now.UnionWith(previous);
+  // Replace only managed slots. Local apps and folders retain their positions.
+  var keys=managed.Select(LaunchKey).ToList();
+  var slots=new HashSet<string>(keys);
+  int pos=0;
+  for(int i=0;i<order.Count&&pos<keys.Count;i++)if(slots.Contains(order[i])){
+   if(order[i]!=keys[pos])changed=true;
+   order[i]=keys[pos++];
+  }
+  while(pos<keys.Count)order.Add(keys[pos++]);
   changed|=!previous.SetEquals(now);
   profile.data["windowsStartSeen"]=now.ToArray();
   profile.data["startTracking"]=true;
   return changed;
  }
  bool ReconcileStart(List<Entry> pins,List<string> order,List<string> folders){
-  bool changed=false;
+  bool changed=false,save=false;
   foreach(var pin in pins){
    var old=pin.path;
    if(!RefreshStartEntry(pin,launchIndex,order))continue;
    changed=true;
+   if(!pin.missing&&p.data.ContainsKey("launcherPins"))save=true;
    if(old==pin.path)continue;
    int was=recentApps.FindIndex(x=>String.Equals(old,x,StringComparison.OrdinalIgnoreCase));
    if(was>=0){recentApps[was]=pin.path;SaveRecent();}
@@ -198,13 +201,14 @@ internal sealed partial class Aura {
   if(pendingLayout!=null&&!indexing){
    var layout=pendingLayout;pendingLayout=null;
    if(p.On("StartSync")){
-    if(!p.data.ContainsKey("launcherPins")&&layout.pins.Count>0){
+    if(!p.data.ContainsKey("launcherPins")){
+     if(!layout.complete&&layout.pins.Count==0)return changed;
      pins.Clear();order.Clear();
     }
-    changed|=MergeWindowsPins(p,pins,order,layout,launchIndex);
+    if(MergeWindowsPins(p,pins,order,layout,launchIndex))changed=save=true;
    }
   }
-  if(changed){
+  if(save){
    var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    pins.RemoveAll(x=>!used.Add(x.path));
    StoreStart(pins,order,folders);
