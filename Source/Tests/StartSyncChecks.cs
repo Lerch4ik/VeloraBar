@@ -157,6 +157,10 @@ internal sealed partial class Aura {
    var pins=new List<Entry>();
    var folders=new List<string>{"Мои игры"};
    var order=new List<string>();
+   cfg.data["pins"]=new[]{new Map{{"path",first},{"folder",folders[0]},{"name","Игра"}}};
+   cfg.data["layoutOrder"]=new[]{"sep:one",Profile.Id(first)};
+   SyncTaskLinks(cfg,null,before);
+   cfg=cfg.Copy();
    AssignFolder(pins,before.files[first],folders[0]);
    AssignFolder(pins,before.files[other],"");
    SyncOrder(order,pins,folders);
@@ -176,6 +180,11 @@ internal sealed partial class Aura {
     check(indexDirty,"уведомление Проводника");
    }finally{StopStartObservers();}
    var after=new StartIndex();ScanStartFolder(after,root,true,true,before);
+   var taskPin=Profile.List(cfg.data,"pins").Cast<Map>().Single();
+   check(SyncTaskLinks(cfg,null,after)&&Profile.Get(taskPin,"path")==renamed&&
+    Profile.Get(taskPin,"name")=="Новое имя"&&Profile.Get(taskPin,"folder")==folders[0]&&
+    Profile.List(cfg.data,"layoutOrder").SequenceEqual(new[]{"sep:one",Profile.Id(renamed)}),"переименование ярлыка на панели");
+   check(!SyncTaskLinks(cfg,after,after),"стабильность ярлыка панели");
    check(RefreshStartEntry(pin,after,order)&&pin.title=="Новое имя"&&pin.path==renamed&&
     pin.folder==folders[0]&&order[pos]==LaunchKey(pin),"перенос и переименование после перезапуска");
    check(!RefreshStartEntry(pin,after,order),"повторная синхронизация");
@@ -183,6 +192,7 @@ internal sealed partial class Aura {
    shortcut(replacement,"-game 123");
    File.Delete(renamed);
    var updated=new StartIndex();ScanStartFolder(updated,root,true,true,null);
+   check(!SyncTaskLinks(cfg,after,updated)&&Profile.Get(taskPin,"path")==renamed,"чужой ярлык с тем же EXE");
    check(RefreshStartEntry(pin,updated,order)&&pin.path==replacement,"новый ярлык того же приложения");
    var ambiguous=new StartIndex();
    ambiguous.Add(before.files[first],true);

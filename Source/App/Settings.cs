@@ -68,6 +68,7 @@ internal sealed partial class Aura {
    p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
+   if(importedPins.Count>0&&!checking&&!demo)StartChanged(false);
    importedPins.Clear();
    if(!p.On("RecentApps"))ClearRecent();
    if(p.On("StartSync")&&!old.On("StartSync")&&p.On("AuraStart")){IndexLaunch(true);SyncWindowsStart(true);}

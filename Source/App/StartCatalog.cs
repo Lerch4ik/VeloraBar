@@ -150,6 +150,36 @@ internal sealed partial class Aura {
   return after!=null&&after.files.TryGetValue(path,out current)&&
    (before==null||!before.files.TryGetValue(path,out old)||old.stamp!=current.stamp);
  }
+ // Taskbar pins have their own grouping and folder order. Follow a rename
+ // only when the exact shortcut is found, never by title or EXE alone.
+ bool SyncTaskLinks(Profile live,StartIndex before,StartIndex index){
+  bool save=false,redraw=false;
+  foreach(var pin in Profile.List(live.data,"pins").OfType<Map>()){
+   string old=Profile.Get(pin,"path");
+   if(!Profile.SafePin(old)||!old.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))continue;
+   Entry entry;
+   if(!index.files.TryGetValue(old,out entry))
+    entry=index.Match(new Entry{path=old,fileId=Profile.Get(pin,"fileId")});
+   if(entry==null||!entry.path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)||!Profile.SafePin(entry.path))continue;
+   if(!String.IsNullOrEmpty(entry.fileId)&&Profile.Get(pin,"fileId")!=entry.fileId){
+    pin["fileId"]=entry.fileId;save=true;
+   }
+   if(old==entry.path&&(before==null||!IconChanged(before,index,old)))continue;
+   var prior=items.FirstOrDefault(x=>x.pin==pin);
+   if(prior!=null)icons.Remove(prior.id);
+   paths.Remove(old);paths.Remove(entry.path);
+   redraw=true;
+   if(old==entry.path)continue;
+   pin["path"]=entry.path;
+   if(Profile.Get(pin,"name")==Path.GetFileNameWithoutExtension(old))pin["name"]=entry.title;
+   var order=Profile.List(live.data,"layoutOrder");
+   for(int i=0;i<order.Length;i++)
+    if(String.Equals(order[i] as string,old,StringComparison.OrdinalIgnoreCase))order[i]=Profile.Id(entry.path);
+   save=true;
+  }
+  if(save&&!checking)Save();
+  return redraw;
+ }
  Entry IndexedTaskPin(Item item){
   var pin=new Entry{path=item.launch,title=item.name};
   RefreshStartEntry(pin,launchIndex,null);
@@ -191,6 +221,10 @@ internal sealed partial class Aura {
    }else if(launcher!=null||(!game&&!windowsPanel&&p.On("AuraStart")))IndexLaunch();
   },true);
  }
+ void RefreshTaskLinks(){
+  if(drag==null)Tasks(true);
+  else Defer("Ярлыки панели",300,RefreshTaskLinks,true);
+ }
  void IndexLaunch(bool force=false){
   if(checking||ending)return;
   if(indexing){indexAgain|=force||indexDirty;return;}
@@ -230,7 +264,9 @@ internal sealed partial class Aura {
      foreach(var app in launchIndex.apps.Where(x=>x.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))index.Add(app,true);
     if(indexAgain||indexDirty){indexAgain=false;IndexLaunch(true);return;}
     foreach(var path in tracked)if(index.checkedPaths.Contains(path)||IconChanged(launchIndex,index,path))paths.Remove(path);
+    bool changedPins=SyncTaskLinks(p,launchIndex,index);
     launchIndex=index;catalog=index.apps;
+    if(changedPins)RefreshTaskLinks();
     StopStartObservers();
     foreach(var root in watch)WatchStartFolder(root.Key,root.Value,false);
     // Notification only. Windows owns the binary Start layout; use the supported export for its contents.

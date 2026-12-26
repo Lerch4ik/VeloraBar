@@ -56,6 +56,7 @@ internal sealed partial class Aura {
    UpdatePackage.ConfigureHttps();
    if(args.Contains("-Test")){
     bool quiet=args.Contains("-Quiet");
+    if(quiet)try{Console.OutputEncoding=new System.Text.UTF8Encoding(false);}catch(IOException){}
     try{return SelfCheck(quiet);}
     catch(Exception e){if(!quiet)throw;Console.Error.WriteLine(e);File.WriteAllText(Path.Combine(Dir,"check-error.txt"),e.ToString());return 1;}
    }

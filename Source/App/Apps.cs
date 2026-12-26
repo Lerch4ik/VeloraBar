@@ -173,6 +173,7 @@ internal sealed partial class Aura {
   else if(it.pin!=null)it.pin["folder"]=folder;
   else if(Profile.SafePin(it.launch))pins.Add(new Map{{"path",it.launch},{"name",Path.GetFileNameWithoutExtension(it.launch)},{"folder",folder??""}});
   p.data["pins"]=pins.ToArray();Save();Tasks(true);
+  if(it.pin==null&&StartShortcut(it.launch))StartChanged(false);
  }
  void ImportPins(Profile profile){
   var list=Profile.List(profile.data,"pins").OfType<Map>().ToList();

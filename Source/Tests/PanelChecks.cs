@@ -67,6 +67,25 @@ internal sealed partial class Aura {
      !Profile.List(pending.data,"layoutOrder").SequenceEqual(new[]{"sep:two",Profile.Id(current)}))
    throw new InvalidDataException("Параллельное редактирование панели и импорт");
   CheckRecentArguments();
+  CheckProfileRecovery();
+  Console.WriteLine("PASS: profile backups, appearance reset, imports during editing, direct portable pins and separate recent launches");
+ }
+ void CheckProfileRecovery(){
+  string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+  try{
+   var current=Path.Combine(dir,Path.GetFileName(Profile.FileName));
+   var prior=Path.Combine(dir,"settings"+(UpdatePackage.Build-1)+".json");
+   File.WriteAllText(Path.Combine(dir,"settings.json"),@"{""theme"":""Legacy""}");
+   File.WriteAllText(Path.Combine(dir,"settings"+(UpdatePackage.Build+1)+".json"),@"{""theme"":""Future""}");
+   if(Profile.Get(Profile.LoadFrom(dir).data,"theme")!="Legacy")throw new InvalidDataException("Старая версия профиля");
+   File.WriteAllText(prior,@"{""theme"":""Old""}");
+   File.WriteAllText(current,"{");
+   if(Profile.Get(Profile.LoadFrom(dir).data,"theme")!="Old")throw new InvalidDataException("Перенос настроек после обновления");
+   File.WriteAllText(current+".bak",@"{""theme"":""Backup""}");
+   if(Profile.Get(Profile.LoadFrom(dir).data,"theme")!="Backup")throw new InvalidDataException("Резервная копия профиля");
+   File.WriteAllText(current,@"{""theme"":""New""}");
+   if(Profile.Get(Profile.LoadFrom(dir).data,"theme")!="New")throw new InvalidDataException("Актуальная версия профиля");
+  }finally{Directory.Delete(dir,true);}
  }
  void CheckRecentArguments(){
   var root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")));
