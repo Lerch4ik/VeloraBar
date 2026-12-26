@@ -20,6 +20,7 @@ internal sealed partial class Aura {
   readonly Dictionary<string,DeviceInformation> found=new Dictionary<string,DeviceInformation>();
   SwitchTile tile;
   StackPanel rows,expanded;
+  TextBlock openArrow;
   TextBlock status;
   PasswordBox password;
   bool wifi,busy;
@@ -35,7 +36,7 @@ internal sealed partial class Aura {
    }catch(InvalidOperationException){}
    watchers.Clear();found.Clear();
    if(password!=null)password.Clear();
-   password=null;expanded=null;busy=false;page.Children.Clear();
+   password=null;expanded=null;openArrow=null;busy=false;page.Children.Clear();
   }
   internal void Show(int index,SwitchTile source){wifi=index==0;tile=source;Refresh();}
   void Settings(string section){
@@ -48,7 +49,7 @@ internal sealed partial class Aura {
    status=Label(page,wifi?"Поиск доступных сетей…":"Поиск устройств рядом…",12);
    status.Opacity=.8;
    rows=new StackPanel();
-   Child(page,new ScrollViewer{Content=rows,Height=296,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+   Child(page,new ScrollViewer{Content=rows,Template=(ControlTemplate)host.FindResource("SettingsScroll"),Height=296,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
    var settings=ActionButton(page,wifi?"Параметры Wi-Fi  ›":"Параметры Bluetooth  ›",()=>Settings(tile.uri));
    settings.Margin=new Thickness(3,10,3,2);settings.FontSize=13;
    if(tile.state==false){
@@ -66,14 +67,20 @@ internal sealed partial class Aura {
   }
   void Row(string title,string detail,string glyph,bool active,Action<StackPanel> select){
    var box=Child(rows,new StackPanel());
-   var extra=new StackPanel{Margin=new Thickness(8,0,8,7)};
+   var extra=new StackPanel{Margin=new Thickness(8,0,8,7),Visibility=Visibility.Collapsed};
+   var mark=Glyph(active?"\uE73E":"\uE70D",12);
    var button=ActionButton(box,"",()=>{
     if(busy)return;
     if(password!=null)password.Clear();password=null;
     var old=expanded;
-    if(old!=null)old.Children.Clear();
+    if(old!=null){old.Children.Clear();old.Visibility=Visibility.Collapsed;}
+    if(openArrow!=null)openArrow.Text="\uE70D";
+    openArrow=null;
     expanded=old==extra?null:extra;
-    if(expanded!=null){select(extra);extra.UpdateLayout();extra.BringIntoView();}
+    if(expanded!=null){
+     if(!active){openArrow=mark;mark.Text="\uE70E";}
+     extra.Visibility=Visibility.Visible;select(extra);extra.UpdateLayout();extra.BringIntoView();
+    }else if(!wifi&&!app.demo)Schedule(generation);
    });
    box.Children.Add(extra);
    button.HorizontalContentAlignment=HorizontalAlignment.Stretch;button.Padding=new Thickness(11,8,11,8);
@@ -81,7 +88,7 @@ internal sealed partial class Aura {
    HintButton(button,title+" · "+detail);
    var line=new DockPanel();button.Content=line;
    var symbol=Child(line,Glyph(glyph,17));symbol.Width=26;symbol.Margin=new Thickness(0,0,9,0);symbol.Foreground=Paint(app.Accent);
-   var mark=Child(line,Glyph(active?"\uE73E":"\uE70D",12));DockPanel.SetDock(mark,Dock.Right);
+   Child(line,mark);DockPanel.SetDock(mark,Dock.Right);
    var labels=Child(line,new StackPanel());
    Single(labels,title,14,true);
    var sub=Single(labels,detail,12);sub.Opacity=.72;sub.Margin=new Thickness(0,2,0,0);
@@ -108,6 +115,11 @@ internal sealed partial class Aura {
     var adapters=await Await(WiFiAdapter.FindAllAdaptersAsync());
     if(!Current(id))return;
     if(adapters.Count==0){status.Text="Не найден адаптер Wi-Fi.";return;}
+    var saved=new HashSet<string>(StringComparer.Ordinal);
+    try{
+     foreach(var known in NetworkInformation.GetConnectionProfiles())
+      if(known.IsWlanConnectionProfile)saved.Add(known.WlanConnectionProfileDetails.GetConnectedSsid());
+    }catch(Exception){}
     var seen=new HashSet<string>(StringComparer.Ordinal);
     foreach(var adapter in adapters){
      if(!Current(id))return;
@@ -128,7 +140,7 @@ internal sealed partial class Aura {
       Row(network.Ssid,description,new[]{"\uE871","\uE872","\uE873","\uE874","\uE701"}[Math.Min(4,(int)network.SignalBars)],active,p=>{
        if(active)ActionButton(p,"Отключиться",()=>{adapter.Disconnect();status.Text="Отключение…";app.Defer("Отключение Wi-Fi",800,()=>{if(Current(id))Refresh();},true);});
        else{
-        ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
+        if(!secured||saved.Contains(network.Ssid))ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
         if(secured)Password(p,adapter,network);
        }
       });
@@ -144,16 +156,18 @@ internal sealed partial class Aura {
   }
   void Password(StackPanel panel,WiFiAdapter adapter,WiFiAvailableNetwork network){
    Label(panel,"Пароль сети",12);
-   var input=password=Child(panel,new PasswordBox{Background=Paint("#15FFFFFF"),Foreground=Brushes.White,BorderBrush=Paint(app.Accent,.55),Padding=new Thickness(8),Margin=new Thickness(3),MaxLength=64});
+   var frame=Child(panel,new Border{CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),BorderBrush=Paint(app.Accent,.48),Background=Paint("#12FFFFFF"),Margin=new Thickness(3)});
+   var input=password=new PasswordBox{Background=Brushes.Transparent,Foreground=Brushes.White,CaretBrush=Brushes.White,BorderThickness=new Thickness(0),Padding=new Thickness(8),MaxLength=64};
+   frame.Child=input;System.Windows.Automation.AutomationProperties.SetName(input,"Пароль сети");
    var join=ActionButton(panel,"Подключиться",()=>{if(!app.demo)Connect(adapter,network,input);});
-   join.IsEnabled=false;input.PasswordChanged+=delegate{join.IsEnabled=input.SecurePassword.Length>0;};
+   join.IsEnabled=false;input.PasswordChanged+=delegate{using(var secret=input.SecurePassword)join.IsEnabled=secret.Length>0;};
    input.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&join.IsEnabled){e.Handled=true;join.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
   }
   async void Connect(WiFiAdapter adapter,WiFiAvailableNetwork network,PasswordBox input){
    if(busy)return;
    int id=generation;busy=true;status.Text="Подключение…";
    try{
-    var op=input==null?adapter.ConnectAsync(network,WiFiReconnectionKind.Automatic):
+    var op=input==null?adapter.ConnectAsync(network,network.SecuritySettings.NetworkEncryptionType==NetworkEncryptionType.None?WiFiReconnectionKind.Manual:WiFiReconnectionKind.Automatic):
      adapter.ConnectAsync(network,WiFiReconnectionKind.Automatic,new PasswordCredential{Password=input.Password});
     if(input!=null)input.Clear();
     var result=await Await(op);
@@ -165,6 +179,7 @@ internal sealed partial class Aura {
    finally{if(Current(id))busy=false;}
   }
   void StartDiscovery(int id){
+   Schedule(id,true);
    try{
     foreach(bool paired in new[]{true,false})foreach(string filter in new[]{
      BluetoothDevice.GetDeviceSelectorFromPairingState(paired),BluetoothLEDevice.GetDeviceSelectorFromPairingState(paired)}){
@@ -185,8 +200,8 @@ internal sealed partial class Aura {
     },true);
    }catch(Exception){status.Text="Поиск недоступен. Проверь Bluetooth в Windows.";}
   }
-  void Schedule(int id){
-   app.Defer("Список Bluetooth",240,()=>{if(Current(id)&&!busy&&expanded==null)RenderDevices(false);});
+  void Schedule(int id,bool replace=false){
+   app.Defer("Список Bluetooth",240,()=>{if(Current(id)&&!busy&&expanded==null)RenderDevices(false);},replace);
   }
   static bool Online(DeviceInformation item){
    object value;return item.Properties.TryGetValue(Connected,out value)&&true.Equals(value);
