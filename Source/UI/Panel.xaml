@@ -239,8 +239,8 @@
                     <Ellipse Stroke="#26FFFFFF" IsHitTestVisible="False"/>
                   </Grid>
                   <StackPanel x:Name="BarDetails" Visibility="Collapsed" Width="134" Margin="10,0,0,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="BarTitle" Height="16" LineHeight="16" LineStackingStrategy="BlockLineHeight" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13" Foreground="White"/>
-                    <TextBlock x:Name="BarArtist" Height="14" LineHeight="14" LineStackingStrategy="BlockLineHeight" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#CCFFFFFF"/>
+                    <TextBlock x:Name="BarTitle" LineHeight="16" LineStackingStrategy="BlockLineHeight" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13" Foreground="White"/>
+                    <TextBlock x:Name="BarArtist" LineHeight="14" LineStackingStrategy="BlockLineHeight" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#CCFFFFFF"/>
                     <Grid x:Name="TrackLine" Visibility="Collapsed" Height="8" Background="Transparent">
                       <Border Margin="0,4,0,0" Height="2" CornerRadius="1" Background="#38FFFFFF"/>
                       <Border Margin="0,4,0,0" x:Name="TrackFill" Height="2" CornerRadius="1" Background="{DynamicResource Accent}"/>

@@ -206,6 +206,8 @@ internal sealed partial class Aura {
   foreach(int width in new[]{92,99,128}){
    details.Width=width;panel.Btn("Media").Width=width+44;
    panel.Show("BarDetails",true);panel.Show("BarArtist",true);panel.Show("TrackLine",true);
+   // Flush WPF child invalidations before reusing the same parent measure constraint.
+   panel.w.UpdateLayout();capsule.InvalidateMeasure();
    capsule.Measure(new Size(500,48));capsule.Arrange(new Rect(new Point(),capsule.DesiredSize));
    double gap=fill.TranslatePoint(new Point(),artist).Y-artist.ActualHeight;
    if(gap<3||artist.ActualHeight<12||Math.Abs(fill.ActualWidth-width)>1||
