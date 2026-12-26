@@ -127,7 +127,7 @@ internal sealed partial class Aura {
   if(e.Category==UserPreferenceCategory.Desktop)Post(()=>Defer("Обои",350,()=>{UpdateWall();foreach(var b in bars)b.Style();},true));
  }
  void DisplayChanged(object s,EventArgs e){Post(()=>Defer("Мониторы",200,Displays,true));}
- void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){Displays();Weather();StartMedia();}});}
+ void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){WatchBatteries();Displays();Weather();StartMedia();}});}
  void Unhook(){
   ConfigureWin();
   SystemEvents.UserPreferenceChanged-=Preferences;
@@ -320,7 +320,7 @@ internal sealed partial class Aura {
     a.ShellChanged();a.Defer("Перезапуск Проводника",220,a.ReconnectShell,true);
    }
    if(msg==0x2e0||(!a.positioning&&(msg==0x7e||(msg==AppBar&&wp.ToInt32()==1))))a.Defer("Мониторы",130,a.Displays,true);
-   if(primary&&msg==0x219)a.Defer("Заряд",1300,a.ScanDevices,true);
+   if(primary&&msg==0x219)a.DeviceChanged();
    if(msg==0x51)a.Defer("Язык",40,()=>Lang());
    return IntPtr.Zero;
   }

@@ -6,7 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 public static class AuraBatteryHid {
- public class Reading { public string Name,Id,Source,Status; public int? Percent; public bool Charging; }
+ public class Reading { public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
  [StructLayout(LayoutKind.Sequential)] struct InterfaceData { public int Size; public Guid Guid; public uint Flags; public IntPtr Reserved; }
  [StructLayout(LayoutKind.Sequential)] struct Caps {
   public ushort Usage,Page,Input,Output,Feature;
@@ -201,8 +201,10 @@ public static class AuraBatteryHid {
     } else if(!vxe && caps.Feature>0 && standardChecks++<32) {
      var reading=Standard(h,pp,caps,id);
      if(reading!=null){
-      if(caps.Page==1 && caps.Usage==2)reading.Name="HID Mouse";
-      if(caps.Page==1 && caps.Usage==6)reading.Name="HID Keyboard";
+      if(caps.Page==1 && caps.Usage==2){reading.Name="Мышь";reading.Kind="mouse";}
+      if(caps.Page==1 && caps.Usage==6){reading.Name="Клавиатура";reading.Kind="keyboard";}
+      var product=new System.Text.StringBuilder(128);
+      if(HidD_GetProductString(h,product,256)&&product.Length>0)reading.Name=product.ToString();
       result.Add(reading);
      }
     }

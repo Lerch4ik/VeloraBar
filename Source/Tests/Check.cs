@@ -185,6 +185,24 @@ internal sealed partial class Aura {
   if(!launcher.IsVisible)throw new InvalidDataException("Пуск закрыт миниатюрой");
   CloseLauncher();
   CheckFlyouts(tile);
+  devices.Clear();
+  lastScan=DateTime.UtcNow;
+  devices["computer"]=new Device{Key="computer",Name="Ноутбук",Charging=true,ChargingNow=true,Value=78,Updated=lastScan};
+  devices["mouse"]=new Device{Key="mouse",Name="VXE R1 · приёмник",Source="USB",Value=9,Updated=lastScan};
+  devices["gamepad"]=new Device{Key="gamepad",Name="GameSir",Source="2,4 ГГц",Value=62,Updated=lastScan};
+  devices["buds"]=new Device{Key="buds",Name="Studio Buds",Source="Bluetooth LE",Value=87,Updated=lastScan};
+  BatteryCard(bar.Btn("Devices"));card.Show();card.UpdateLayout();
+  if(deviceList.Children.Count!=4||card.ActualHeight>475||!Inspect<TextBlock>(card).Any(t=>t.Text.Contains("Низкий заряд")))
+   throw new InvalidDataException("Список устройств");
+  accessories["demo"]=new Accessory{Id="demo",Name="Клавиатура",Address="00abcd010203",Ble=true};
+  DrawDevices();if(deviceList.Children.Count!=5)throw new InvalidDataException("Подключено без процента");
+  Reading("bt:00abcd010203","Клавиатура",53,false);
+  Reading("BTHLE\\DEV_00ABCD010203","HID",55,false);
+  DrawDevices();
+  if(devices.ContainsKey("bt:00abcd010203")||deviceList.Children.Count!=5)throw new InvalidDataException("Дублирование заряда");
+  devices.Clear();accessories.Clear();DrawDevices();card.UpdateLayout();
+  if(!Inspect<TextBlock>(card).Any(t=>t.Text=="Пока нет данных о заряде"))throw new InvalidDataException("Пустой список");
+  CloseCard();
   foreach(bool mobile in new[]{false,true}){
    if(mobile)devices["computer"]=new Device{Key="computer",Name="Ноутбук",Charging=true,Value=78};
    var quick=bar.Btn("Network");

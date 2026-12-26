@@ -171,8 +171,8 @@ internal sealed partial class Aura {
   query.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&search.IsEnabled){e.Handled=true;search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
   parent.Children.Add(results);
  }
- sealed class Device {public string Name,Key;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
- readonly Dictionary<string,Device> devices=new Dictionary<string,Device>();
+ sealed class Device {public string Name,Key,Source,Kind;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
+ readonly Dictionary<string,Device> devices=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
  readonly HashSet<string> alerts=new HashSet<string>(),workers=new HashSet<string>();
  StackPanel deviceList;
  Button scanButton;
@@ -184,12 +184,13 @@ internal sealed partial class Aura {
  void ScanStatus(){
   if(scanButton==null)return;
   scanButton.IsEnabled=!scanning;
-  scanButton.Content=scanning?"Поиск…":"Найти устройства";
-  scanStatus.Text=scanning?"Проверяю подключённые устройства…":scanFailed?"Часть устройств не ответила. Повтори поиск.":"Проверено в "+lastScan.ToLocalTime().ToLongTimeString();
+  scanButton.Opacity=scanning?.55:1;
+  scanStatus.Text=scanning?"Ищу устройства…":scanFailed?"Не все устройства ответили":lastScan==default(DateTime)?"Ожидание данных":"Обновлено в "+lastScan.ToLocalTime().ToLongTimeString();
  }
  void CompleteScan(){
   if(workers.Count!=0||ending)return;
   scanning=false;lastScan=DateTime.UtcNow;ScanStatus();
+  if(pendingScan){pendingScan=false;Defer("Отложенный поиск",150,ScanDevices,true);}
  }
  void ForgetBattery(string id){
   devices.Remove(id);alerts.Remove(id);
@@ -204,63 +205,27 @@ internal sealed partial class Aura {
   controllers=found;
   var measured=found.Where(x=>x.Percent.HasValue&&!HasHidReading(x)).ToList();
   foreach(var id in devices.Keys.Where(k=>k.StartsWith("pad:")&&!measured.Any(x=>x.Key==k)).ToArray())ForgetBattery(id);
-  foreach(var pad in measured)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging);
+  foreach(var pad in measured)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging,"Геймпад","pad");
  }
  void ApplyHidPads(List<AuraBatteryHid.Reading> found){
   foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
   if(found.Any(x=>x.Source=="GameSir"))
    found.RemoveAll(x=>x.Source!="GameSir"&&x.Id.StartsWith(@"hid\vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase));
   hidPads=found;
-  foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging);
+  foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source=="GameSir"?"2,4 ГГц":"USB","pad");
   ApplyControllers(controllers);
  }
 
  Window toast;
- void BatteryCard(FrameworkElement target){
-  var box=Card(target,"Заряд устройств");if(box==null)return;
-  var actions=Child(box,new DockPanel{Margin=new Thickness(0,0,0,3)});
-  var bluetooth=ActionButton(actions,"Bluetooth",()=>Open("ms-settings:bluetooth"));
-  DockPanel.SetDock(bluetooth,Dock.Right);
-  scanButton=ActionButton(actions,"Найти устройства",ScanDevices);
-  scanButton.Background=Paint(Accent,.24);
-  scanStatus=Label(box,"",12);scanStatus.Opacity=.8;
-  deviceList=Child(box,new StackPanel());
-  card.Closed+=delegate{deviceList=null;scanButton=null;scanStatus=null;};
-  ScanDevices();
- }
- void DrawDevices(){
-  if(deviceList==null)return;
-  deviceList.Children.Clear();
-  foreach(var device in devices.Values.OrderBy(x=>x.Key!="computer").ThenBy(x=>x.Name)){
-   var row=Child(deviceList,new DockPanel());
-   var n=Label(row,device.Value+"%"+(device.Charging?(device.Key=="computer"?" · от сети":" ↑"):""),15,true);DockPanel.SetDock(n,Dock.Right);
-   n.Foreground=AuraSystemBattery.Low(device.Value,Profile.Threshold(C.studio,device.Key),device.Charging)?Brushes.LightCoral:Paint(Accent);
-   Label(row,device.Name);
-   var bar=Child(deviceList,new ProgressBar{Maximum=100,Value=device.Value,Height=4,Foreground=n.Foreground,Background=Paint("#19FFFFFF"),BorderThickness=new Thickness(0),Margin=new Thickness(5,2,5,12)});
-   if((DateTime.UtcNow-device.Updated).TotalMinutes>2)bar.ToolTip="Последние данные · "+device.Updated.ToLocalTime().ToShortTimeString();
-  }
-  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&!x.Percent.HasValue)){
-   var receiverRow=Child(deviceList,new DockPanel());
-   var state=Label(receiverRow,receiver.Charging?"Заряжается":"Нет ответа",13,true);
-   DockPanel.SetDock(state,Dock.Right);state.Foreground=Paint(Accent);
-   Label(receiverRow,receiver.Name,14,true);
-   if(!receiver.Charging)Label(deviceList,receiver.Status,12).Opacity=.78;
-  }
-  foreach(var pad in controllers){
-   if(pad.Percent.HasValue||HasHidReading(pad))continue;
-   if(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level))continue;
-   if(devices.Values.Any(d=>String.Equals(d.Name,pad.Name,StringComparison.OrdinalIgnoreCase)))continue;
-   var line=Child(deviceList,new DockPanel());
-   var level=Label(line,pad.Charging?"Заряжается":pad.Level,13,true);
-   DockPanel.SetDock(level,Dock.Right);level.Foreground=Paint(Accent);
-   Label(line,pad.Name,14,true);
-   line.ToolTip=pad.Details;
-  }
-  if(deviceList.Children.Count==0&&!scanning)Label(deviceList,"Нет данных о заряде. Включи устройство и повтори поиск.");
- }
- void Reading(string id,string name,int? value,bool charging){
+ void Reading(string id,string name,int? value,bool charging,string source=null,string kind=null){
   if(ending||string.IsNullOrEmpty(id)||!value.HasValue||value<0||value>100)return;
-  devices[id]=new Device{Key=id,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging,Updated=DateTime.UtcNow};
+  var bt=Wireless(id);
+  if(bt!=null){
+   if(!id.StartsWith("bt:"))ForgetBattery(bt.Key);
+   if(!String.IsNullOrWhiteSpace(bt.Name))name=bt.Name;
+   source=bt.Ble?"Bluetooth LE":"Bluetooth";
+  }
+  devices[id]=new Device{Key=id,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging,Updated=DateTime.UtcNow};
   int limit=Profile.Threshold(p.studio,id);
   if(AuraSystemBattery.Rearm(value.Value,limit,charging))alerts.Remove(id);
   if(toast!=null&&toastKey==id&&!AuraSystemBattery.Low(value.Value,limit,charging))toast.Close();
@@ -332,6 +297,7 @@ internal sealed partial class Aura {
  }
  void ScanDevices(){
   if(ending)return;
+  if(scanning&&workers.Count>0){pendingScan=true;return;}
   bool plugged,charging;
   int? percent=AuraSystemBattery.Laptop(out plugged,out charging);
   if(percent.HasValue){
@@ -344,11 +310,12 @@ internal sealed partial class Aura {
   }
   if(toast!=null&&(game||!p.On("LowAlerts")))toast.Close();
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
-  if(deviceList!=null||(!game&&(C.On("LowAlerts")||C.On("SeeDevices")||C.On("ExtDevices")||C.Rule("Info")))){
-   scanning=true;scanFailed=false;ScanStatus();
+  if(deviceList!=null||deviceEvent||(!game&&(C.On("LowAlerts")||C.On("SeeDevices")||C.On("ExtDevices")||C.Rule("Info")))){
+   deviceEvent=false;scanning=true;scanFailed=false;ScanStatus();
    Defer("Ожидание устройств",8000,()=>{
     if(!scanning)return;
     scanning=false;scanFailed=true;ScanStatus();DrawDevices();
+    if(pendingScan){pendingScan=false;Defer("Отложенный поиск",150,ScanDevices,true);}
    },true);
    Sensor("Gamepad",async ()=>{
     var pads=await Task.Run(()=>ControllerBattery.Scan());
@@ -362,17 +329,25 @@ internal sealed partial class Aura {
      }
      foreach(var r in results){
       if(r.Source=="Gamepad HID"||r.Source=="GameSir")continue;
-      Reading(r.Id,r.Name,r.Percent,r.Charging);
+      Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source!=null&&r.Source.StartsWith("VXE")?"USB":"HID",r.Kind);
      }
     });
    }
+   var tracked=devices.Keys.Where(k=>k.Contains("\\")).ToArray();
    Sensor("Windows",async ()=>{
-    foreach(var r in await AuraSystemBattery.ScanAsync(true)){
+    var readings=await AuraSystemBattery.ScanAsync(true);
+    var removed=await Task.Run(()=>tracked.Where(AuraSystemBattery.Removed).ToArray());
+    if(ending)return;
+    foreach(var id in removed)ForgetBattery(id);
+    foreach(var r in readings){
+     if(removed.Contains(r.Id,StringComparer.OrdinalIgnoreCase))continue;
      if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100||r.Id.IndexOf("vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase)>=0)continue;
-     Reading(r.Id,r.Name,r.Percent,r.Charging);
+     Reading(r.Id,r.Name,r.Percent,r.Charging,"Windows",r.Kind);
     }
    });
-   foreach(string id in devices.Keys.Where(k=>(DateTime.UtcNow-devices[k].Updated).TotalMinutes>7).ToArray())devices.Remove(id);
+   foreach(var bt in accessories.Values.Where(x=>x.Ble&&x.ReadAfter<=DateTime.UtcNow).ToArray())
+    if(!devices.Keys.Any(k=>!k.StartsWith("bt:")&&Wireless(k)==bt))Sensor(bt.Key,()=>ReadBluetooth(bt));
+   foreach(string id in devices.Keys.Where(k=>(DateTime.UtcNow-devices[k].Updated).TotalMinutes>7).ToArray())ForgetBattery(id);
   }
   if(workers.Count>0){scanning=true;ScanStatus();}else CompleteScan();
   SetBadges();DrawDevices();
@@ -390,7 +365,12 @@ internal sealed partial class Aura {
    double desired=duplicate||badge==null?36:72;
    if(b.Btn("Devices").Width!=desired){b.Btn("Devices").Width=desired;b.Fit();}
    b.Btn("Devices").ToolTip=badge==null?"Заряд устройств":badge.Name+"   ·   "+charge;
-   var host=b.Find<Viewbox>("DevicePictureHost");if(host.Child==null)host.Child=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text="\uE962",Foreground=Brushes.White};
+   var host=b.Find<Viewbox>("DevicePictureHost");
+   string kind=badge==null?"battery":badge.Key=="computer"?"computer":BatteryKind(badge.Kind,badge.Name);
+   if(!Equals(host.Tag,kind)){
+    host.Tag=kind;
+    host.Child=new System.Windows.Shapes.Path{Data=Geometry.Parse(BatteryShape(kind)),Width=24,Height=24,Stroke=Brushes.White,StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round};
+   }
   }
   ClockInfo();
  }

@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.3.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -175,7 +175,7 @@ internal sealed partial class Aura {
   if(enableLogin&&armed)Startup=true;
   if(!demo&&File.Exists(DepthFile))try{AuraDepth.Restore(DepthFile);}catch(Exception ex){Log(ex);}
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=NetworkForWeather;}catch(Exception e){Log(e);}
-  StartMedia();ScanDevices();Weather();Report();
+  WatchBatteries();StartMedia();ScanDevices();Weather();Report();
   if(!demo&&!checking){
    try{CompleteUpdate();}catch(Exception e){Log(e);Error("VeloraBar обновлена. Проверь ярлык и автозапуск в настройках.");}
    Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});
@@ -186,6 +186,7 @@ internal sealed partial class Aura {
   ending=true;ready=false;if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();
+  StopWatchingBatteries();
   try{Unhook();}catch(Exception ex){Log(ex);}
   if(exitWait!=null)exitWait.Unregister(null);
   if(exit!=null)exit.Close();

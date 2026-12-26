@@ -105,6 +105,10 @@ public static class AuraSystemBattery {
   else return null;
   return value<=100?(int?)value:null;
  }
+ internal static bool Removed(string id){
+  uint node;
+  return CM_Locate_DevNodeW(out node,id,0)==13; // CR_NO_SUCH_DEVNODE
+ }
  static Reading[] Devices(){
   const uint present=0x100;
   uint count;

@@ -12,6 +12,11 @@ internal static class LogicTests {
    !AuraAudio.MatchesBluetooth("BTHENUM#DEV_AABBCCDDEEFF#","AABBCCDDEE00")&&
    !AuraAudio.MatchesBluetooth("USB#AABBCCDDEEFF","AABBCCDDEEFF")&&
    !AuraAudio.MatchesBluetooth("BTH#000000000000","000000000000"),"Bluetooth adapter identity");
+  Check(Aura.BatteryAddress("00:AB:cd:01:02:03")=="00abcd010203"&&Aura.BatteryAddress("invalid")==null&&
+   Aura.BatteryAddress("000000000000")==null,"Bluetooth battery address");
+  Check(Aura.BatteryKind(null,"VXE R1")=="mouse"&&Aura.BatteryKind(null,"GameSir")=="pad"&&
+   Aura.BatteryKind(null,"Клавиатура")=="keyboard"&&Aura.BatteryKind(null,"Sound Buds")=="audio"&&
+   Aura.BatteryKind("mouse","MX")=="mouse"&&Aura.BatteryKind(null,"Test")=="battery","battery categories");
   int wheel=0;
   Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
   Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");
