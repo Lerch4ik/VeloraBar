@@ -54,6 +54,19 @@ internal sealed partial class Aura {
   tile.status.Text=busy?"Обновление…":state==null?"Параметры  ›":active?"Включено":"Выключено";
   HintButton(tile.button,tile.title+" · "+tile.status.Text+" · ПКМ — параметры Windows");
  }
+ string networkSymbol="\uE774";
+ void NetworkUpdated(object sender){
+  Post(()=>Defer("Состояние подключения",300,ReadNetwork,true));
+ }
+ void ReadNetwork(){
+  if(ending||demo)return;
+  try{
+   var profile=Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+   networkSymbol=profile==null||profile.GetNetworkConnectivityLevel()==Windows.Networking.Connectivity.NetworkConnectivityLevel.None?"\uE774":
+    profile.IsWlanConnectionProfile?"\uE701":profile.NetworkAdapter!=null&&profile.NetworkAdapter.IanaInterfaceType==6?"\uE839":"\uE968";
+   foreach(var bar in bars)bar.UpdateNetwork();
+  }catch(Exception ex){Log(ex);}
+ }
  void QuickControls(FrameworkElement target){
   Button back=null,reload=null,powerSwitch=null;
   var thumb=new Border{Width=14,Height=14,CornerRadius=new CornerRadius(7),Margin=new Thickness(3,0,3,0)};
@@ -89,8 +102,8 @@ internal sealed partial class Aura {
    string hint=(pending?"Обновление · ":!known?"Недоступно · ":on?"Выключить ":"Включить ")+selectedRadio.title;
    powerSwitch.ToolTip=hint;
    System.Windows.Automation.AutomationProperties.SetName(powerSwitch,hint);
-   if(!pending&&!picker.Busy&&shown!=selectedRadio.state){
-    shown=selectedRadio.state;picker.Refresh();
+   if((!pending||selectedRadio.state==false)&&shown!=selectedRadio.state){
+    shown=selectedRadio.state;picker.Stop();picker.Refresh();
    }
   };
   powerSwitch.Click+=delegate{
@@ -165,7 +178,7 @@ internal sealed partial class Aura {
     if(demo){PaintSwitch(tile,tile.state!=true);syncRadio();return;}
     if(tile.state==null){system(tile.uri);return;}
     bool next=!tile.state.Value;
-    pending=true;syncRadio();PaintSwitch(tile,tile.state,true);
+    pending=true;page.IsEnabled=false;syncRadio();PaintSwitch(tile,tile.state,true);
     try{
      if(index<2){
       var access=await Await(Radio.RequestAccessAsync());
@@ -177,11 +190,13 @@ internal sealed partial class Aura {
      else RequestSaver(next);
      for(int i=0;i<6&&host==card;i++){
       await Task.Delay(180);if(card!=host)return;
+      if(index<2&&i==2)await LoadRadios(host,tiles);
+      if(host!=card)return;
       refresh();if(tile.state==next)return;
      }
      system(tile.uri);
     }catch(Exception ex){Log(ex);system(tile.uri);}
-    finally{pending=false;syncRadio();}
+    finally{pending=false;page.IsEnabled=true;syncRadio();ReadNetwork();}
    };
   }
   var sound=Child(body,new DockPanel{Margin=new Thickness(4,11,5,10)});
@@ -275,23 +290,33 @@ internal sealed partial class Aura {
   link("\uE9D9","Микшер",()=>Sound(target));
   link("\uE83F","Заряд",()=>BatteryCard(target));
   if(demo)return;
+  Windows.Networking.Connectivity.NetworkStatusChangedEventHandler changed=sender=>Post(()=>{
+   if(host==card&&selectedRadio==tiles[0])picker.NetworkChanged();
+  });
+  try{
+   Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged+=changed;
+   host.Closed+=delegate{try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged-=changed;}catch(Exception ex){Log(ex);}};
+  }catch(Exception ex){Log(ex);}
+  int pass=0;
   Action poll=null;
-  poll=()=>{
+  poll=async ()=>{
+   if(host!=card)return;
+   if(!pending&&pass++%3==0)await LoadRadios(host,tiles);
    if(host!=card)return;
    if(!pending)try{refresh();refreshPower();}catch(Exception ex){Log(ex);}
    if(!slider.IsMouseCaptureWithin)readSound(false);
    Defer("Быстрые настройки",1800,poll,true);
   };
   poll();
-  LoadRadios(host,tiles,poll);
+
  }
- async void LoadRadios(Window host,SwitchTile[] tiles,Action poll){
+ async Task LoadRadios(Window host,SwitchTile[] tiles){
   try{
    var radios=await Await(Radio.GetRadiosAsync());
    if(host!=card)return;
    tiles[0].radio=radios.FirstOrDefault(r=>r.Kind==RadioKind.WiFi);
    tiles[1].radio=radios.FirstOrDefault(r=>r.Kind==RadioKind.Bluetooth);
   }catch(Exception ex){Log(ex);}
-  if(host==card)poll();
+
  }
 }

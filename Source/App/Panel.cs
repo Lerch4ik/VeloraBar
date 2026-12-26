@@ -566,7 +566,11 @@ internal sealed partial class Aura {
    ShowTime(now.ToString(c.On("ClockSeconds",false)?"HH:mm:ss":"HH:mm"),now.ToString("dd.MM.yyyy"));Lang();
    Show("DesktopSlash",AuraDesk.DesktopIconState()==0);
   }
+  internal void UpdateNetwork(){
+   if(!closed&&!a.demo)Txt("NetworkGlyph").Text=a.networkSymbol;
+  }
   internal void Battery(){
+   UpdateNetwork();
    Device laptop;
    bool known=a.devices.TryGetValue("computer",out laptop);
    bool visible=known&&!a.windowsPanel&&c.Widget(primary,"PowerBox");

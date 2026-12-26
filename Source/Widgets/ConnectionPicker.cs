@@ -23,7 +23,23 @@ internal sealed partial class Aura {
   TextBlock openArrow;
   TextBlock status;
   PasswordBox password;
-  bool wifi,busy;
+  bool wifi,busy,scanning,networkChanged;
+  int retries;
+  internal void NetworkChanged(){
+   if(!wifi||tile.state!=true)return;
+   networkChanged=true;
+   ScheduleWifi(generation,650);
+  }
+  void ScheduleWifi(int id,int delay){
+   app.Defer("Повторный поиск сетей",delay,()=>{
+    if(!Current(id)||tile.state==false)return;
+    if(busy||scanning||password!=null||(expanded!=null&&!networkChanged)){
+     ScheduleWifi(id,2000);return;
+    }
+    if(networkChanged){Refresh();return;}
+    ScanWifi(id);
+   },true);
+  }
   internal bool Busy {get{return busy;}}
   int generation;
   const string Address="System.Devices.Aep.DeviceAddress";
@@ -31,7 +47,7 @@ internal sealed partial class Aura {
   internal ConnectionPicker(Aura owner,Window window,StackPanel content){app=owner;host=window;page=content;}
   bool Current(int id){return id==generation&&app.card==host;}
   internal void Stop(){
-   generation++;
+   generation++;scanning=false;networkChanged=false;retries=0;
    foreach(var watcher in watchers)try{
     if(watcher.Status==DeviceWatcherStatus.Started||watcher.Status==DeviceWatcherStatus.EnumerationCompleted)watcher.Stop();
    }catch(InvalidOperationException){}
@@ -106,10 +122,14 @@ internal sealed partial class Aura {
    }
   }
   async void ScanWifi(int id){
+   if(scanning||!Current(id))return;
+   scanning=true;
+   bool denied=false,success=false;
+   var render=new List<Action>();
    try{
     var access=await Await(WiFiAdapter.RequestAccessAsync());
     if(!Current(id))return;
-    if(access!=WiFiAccessStatus.Allowed){Location();return;}
+    if(access!=WiFiAccessStatus.Allowed){denied=true;Location();return;}
     var adapters=await Await(WiFiAdapter.FindAllAdaptersAsync());
     if(!Current(id))return;
     if(adapters.Count==0){status.Text="Не найден адаптер Wi-Fi.";return;}
@@ -124,29 +144,43 @@ internal sealed partial class Aura {
      var scan=adapter.ScanAsync();
      var done=new TaskCompletionSource<bool>();
      scan.Completed=(op,result)=>{try{op.GetResults();done.TrySetResult(true);}catch(Exception e){done.TrySetException(e);}};
+     if(await Task.WhenAny(done.Task,Task.Delay(9000))!=done.Task){
+      scan.Cancel();throw new TimeoutException();
+     }
      await done.Task;
      if(!Current(id))return;
      var profile=await Await(adapter.NetworkAdapter.GetConnectedProfileAsync());
      if(!Current(id))return;
-     string ssid=profile!=null&&profile.IsWlanConnectionProfile?profile.WlanConnectionProfileDetails.GetConnectedSsid():null;
+     string ssid=profile!=null&&profile.GetNetworkConnectivityLevel()!=NetworkConnectivityLevel.None&&profile.IsWlanConnectionProfile?profile.WlanConnectionProfileDetails.GetConnectedSsid():null;
      foreach(var network in adapter.NetworkReport.AvailableNetworks
       .Where(n=>!String.IsNullOrWhiteSpace(n.Ssid)).OrderByDescending(n=>n.Ssid==ssid).ThenByDescending(n=>n.SignalBars)){
       if(!seen.Add(network.Ssid+"|"+network.SecuritySettings.NetworkAuthenticationType))continue;
       bool active=ssid==network.Ssid;
       bool secured=network.SecuritySettings.NetworkEncryptionType!=NetworkEncryptionType.None;
       string description=(active?"Подключено · ":"")+(secured?"Защищено":"Открытая сеть")+" · "+Math.Min(100,25*network.SignalBars)+"%";
-      Row(network.Ssid,description,new[]{"\uE871","\uE872","\uE873","\uE874","\uE701"}[Math.Min(4,(int)network.SignalBars)],active,p=>{
+      render.Add(()=>Row(network.Ssid,description,new[]{"\uE871","\uE872","\uE873","\uE874","\uE701"}[Math.Min(4,(int)network.SignalBars)],active,p=>{
        if(active)ActionButton(p,"Отключиться",()=>{adapter.Disconnect();status.Text="Отключение…";app.Defer("Отключение Wi-Fi",800,()=>{if(Current(id))Refresh();},true);});
        else{
         if(!secured||saved.Contains(network.Ssid))ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
         if(secured)Password(p,adapter,network);
        }
-      });
+      }));
      }
     }
+    if(busy||expanded!=null)return;
+    rows.Children.Clear();
+    foreach(var draw in render)draw();
+    success=seen.Count>0;
     status.Text=seen.Count==0?"Сети не найдены. Обнови список.":"Доступно сетей · "+seen.Count;
-   }catch(UnauthorizedAccessException){if(Current(id))Location();}
-   catch(Exception){if(Current(id))status.Text="Не удалось получить сети. Проверь Wi-Fi и доступ к геолокации.";}
+   }catch(UnauthorizedAccessException){denied=true;if(Current(id))Location();}
+   catch(Exception){if(Current(id))status.Text="Не удалось обновить сети. Повторяем поиск…";}
+   finally{
+    if(Current(id)){
+     scanning=false;
+     if(success)retries=0;
+     if(!denied)ScheduleWifi(id,networkChanged?500:!success&&retries++<3?2200:18000);
+    }
+   }
   }
   void Location(){
    status.Text="Windows ограничила поиск сетей. Проверь доступ к геолокации для классических приложений.";
@@ -186,17 +220,28 @@ internal sealed partial class Aura {
      watcher.Added+=(s,d)=>app.Post(()=>{if(Current(id)){found[d.Id]=d;Schedule(id);}});
      watcher.Updated+=(s,d)=>app.Post(()=>{
       DeviceInformation item;
-      if(Current(id)&&found.TryGetValue(d.Id,out item)){item.Update(d);Schedule(id);}
+      if(Current(id)&&found.TryGetValue(d.Id,out item)){
+       bool online=Online(item);item.Update(d);
+       if(online!=Online(item)&&!busy)expanded=null;
+       Schedule(id);
+      }
      });
-     watcher.Removed+=(s,d)=>app.Post(()=>{if(Current(id)&&found.Remove(d.Id))Schedule(id);});
+     watcher.Removed+=(s,d)=>app.Post(()=>{if(Current(id)&&found.Remove(d.Id)){if(!busy)expanded=null;Schedule(id);}});
+     watcher.Stopped+=(s,e)=>app.Post(()=>{
+      if(Current(id)&&s.Status==DeviceWatcherStatus.Aborted)RetryBluetooth(id);
+     });
      watcher.Start();
     }
     app.Defer("Поиск Bluetooth",15000,()=>{
      if(!Current(id))return;
-     foreach(var w in watchers)try{w.Stop();}catch(InvalidOperationException){}
+     // Keep watchers alive until the user leaves this page.
+     if(watchers.Any(w=>w.Status==DeviceWatcherStatus.Aborted)&&!busy&&expanded==null){Refresh();return;}
      if(!busy&&expanded==null)RenderDevices(true);
     },true);
-   }catch(Exception){status.Text="Поиск недоступен. Проверь Bluetooth в Windows.";}
+   }catch(Exception){status.Text="Поиск недоступен. Проверь Bluetooth в Windows.";RetryBluetooth(id);}
+  }
+  void RetryBluetooth(int id){
+   app.Defer("Повтор Bluetooth",5000,()=>{if(Current(id)&&!busy&&expanded==null)Refresh();},true);
   }
   void Schedule(int id,bool replace=false){
    app.Defer("Список Bluetooth",240,()=>{if(Current(id)&&!busy&&expanded==null)RenderDevices(false);},replace);
@@ -205,7 +250,7 @@ internal sealed partial class Aura {
    object value;return item.Properties.TryGetValue(Connected,out value)&&true.Equals(value);
   }
   void RenderDevices(bool complete){
-   rows.Children.Clear();
+   openArrow=null;rows.Children.Clear();
    var devices=found.Values.Where(d=>!String.IsNullOrWhiteSpace(d.Name)&&(d.Pairing.IsPaired||d.Pairing.CanPair))
     .OrderByDescending(Online).ThenBy(d=>d.Name).ToList();
    status.Text=complete?(devices.Count==0?"Устройства не найдены. Включи режим сопряжения.":"Найдено устройств · "+devices.Count):"Поиск устройств рядом…";

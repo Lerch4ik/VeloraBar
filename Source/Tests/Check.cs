@@ -226,6 +226,10 @@ internal sealed partial class Aura {
     choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
     if(listName=="Сети Wi-Fi"?!Inspect<PasswordBox>(card).Any():!Inspect<Button>(card).Any(btn=>Equals(btn.Content,"Сопрячь")))
      throw new InvalidDataException("Выбор устройства или сети");
+    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+    if(Inspect<PasswordBox>(card).Any()||Inspect<Button>(card).Any(btn=>(btn.ToolTip as string??"").StartsWith(expected)))
+     throw new InvalidDataException("Stale connection after switching off");
+    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
     Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,"Назад")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     card.UpdateLayout();
    }
