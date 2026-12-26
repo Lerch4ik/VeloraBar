@@ -43,14 +43,16 @@ internal sealed partial class Aura {
  }
  void CheckFlyouts(Button anchorButton){
   Stats(anchorButton);card.Show();card.UpdateLayout();
+  Shot(card,"stats");
   var more=Inspect<Button>(card).FirstOrDefault(b=>(b.ToolTip as string)=="Показать расход памяти по процессам");
   if(more==null||!Inspect<TextBlock>(card).Any(t=>t.Text=="Весь компьютер"))throw new InvalidDataException("Нагрузка");
   more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
   if(!Inspect<TextBlock>(card).Any(t=>t.IsVisible&&t.Text.Contains("\n")))throw new InvalidDataException("Подробности расхода памяти");
   CloseCard();
   var rows=Enumerable.Range(0,19).Select(i=>new AuraAudio.Row{Key=i==0?"master":"pid:"+i,
-   Name=i==0?"Общая громкость":"Длинное название приложения "+i,Percent=35,Muted=i%2==1}).ToArray();
+   Name=i==0?"Общая громкость":new[]{"Блокнот","Браузер","Музыка","Игра","Голосовой чат"}[i%5],Percent=35,Muted=i%2==1}).ToArray();
   Sound(anchorButton,rows);card.Show();card.UpdateLayout();
+  Shot(card,"mixer");
   var viewport=Inspect<ScrollViewer>(card).FirstOrDefault(v=>v.MaxHeight==230);
   if(viewport==null||viewport.ScrollableHeight<=0||viewport.ActualHeight>232||card.ActualHeight>460||card.ActualWidth<380||
      !new[]{"Ввод","Вывод"}.All(label=>Inspect<TextBlock>(card).Any(t=>t.IsVisible&&t.Text==label))||
@@ -129,8 +131,15 @@ internal sealed partial class Aura {
   bar.Battery();bar.w.UpdateLayout();
   if(bar.E("ChargeBolt").Visibility!=Visibility.Visible||bar.Txt("BatteryText").Text!="78%"||bar.Find<Grid>("PowerBox").Visibility!=Visibility.Visible||
      Math.Abs(bar.Find<Border>("BatteryFill").Width-34.32)>.01)throw new InvalidDataException("Батарея ноутбука");
+  C.options["Skin"]=2;bar.Style();bar.ShowTime("20:35:08","26.12.2026");bar.w.UpdateLayout();Shot(bar.E("TrayWrap"),"laptop");
   devices.Remove("computer");bar.Battery();bar.w.UpdateLayout();
   if(bar.Find<Grid>("PowerBox").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Батарея ПК");
+  Shot(bar.E("TrayWrap"),"desktop");
+  C.options["StartSection"]=1;C.options["AudioMeter"]=true;
+  Navigate(3);Shot(settings,"music");Shot(groups,"music-detail");
+  Navigate(1,3);Shot(settings,"start-options");Shot(groups,"start-detail");
+  Navigate(4,2);Shot(settings,"weather");
+  SampleApps();
   double? dateX=null;
   for(int second=0;second<60;second++){
    bar.ShowTime("12:34:"+second.ToString("00"),"28.12.2026");bar.w.UpdateLayout();
@@ -169,7 +178,7 @@ internal sealed partial class Aura {
      !Inspect<TextBlock>(launcher).Any(t=>t.Text=="Все приложения"))throw new InvalidDataException("Список приложений в Пуске");
   if(launcher==null||!launcher.IsVisible)throw new InvalidDataException("Открытие Пуска VeloraBar");
   launcher.UpdateLayout();
-  CheckPowerMenu();
+  CheckPowerMenu();Shot(launcher,"start");
   var query=Inspect<TextBox>(launcher).First(t=>t.IsVisible&&System.Windows.Automation.AutomationProperties.GetName(t)=="Поиск приложений");
   var prompt=(TextBlock)query.Template.FindName("Prompt",query);
   double fieldWidth=query.ActualWidth;

@@ -840,9 +840,9 @@ internal sealed partial class Aura {
   },true);};
   if(!checking){IndexLaunch();Post(()=>{if(importStart!=null)importStart();});SyncWindowsStart();}
   else{
-   folders.Clear();folders.Add("Проверка");
+   folders.Clear();folders.Add("Работа");
    saved.Clear();order.Clear();
-   for(int i=0;i<12;i++)saved.Add(new Entry{path=@"C:\AuraTest"+i+".lnk",title="Тест "+i,folder="Проверка"});
+   saved.AddRange(catalog.Take(5));
    SyncOrder(order,saved,folders);
   }
   refreshLaunch();
@@ -867,7 +867,7 @@ internal sealed partial class Aura {
   if(launcher!=w)return;
   if(smooth)FadeLauncher(shell);
   w.Opacity=1;
-  if(checking){
+  if(checking&&catalog.Count==0){
    w.UpdateLayout();
    var probe=tiles[0].Key;
    probe.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -1,0 +1,23 @@
+name: VeloraBar UI previews
+on:
+  push:
+    branches: ['previews/1.1.0']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - run: .\Build.cmd
+        shell: cmd
+      - run: |
+          & .\bin\VeloraBar.exe -Test -Quiet 2>&1 | Out-Host
+          if (Test-Path bin/check-error.txt) { Get-Content bin/check-error.txt -Encoding utf8 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: '**/shots/*.png'
+          retention-days: 1
