@@ -190,6 +190,7 @@ internal sealed partial class Aura {
    var quick=bar.Btn("Network");
    quick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    card.Show();card.UpdateLayout();
+   Shot(card,mobile?"quick-laptop":"quick-desktop");
    var labels=Inspect<TextBlock>(card).Select(x=>x.Text).ToArray();
    if(!new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение","Микшер"}.All(labels.Contains)||
       labels.Contains("Режим питания")!=mobile||Inspect<Slider>(card).Count()!=1||card.ActualHeight>475)
@@ -197,10 +198,12 @@ internal sealed partial class Aura {
    foreach(string listName in new[]{"Сети Wi-Fi","Устройства Bluetooth"}){
     Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,listName)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     card.UpdateLayout();
+    Shot(card,listName=="Сети Wi-Fi"?"wifi":"bluetooth");
     string expected=listName=="Сети Wi-Fi"?"Studio 5G":"Sound Mini";
     var choice=Inspect<Button>(card).Single(btn=>(btn.ToolTip as string??"").StartsWith(expected));
     if(!choice.IsVisible)throw new InvalidDataException(listName);
     choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+    Shot(card,listName=="Сети Wi-Fi"?"wifi-open":"bluetooth-open");
     if(listName=="Сети Wi-Fi"?!Inspect<PasswordBox>(card).Any():!Inspect<Button>(card).Any(btn=>Equals(btn.Content,"Сопрячь")))
      throw new InvalidDataException("Выбор устройства или сети");
     Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,"Назад")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
