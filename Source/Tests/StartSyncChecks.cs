@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
@@ -21,6 +22,28 @@ internal sealed partial class Aura {
     ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file,true);
    }finally{ReleaseStartObject(link);}
    var pin=ReadStartFile(file);
+   if(pin==null||!SameApp(pin,appId)){
+    string arguments;
+    string dest=ReadLinkTarget(file,out arguments,true);
+    Console.WriteLine("Explorer shortcut file target [{0}] arg [{1}]",dest,arguments);
+    var copy=(IStartLink)(object)new ShellLinkObject();
+    IntPtr persisted=IntPtr.Zero;
+    try{
+     ((System.Runtime.InteropServices.ComTypes.IPersistFile)copy).Load(file,0);
+     Console.WriteLine("Explorer link AUMID [{0}]",AuraNative.PropertyAppId(copy));
+     copy.GetIDList(out persisted);
+     foreach(var list in new[]{item,persisted})if(list!=IntPtr.Zero){
+      foreach(uint type in new uint[]{0x80028000,0x80018001,0x8004c000,0x80058000,0}){
+       IntPtr text;
+       int hr=SHGetNameFromIDList(list,type,out text);
+       if(text!=IntPtr.Zero){
+        Console.WriteLine("Explorer {0} {1:X}: [{2}]",list==item?"parsed":"saved",type,Marshal.PtrToStringUni(text));
+        Marshal.FreeCoTaskMem(text);
+       }else Console.WriteLine("Explorer {0:X} hr {1:X}",type,hr);
+      }
+     }
+    }finally{if(persisted!=IntPtr.Zero)Marshal.FreeCoTaskMem(persisted);ReleaseStartObject(copy);}
+   }
    check(pin!=null&&SameApp(pin,appId),"виртуальный ярлык Проводника из AppsFolder");
    Console.WriteLine("PASS: native Windows Explorer AppsFolder shortcut");
   }finally{if(item!=IntPtr.Zero)System.Runtime.InteropServices.Marshal.FreeCoTaskMem(item);}
