@@ -6,8 +6,6 @@ using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed partial class Aura {
- [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
- static extern int SHParseDisplayName(string name,IntPtr context,out IntPtr item,uint flags,out uint attributes);
  static void CheckVirtualExplorer(string root,Entry appId,Action<bool,string> check){
   // Some Windows Server installations omit the desktop AppsFolder entry.
   // Where it exists, persist its real shell item, without opening Explorer.
@@ -22,31 +20,9 @@ internal sealed partial class Aura {
     ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file,true);
    }finally{ReleaseStartObject(link);}
    var pin=ReadStartFile(file);
-   if(pin==null||!SameApp(pin,appId)){
-    string arguments;
-    string dest=ReadLinkTarget(file,out arguments,true);
-    Console.WriteLine("Explorer shortcut file target [{0}] arg [{1}]",dest,arguments);
-    var copy=(IStartLink)(object)new ShellLinkObject();
-    IntPtr persisted=IntPtr.Zero;
-    try{
-     ((System.Runtime.InteropServices.ComTypes.IPersistFile)copy).Load(file,0);
-     Console.WriteLine("Explorer link AUMID [{0}]",AuraNative.PropertyAppId(copy));
-     copy.GetIDList(out persisted);
-     foreach(var list in new[]{item,persisted})if(list!=IntPtr.Zero){
-      foreach(uint type in new uint[]{0x80028000,0x80018001,0x8004c000,0x80058000,0}){
-       IntPtr text;
-       int hr=SHGetNameFromIDList(list,type,out text);
-       if(text!=IntPtr.Zero){
-        Console.WriteLine("Explorer {0} {1:X}: [{2}]",list==item?"parsed":"saved",type,Marshal.PtrToStringUni(text));
-        Marshal.FreeCoTaskMem(text);
-       }else Console.WriteLine("Explorer {0:X} hr {1:X}",type,hr);
-      }
-     }
-    }finally{if(persisted!=IntPtr.Zero)Marshal.FreeCoTaskMem(persisted);ReleaseStartObject(copy);}
-   }
    check(pin!=null&&SameApp(pin,appId),"виртуальный ярлык Проводника из AppsFolder");
    Console.WriteLine("PASS: native Windows Explorer AppsFolder shortcut");
-  }finally{if(item!=IntPtr.Zero)System.Runtime.InteropServices.Marshal.FreeCoTaskMem(item);}
+  }finally{if(item!=IntPtr.Zero)Marshal.FreeCoTaskMem(item);}
  }
  void CheckStartAliases(string root,Action<bool,string> check){
   Func<string,string,string,Entry> link=(name,exe,args)=>{
@@ -76,6 +52,7 @@ internal sealed partial class Aura {
   const string appShell=@"shell:::{4234D49B-0245-4DF3-B780-3893943456E1}\Vendor.App_123!Main";
   check(StartTarget(ExplorerExecutable,appShell)==application.target&&StartTarget(ExplorerExecutable,appShell+" -s")!=application.target,"путь AppsFolder в оболочке");
   check(AppParsingPath(@"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")=="","виртуальная папка не является приложением");
+  check(StartTarget(ExplorerExecutable,"Microsoft.Windows.Explorer")!=ExplorerTarget,"параметр с именем папки не является AppID");
   check(SameApp(activation,application)&&!SameApp(activation,exePin),"запуск другого приложения через Explorer");
   check(StartApps(new[]{exePin,folder,selection,activation,application,game},"").Count()==5,"папка, /select, пакет и одноимённая игра");
   check(!SameApp(new Entry{path=@"D:\Games\app-1.0\game.exe"},new Entry{path=@"D:\Games\app-2.0\game.exe"}),"разные версии игры");
