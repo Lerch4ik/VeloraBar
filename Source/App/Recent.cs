@@ -48,6 +48,28 @@ internal sealed partial class Aura {
  static bool AvailableRecent(string path){
   return StartPath(path)&&(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||File.Exists(path));
  }
+ // Older histories can contain both an AppsFolder ID and a direct EXE.
+ // Recent tiles are independent from pins and retain their actual launch path.
+ List<Entry> RecentTiles(List<Entry> pins){
+  var tiles=new List<Entry>();
+  var seen=new HashSet<string>(StringComparer.Ordinal);
+  var duplicates=new List<string>();
+  foreach(var path in recentApps.Where(AvailableRecent)){
+   Entry indexed=null;
+   if(launchIndex!=null)launchIndex.files.TryGetValue(path,out indexed);
+   var app=indexed??RunningPin(pins,catalog,PinKey(path),path,null,PinKey);
+   if(app==null)continue;
+   var tile=String.Equals(app.path,path,StringComparison.OrdinalIgnoreCase)?app.CopyPin():new Entry{path=path,title=app.title};
+   tile.recent=true;
+   if(seen.Add(StartKey(tile)))tiles.Add(tile);
+   else duplicates.Add(path);
+  }
+  if(duplicates.Count>0){
+   foreach(var path in duplicates)recentApps.Remove(path);
+   SaveRecent();
+  }
+  return tiles;
+ }
  void RememberApp(string path){
   if(!AvailableRecent(path)||!LoadRecent())return;
   string id=PinKey(path);

@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Collections.Generic;
+
+internal sealed partial class Aura {
+ // Launch identity is independent from both the localized label and the path
+ // used to store the tile position. Never group by a process name alone.
+ static readonly string ExplorerExecutable=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+ static readonly string ExplorerTarget=StartTarget("explorer.exe","");
+ static readonly string[] ExplorerNames={"Проводник","Проводник Windows","File Explorer","Windows Explorer","explorer","explorer.exe"};
+ static bool ExplorerProgram(string path){
+  return String.Equals(path,ExplorerExecutable,StringComparison.OrdinalIgnoreCase)||
+   String.Equals(path,"explorer.exe",StringComparison.OrdinalIgnoreCase)||String.Equals(path,"explorer",StringComparison.OrdinalIgnoreCase);
+ }
+ static string StartTarget(string path,string args){
+  if(String.IsNullOrWhiteSpace(path))return "";
+  string dest=path.Trim().Trim('"').Replace('/','\\');
+  if(dest.StartsWith(@"\\?\",StringComparison.Ordinal))dest=dest.Substring(4);
+  args=(args??"").Trim();
+  // Only an exact AppsFolder activation is a wrapper. Folder paths, /select
+  // and command lines with extra switches must remain separate launches.
+  if(ExplorerProgram(dest)&&args.Length!=0){
+   string package=Profile.LinkTarget(dest,args);
+   if(package.StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)){
+    dest=package;args="";
+   }
+  }
+  // Taskbar grouping intentionally combines helpers and version directories.
+  // Start launches are stricter: keep exact paths except for known app IDs.
+  string id=dest.ToLowerInvariant();
+  if(ExplorerProgram(dest)||Regex.IsMatch(dest,@"\Ashell:AppsFolder\\Microsoft\.Windows\.(?:File)?Explorer(?:_[\w.-]+)?(?:!App)?\z",RegexOptions.IgnoreCase))
+   id=Profile.Id("explorer.exe");
+  else{
+   string app=Profile.Id(dest);
+   if(app.StartsWith("aura:",StringComparison.Ordinal)&&app!=Profile.Id("explorer.exe"))id=app;
+  }
+  // Keep arguments case-sensitive without writing them to the profile.
+  using(var hash=System.Security.Cryptography.SHA256.Create())
+   return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(id+"\n"+args)));
+ }
+ static string DirectStartTarget(string path){
+  if(String.IsNullOrEmpty(path)||StartShortcut(path))return "";
+  return StartTarget(path,"");
+ }
+ static string StartKey(Entry item){
+  return String.IsNullOrEmpty(item.target)?LaunchKey(item):item.target;
+ }
+ static bool SameApp(Entry a,Entry b){
+  return String.Equals(a.path,b.path,StringComparison.OrdinalIgnoreCase)||
+   (!String.IsNullOrEmpty(a.target)&&a.target==b.target);
+ }
+ static string StartTitle(Entry item){
+  if(item.handle==IntPtr.Zero&&item.target==ExplorerTarget&&ExplorerNames.Contains(item.title,StringComparer.OrdinalIgnoreCase))
+   return "Проводник";
+  return item.title;
+ }
+ static IEnumerable<Entry> StartApps(IEnumerable<Entry> entries,string query){
+  // Match aliases before choosing one tile. For example, an English query
+  // should still find a Russian Explorer pin or a renamed shortcut.
+  return entries.Where(x=>!x.missing&&!String.IsNullOrWhiteSpace(x.title)&&StartPath(x.path))
+   .GroupBy(StartKey,StringComparer.Ordinal)
+   .Where(g=>query.Length==0||g.Any(x=>x.title.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0)||
+    g.Key==ExplorerTarget&&ExplorerNames.Any(n=>n.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0))
+   .Select(g=>g.First()).GroupBy(LaunchKey,StringComparer.Ordinal).Select(g=>g.First())
+   .OrderByDescending(x=>StartTitle(x).StartsWith(query,StringComparison.CurrentCultureIgnoreCase))
+   .ThenBy(StartTitle,StringComparer.CurrentCultureIgnoreCase);
+ }
+ // The list is already in tile order. Preserve a folder or an explicit local
+ // position over an imported one, and repair a missing pin using a live alias.
+ static bool CollapseStartPins(List<Entry> pins,List<string> order){
+  bool changed=false;
+  foreach(var by in new Func<Entry,string>[]{LaunchKey,StartKey}){
+   foreach(var group in pins.GroupBy(by,StringComparer.Ordinal).Where(g=>g.Count()>1)){
+    var keep=group.OrderByDescending(x=>!String.IsNullOrEmpty(x.folder))
+     .ThenByDescending(x=>String.IsNullOrEmpty(x.windowsPin)).First();
+    var live=group.FirstOrDefault(x=>!x.missing);
+    foreach(var other in group)if(other!=keep){
+     if(LaunchKey(other)!=LaunchKey(keep))order.Remove(LaunchKey(other));
+     pins.Remove(other);changed=true;
+    }
+    if(keep.missing&&live!=null)RenameStart(keep,live,order);
+   }
+  }
+  return changed;
+ }
+}

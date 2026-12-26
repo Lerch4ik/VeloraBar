@@ -24,7 +24,13 @@ internal sealed partial class Aura {
  readonly Dictionary<string,List<Image>> launchImages=new Dictionary<string,List<Image>>();
  sealed class Entry {
   public bool recent,missing;
-  public string title,path,key,appName,folder="",fileId="",target="",windowsPin="";
+  public string title,path,key,appName,folder="",fileId="",windowsPin="";
+  // Direct EXEs and shell activations may arrive without an indexed shortcut.
+  string cachedTarget;
+  public string target {
+   get{return cachedTarget??(cachedTarget=DirectStartTarget(path));}
+   set{cachedTarget=String.IsNullOrEmpty(value)?null:value;}
+  }
   public long stamp;
   public Entry CopyPin(){return new Entry{title=title,path=path,fileId=fileId,target=target,stamp=stamp};}
   public IntPtr handle;
@@ -53,7 +59,7 @@ internal sealed partial class Aura {
  }
  void LaunchImage(Grid box,Entry entry){
   var letter=Child(box,new Border{Background=Paint(Accent,.14),CornerRadius=new CornerRadius(6)});
-  letter.Child=new TextBlock{Text=entry.title.Substring(0,1).ToUpper(),FontSize=box.Width<20?10:16,Foreground=Paint(Accent),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+  letter.Child=new TextBlock{Text=StartTitle(entry).Substring(0,1).ToUpper(),FontSize=box.Width<20?10:16,Foreground=Paint(Accent),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
   var img=Child(box,new Image());
   string key=LaunchIconKey(entry.path);
   BitmapSource bmp;
@@ -73,10 +79,6 @@ internal sealed partial class Aura {
   var opt=new MenuItem{Header=title,Tag=glyph,Style=menu.ItemContainerStyle};
   opt.Click+=delegate{try{run();}catch(Exception e){Log(e);Error(e.Message);}};
   menu.Items.Add(opt);
- }
- static bool SameApp(Entry a,Entry b){
-  return String.Equals(a.path,b.path,StringComparison.OrdinalIgnoreCase)||
-   (!String.IsNullOrEmpty(a.target)&&a.target==b.target);
  }
  static void AssignFolder(List<Entry> pins,Entry app,string name){
   var old=pins.FirstOrDefault(x=>SameApp(app,x));
@@ -142,18 +144,20 @@ internal sealed partial class Aura {
   return executable;
  }
  static Entry RunningPin(List<Entry> pins,List<Entry> catalog,string id,string path,string label,Func<string,string> identify){
-  var existing=pins.FirstOrDefault(x=>String.Equals(x.path,path,StringComparison.OrdinalIgnoreCase));
+  if(!StartPath(path))return null;
+  var known=catalog.FirstOrDefault(x=>String.Equals(x.path,path,StringComparison.OrdinalIgnoreCase));
+  var request=known??new Entry{path=path};
+  var existing=pins.FirstOrDefault(x=>SameApp(x,request));
   if(existing==null&&!String.IsNullOrEmpty(id)&&!id.StartsWith("window:")){
-   var matches=pins.Where(x=>!x.missing&&identify(x.path)==id).Take(2).ToList();
+   // A process ID alone cannot distinguish games, browser profiles or
+   // Explorer links to particular folders. Prefer a known launch target.
+   var matches=pins.Where(x=>!x.missing&&(x.target==""||request.target=="")&&identify(x.path)==id).Take(2).ToList();
    if(matches.Count==1)existing=matches[0];
   }
   if(existing!=null)return existing;
-  if(!StartPath(path))return null;
-  var known=catalog.FirstOrDefault(x=>String.Equals(x.path,path,StringComparison.OrdinalIgnoreCase));
   if(known!=null)return known;
-  if(path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
-   var target=StartTarget(path,"");
-   var links=catalog.Where(x=>x.target==target).Take(2).ToArray();
+  if(request.target!=""){
+   var links=catalog.Where(x=>x.target==request.target).Take(2).ToArray();
    if(links.Length==1)return links[0];
   }
   if(String.IsNullOrWhiteSpace(label)){
@@ -161,7 +165,8 @@ internal sealed partial class Aura {
     ?path.Substring(path.LastIndexOf('\\')+1).Split('!')[0].Split('_')[0].Split('.').Last()
     :Path.GetFileNameWithoutExtension(path);
   }
-  return new Entry{path=path,title=String.IsNullOrWhiteSpace(label)?"Приложение":label};
+  request.title=String.IsNullOrWhiteSpace(label)?"Приложение":label;
+  return request;
  }
  void CloseLauncher(){if(launcher!=null)launcher.Close();}
  WinTap winTap;
@@ -349,7 +354,8 @@ internal sealed partial class Aura {
   SyncOrder(order,saved,folders);
   if(!checking)ReconcileStart(saved,order,folders);
   if(!p.data.ContainsKey("launcherPins")){
-   saved=items.Where(x=>x.pin!=null&&Profile.SafePin(x.launch)).Select(IndexedTaskPin).Where(x=>!x.missing).Take(12).ToList();
+   saved=items.Where(x=>x.pin!=null&&Profile.SafePin(x.launch)).Select(IndexedTaskPin).Where(x=>!x.missing)
+    .GroupBy(StartKey).Select(g=>g.First()).Take(12).ToList();
    SyncOrder(order,saved,folders);
   }
   Action commit=()=>{
@@ -524,7 +530,7 @@ internal sealed partial class Aura {
     bool fromWindow=item.handle!=IntPtr.Zero;
     item=resolve(item);
     if(item==null||origin!=button||!button.IsMouseCaptured)return;
-    moving=item;caption=moving.title;
+    moving=item;caption=StartTitle(moving);
     bool showZone=(homeSection==1&&!tiles.Any(pair=>pair.Key==button))||fromWindow||item.recent||folder!=""||all||input.Text.Trim()!="";
     zone.Visibility=V(showZone);
     if(showZone){
@@ -537,7 +543,7 @@ internal sealed partial class Aura {
     var box=content.Children[0] as Grid;
     var picture=box==null?null:box.Children.OfType<Image>().FirstOrDefault();
     if(picture!=null&&picture.Source!=null)icon.Child=new Image{Source=picture.Source,Stretch=Stretch.Uniform};
-    else icon.Child=new TextBlock{Text=item.path==null?"\uE8B7":item.title.Substring(0,1),FontFamily=item.path==null?new FontFamily("Segoe MDL2 Assets"):w.FontFamily,Foreground=Paint(Accent),FontSize=18,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    else icon.Child=new TextBlock{Text=item.path==null?"\uE8B7":StartTitle(item).Substring(0,1),FontFamily=item.path==null?new FontFamily("Segoe MDL2 Assets"):w.FontFamily,Foreground=Paint(Accent),FontSize=18,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     button.Opacity=.35;ToolTipService.SetIsEnabled(button,false);
     overlay.Visibility=Visibility.Visible;layers.UpdateLayout();
     if(moving!=item||origin!=button)return;
@@ -572,7 +578,8 @@ internal sealed partial class Aura {
   Action<Panel,Entry,bool> add=(parent,entry,wide)=>{
    if(first==null)first=entry;
    var btn=ActionButton(parent,"",()=>{if(!choosing)run(entry);});
-   btn.ToolTip=entry.missing?entry.title+" · Ярлык недоступен. Нажми для обновления.":entry.title;
+   string label=StartTitle(entry);
+   btn.ToolTip=entry.missing?label+" · Ярлык недоступен. Нажми для обновления.":label;
    if(entry.missing)btn.Opacity=.55;
    btn.Height=wide?54:86;btn.Padding=new Thickness(4);btn.Margin=new Thickness(3);
    btn.Background=wide?Paint("#FFFFFF",.045):Brushes.Transparent;
@@ -581,7 +588,7 @@ internal sealed partial class Aura {
    var imageBox=Child(inside,new Grid{Height=wide?30:36,Width=wide?30:36,Margin=wide?new Thickness(9,0,11,0):new Thickness(0,3,0,7)});
    DockPanel.SetDock(imageBox,wide?Dock.Left:Dock.Top);
    LaunchImage(imageBox,entry);
-   Child(inside,new TextBlock{Text=entry.title,FontSize=wide?13:12,TextWrapping=wide?TextWrapping.NoWrap:TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,TextAlignment=wide?TextAlignment.Left:TextAlignment.Center,MaxHeight=33,VerticalAlignment=wide?VerticalAlignment.Center:VerticalAlignment.Top});
+   Child(inside,new TextBlock{Text=label,FontSize=wide?13:12,TextWrapping=wide?TextWrapping.NoWrap:TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,TextAlignment=wide?TextAlignment.Left:TextAlignment.Center,MaxHeight=33,VerticalAlignment=wide?VerticalAlignment.Center:VerticalAlignment.Top});
    if(choosing){
     var mark=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,Margin=new Thickness(6,0,8,0),VerticalAlignment=VerticalAlignment.Center};
     DockPanel.SetDock(mark,Dock.Right);inside.Children.Insert(1,mark);
@@ -720,13 +727,10 @@ internal sealed partial class Aura {
    clear.Visibility=input.Text.Length>0?Visibility.Visible:Visibility.Hidden;
    heading.Text=list?(q.Length>0?"Результаты":"Приложения"):folder!=""?folder:"Закреплено";
    if(choosing){heading.Text="В папку «"+folder+"»";mode.Content=picked.Count==0?"Готово":"Добавить · "+picked.Count;}
-   var source=saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(x=>IndexedTaskPin(x)))
-    .Where(x=>!x.missing&&!String.IsNullOrWhiteSpace(x.title)&&StartPath(x.path))
-    .GroupBy(x=>x.path,StringComparer.OrdinalIgnoreCase).Select(x=>x.First())
-    .GroupBy(x=>String.IsNullOrEmpty(x.target)?"path:"+x.path:"target:"+x.target+"|"+x.title.ToUpperInvariant(),StringComparer.Ordinal).Select(x=>x.First()).OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase);
+   var source=StartApps(saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(IndexedTaskPin)),q);
    var grid=Child(flow,new UniformGrid{Columns=list?(width<490?1:2):Math.Max(3,(int)(width/105))});
    if(list){
-    var matches=source.Where(x=>x.title.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0).OrderByDescending(x=>x.title.StartsWith(q,StringComparison.CurrentCultureIgnoreCase)).ToList();
+    var matches=source.ToList();
     foreach(var entry in matches.Take(limit))add(grid,entry,true);
     if(!checking&&matches.Count>limit)Defer("Значки следующей страницы",380,()=>{
      if(launcher==w&&input.Text.Trim()==q&&all)foreach(var next in matches.Skip(limit).Take(16))RequestLaunchIcon(next.path);
@@ -766,7 +770,7 @@ internal sealed partial class Aura {
     if(pins.Count==0&&folders.Count==0)Label(flow,indexing?"Загрузка приложений…":"Закрепи приложения через меню правой кнопки.",14);
     if(folder==""&&LoadRecent()){
      int columns=Math.Min(6,grid.Columns);
-     var recent=recentApps.Where(AvailableRecent).Take(columns).ToList();
+     var recent=RecentTiles(saved).Take(columns).ToList();
      if(recent.Count>0){
       var header=Child(flow,new DockPanel{Margin=new Thickness(8,10,3,4)});
       var clearRecent=ActionButton(header,"Очистить",()=>{ClearRecent();refreshLaunch();});
@@ -775,10 +779,7 @@ internal sealed partial class Aura {
       var recentHeading=Label(header,"Недавно открытые",16,true);
       recentHeading.VerticalAlignment=VerticalAlignment.Center;recentHeading.Margin=new Thickness(0);
       var recentRow=Child(flow,new UniformGrid{Columns=columns});
-      foreach(var path in recent){
-       var app=RunningPin(saved,catalog,PinKey(path),path,null,PinKey);
-       if(app!=null)add(recentRow,new Entry{title=app.title,path=path,recent=true},false);
-      }
+      foreach(var entry in recent)add(recentRow,entry,false);
      }
     }
     if(homeSection==1){
@@ -869,6 +870,20 @@ internal sealed partial class Aura {
    if(opener==null||tiles.Count!=12||!Equals(tiles[0].Key.ToolTip,"Новое имя")||order.IndexOf(LaunchKey(saved[0]))!=1)
     throw new InvalidDataException("Обновление ярлыка внутри папки");
    dismiss();launchIndex=null;
+   // Reproduce the two differently labelled Explorer tiles on the actual grid.
+   saved.Add(new Entry{path=ExplorerExecutable,title="explorer"});
+   saved.Add(new Entry{path=@"shell:AppsFolder\Microsoft.Windows.Explorer",title="File Explorer"});
+   SyncOrder(order,saved,folders);
+   catalogReady();w.UpdateLayout();
+   var explorer=tiles.Where(t=>t.Value.target==ExplorerTarget).ToList();
+   if(explorer.Count!=1||!Equals(explorer[0].Key.ToolTip,"Проводник"))
+    throw new InvalidDataException("Дубли Проводника в закреплённых");
+   foreach(string query in new[]{"Проводник","File Explorer","explorer"}){
+    input.Text=query;w.UpdateLayout();
+    if(tiles.Count(t=>t.Value.target==ExplorerTarget)!=1||Inspect<TextBlock>(flow).Count(t=>t.Text=="Проводник")!=1)
+     throw new InvalidDataException("Проводник в поиске · "+query);
+   }
+   input.Clear();w.UpdateLayout();
   }
 
  }

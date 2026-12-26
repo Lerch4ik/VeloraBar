@@ -97,8 +97,7 @@ internal sealed partial class Aura {
   return Profile.List(profile.data,"launcherPins").OfType<Map>().Select(x=>new Entry{
    path=Profile.Get(x,"path"),title=Profile.Get(x,"name"),folder=Profile.Get(x,"folder"),
    fileId=Profile.Get(x,"fileId"),target=Profile.Get(x,"target"),windowsPin=Profile.Get(x,"windowsPin")
-  }).Where(x=>StartPath(x.path)&&!String.IsNullOrWhiteSpace(x.title))
-   .GroupBy(x=>x.path,StringComparer.OrdinalIgnoreCase).Select(x=>x.First()).ToList();
+  }).Where(x=>StartPath(x.path)&&!String.IsNullOrWhiteSpace(x.title)).ToList();
  }
  static Map StoreEntry(Entry pin){
   var record=new Map{{"name",pin.title},{"path",pin.path},{"folder",pin.folder}};
@@ -108,6 +107,7 @@ internal sealed partial class Aura {
   return record;
  }
  void StoreStart(List<Entry> pins,List<string> order,List<string> folders){
+  CollapseStartPins(pins,order);
   SyncOrder(order,pins,folders);
   p.data["launcherOrder"]=order.ToArray();
   p.data["launcherPins"]=pins.Select(StoreEntry).ToArray();
@@ -152,16 +152,23 @@ internal sealed partial class Aura {
    RefreshStartEntry(app,index,null);
    string key=raw.windowsPin;
    now.Add(key);
+   // Remember every Windows representation, even when only one tile is
+   // rendered. Changing an export from a link to an AppID is not a new pin.
+   string identity=String.IsNullOrEmpty(app.target)?null:"target:"+app.target;
+   if(identity!=null)now.Add(identity);
    var local=pins.FirstOrDefault(x=>String.Equals(x.windowsPin,key,StringComparison.OrdinalIgnoreCase))
     ??pins.FirstOrDefault(x=>SameApp(x,app));
    if(local==null){
-    if(previous.Contains(key)||legacy&&previous.Contains(raw.path))continue;
+    if(previous.Contains(key)||identity!=null&&previous.Contains(identity)||legacy&&previous.Contains(raw.path))continue;
     local=app.CopyPin();local.windowsPin=key;pins.Add(local);changed=true;
    }else{
     if(legacy&&previous.Contains(raw.path)&&local.folder==""&&String.Equals(local.path,raw.path,StringComparison.OrdinalIgnoreCase))
      local.windowsPin=key;
     if(String.IsNullOrEmpty(local.windowsPin)||managed.Contains(local))continue;
-    if(local.windowsPin!=key){local.windowsPin=key;changed=true;}
+    if(local.windowsPin!=key){
+     if(layout.pins.Any(x=>x.windowsPin==local.windowsPin))continue;
+     local.windowsPin=key;changed=true;
+    }
     if(local.path!=app.path||local.title!=app.title||local.fileId!=app.fileId||local.target!=app.target){
      RenameStart(local,app,order);changed=true;
     }
@@ -198,6 +205,11 @@ internal sealed partial class Aura {
    if(was>=0){recentApps[was]=pin.path;SaveRecent();}
    paths.Remove(old);paths.Remove(pin.path);
   }
+  // This also migrates old profiles when Windows sync is disabled or fails.
+  if(CollapseStartPins(pins,order)){
+   changed=true;
+   save=p.data.ContainsKey("launcherPins");
+  }
   if(pendingLayout!=null&&!indexing){
    var layout=pendingLayout;pendingLayout=null;
    if(p.On("StartSync")){
@@ -208,11 +220,7 @@ internal sealed partial class Aura {
     if(MergeWindowsPins(p,pins,order,layout,launchIndex))changed=save=true;
    }
   }
-  if(save){
-   var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   pins.RemoveAll(x=>!used.Add(x.path));
-   StoreStart(pins,order,folders);
-  }
+  if(save)StoreStart(pins,order,folders);
   return changed;
  }
  void SyncClosedStart(){

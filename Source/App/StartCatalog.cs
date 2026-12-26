@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Threading;
@@ -45,15 +44,6 @@ internal sealed partial class Aura {
   }catch(IOException){}catch(UnauthorizedAccessException){}
   return null;
  }
- static string StartTarget(string path,string args){
-  if(String.IsNullOrWhiteSpace(path))return "";
-  // Do not store shortcut arguments in the profile. Games and browser profiles
-  // frequently share one executable and differ only by arguments.
-  using(var hash=System.Security.Cryptography.SHA256.Create()){
-   string key=Profile.Id(Profile.LinkTarget(path,args))+"\n"+(args??"").Trim();
-   return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(key)));
-  }
- }
  static bool StartShortcut(string path){
   return path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)||GameLink(path);
  }
@@ -74,7 +64,7 @@ internal sealed partial class Aura {
   }else if(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
    try{
     string args;
-    string dest=ReadLinkTarget(path,out args);
+    string dest=ReadLinkTarget(path,out args,true);
     if(!String.IsNullOrEmpty(dest))entry.target=StartTarget(dest,args);
    }catch(COMException){}
   }else entry.target=StartTarget(path,"");

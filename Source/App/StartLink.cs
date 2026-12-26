@@ -29,7 +29,25 @@ internal sealed partial class Aura {
   void Resolve(IntPtr owner,uint flags);
   void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
  }
- static string ReadLinkTarget(string path,out string arguments){
+ [DllImport("shell32.dll",ExactSpelling=true)]
+ static extern int SHGetNameFromIDList(IntPtr item,uint format,out IntPtr name);
+ // A virtual shortcut can have an AppsFolder PIDL but no filesystem path.
+ // Read only the application namespace, never resolve the shortcut or run it.
+ static string VirtualStartTarget(IStartLink link){
+  IntPtr item=IntPtr.Zero,name=IntPtr.Zero;
+  const string apps=@"::{4234D49B-0245-4DF3-B780-3893943456E1}\";
+  try{
+   link.GetIDList(out item);
+   if(item==IntPtr.Zero||SHGetNameFromIDList(item,0x80028000,out name)!=0||name==IntPtr.Zero)return "";
+   string path=Marshal.PtrToStringUni(name);
+   if(path.StartsWith(apps,StringComparison.OrdinalIgnoreCase))path=@"shell:AppsFolder\"+path.Substring(apps.Length);
+   return path.StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)&&Profile.SafePin(path)?path:"";
+  }finally{
+   if(name!=IntPtr.Zero)Marshal.FreeCoTaskMem(name);
+   if(item!=IntPtr.Zero)Marshal.FreeCoTaskMem(item);
+  }
+ }
+ static string ReadLinkTarget(string path,out string arguments,bool includeVirtual=false){
   var link=(IStartLink)(object)new ShellLinkObject();
   try{
    ((IPersistFile)link).Load(path,0);
@@ -39,6 +57,7 @@ internal sealed partial class Aura {
    link.GetPath(dest,dest.Capacity,IntPtr.Zero,4);
    link.GetArguments(args,args.Capacity);
    arguments=args.ToString();
+   if(includeVirtual&&dest.Length==0)return VirtualStartTarget(link);
    return Environment.ExpandEnvironmentVariables(dest.ToString());
   }finally{Marshal.ReleaseComObject(link);}
  }
