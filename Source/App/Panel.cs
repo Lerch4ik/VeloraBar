@@ -509,6 +509,12 @@ internal sealed partial class Aura {
     var lanes=zones.Split('|');
     for(int i=0;i<3;i++)foreach(var name in lanes[i].Split(',').Where(x=>x.Length>0))Find<Panel>(new[]{"Quick","MiddleTools","Tray"}[i]).Children.Add(E(name));
    }
+   foreach(string lane in new[]{"Quick","MiddleTools","Tray"}){
+    int spacing=lane=="Quick"?c.N("LeftGap",1,0,10):lane=="Tray"?c.N("RightGap",1,0,10):c.N("Gap",2,0,10);
+    foreach(FrameworkElement child in Find<Panel>(lane).Children)
+     child.Margin=new Thickness(spacing,child.Margin.Top,spacing,child.Margin.Bottom);
+   }
+   E("Start").Margin=new Thickness(c.N("Gap",2,0,10),0, c.N("Gap",2,0,10),0);
    foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start","Apps"}))
     Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null):c.Widget(primary,id)));
    Show("AppScroll",!a.windowsPanel||Find<Panel>("MiddleTools").Children.Cast<UIElement>().Any(x=>x.Visibility==Visibility.Visible));

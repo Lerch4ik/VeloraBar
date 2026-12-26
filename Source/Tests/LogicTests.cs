@@ -17,6 +17,18 @@ internal static class LogicTests {
   Check(Aura.BatteryKind(null,"VXE R1")=="mouse"&&Aura.BatteryKind(null,"GameSir")=="pad"&&
    Aura.BatteryKind(null,"Клавиатура")=="keyboard"&&Aura.BatteryKind(null,"Sound Buds")=="audio"&&
    Aura.BatteryKind("mouse","MX")=="mouse"&&Aura.BatteryKind(null,"Test")=="battery","battery categories");
+  var landscape=new byte[120*80*4];
+  Check(AuraRidge.Find(landscape,120,80,40)==null,"uniform background");
+  for(int col=0;col<120;col++)
+   for(int row=30+Math.Abs(col-60)/3;row<80;row++)
+    for(int channel=0;channel<3;channel++)landscape[(row*120+col)*4+channel]=220;
+  var contour=AuraRidge.Find(landscape,120,80,30,60);
+  Check(contour!=null&&contour[60]==30&&Math.Abs(contour[15]-45)<=1,"mountain outline");
+  foreach(int pixels in new[]{1366,1920,2256,2560}){
+   double ratio=pixels/1200.0;
+   var box=AuraClockLayout.Pixels(-pixels,0,pixels,1080,120.4,245.9,360,200,ratio);
+   Check(Math.Abs(box[1]-245.9*ratio)<=.5&&Math.Abs(box[0]+pixels-120.4*ratio)<=.5,"clock position");
+  }
   int wheel=0;
   Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
   Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");

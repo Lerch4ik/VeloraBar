@@ -225,7 +225,10 @@ internal sealed partial class Aura {
     break;
    case 1:
     Heading("Значки приложений");
-    SliderRow("Размер",C.data,"iconSize",20,30,25," пкс");SliderRow("Расстояние",o,"Gap",0,10,2," пкс");
+    SliderRow("Размер",C.data,"iconSize",20,30,25," пкс");
+    SliderRow("Интервал слева",o,"LeftGap",0,10,1," пкс");
+    SliderRow("Интервал по центру",o,"Gap",0,10,2," пкс");
+    SliderRow("Интервал справа",o,"RightGap",0,10,1," пкс");
     Toggle("Рамка активного приложения","TileOutline",false);Toggle("Количество окон на значке","Badges");
     SliderRow("Скругление значка",o,"TileRadius",0,20,10," пкс");
     Heading("Полоска под значком");

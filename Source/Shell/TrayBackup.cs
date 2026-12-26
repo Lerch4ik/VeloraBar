@@ -11,6 +11,37 @@ using Microsoft.Win32;
 
 internal sealed partial class Aura {
  Window trayBackup;
+ readonly Dictionary<string,string> movedDiscord=new Dictionary<string,string>();
+ long discordChecked=-30000;
+ static bool DiscordIcon(string path){
+  string file=Path.GetFileName(path).ToLowerInvariant();
+  return file=="discord.exe"||file=="discordptb.exe"||file=="discordcanary.exe";
+ }
+ void DiscordOverflow(bool restore){
+  if(!restore&&(demo||windowsPanel||ending||life.ElapsedMilliseconds-discordChecked<15000))return;
+  discordChecked=life.ElapsedMilliseconds;
+  try{
+   using(var root=Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings")){
+    if(root==null)return;
+    foreach(string id in root.GetSubKeyNames()){
+     if(restore&&!movedDiscord.ContainsKey(id))continue;
+     try{
+      using(var read=root.OpenSubKey(id)){
+       if(read==null)continue;
+       string path=read.GetValue("ExecutablePath") as string;
+       if(String.IsNullOrEmpty(path)||!DiscordIcon(path)||(restore&&path!=movedDiscord[id]))continue;
+       if(!Object.Equals(read.GetValue("IsPromoted"),restore?0:1))continue;
+       using(var write=root.OpenSubKey(id,true)){
+        if(write==null)continue;
+        write.SetValue("IsPromoted",restore?1:0,RegistryValueKind.DWord);
+        if(!restore)movedDiscord[id]=path;
+       }
+      }
+     }catch(Exception ex){Log(ex);}
+    }
+   }
+  }catch(Exception ex){Log(ex);}
+ }
  sealed class BackupEntry {
   public string file;
   public IntPtr handle;
@@ -23,8 +54,9 @@ internal sealed partial class Aura {
    if(root!=null)foreach(string name in root.GetSubKeyNames()){
     try{
      using(var item=root.OpenSubKey(name)){
-      if(item==null||Convert.ToInt32(item.GetValue("IsPromoted",0))!=0)continue;
+      if(item==null)continue;
       var path=Environment.ExpandEnvironmentVariables(item.GetValue("ExecutablePath") as string??"");
+      if(!DiscordIcon(path)&&Convert.ToInt32(item.GetValue("IsPromoted",0))!=0)continue;
       Guid folder;
       if(path.Length>38&&path[38]=='\\'&&Guid.TryParse(path.Substring(0,38),out folder))
        path=AuraNative.TrayFolder(folder)+path.Substring(38);

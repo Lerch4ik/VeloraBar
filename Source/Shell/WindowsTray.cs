@@ -341,6 +341,7 @@ internal sealed partial class Aura {
   }
  }
  async Task RunTray(Bar b,CancellationToken token){
+  DiscordOverflow(false);
   long clicked=life.ElapsedMilliseconds;
   if(trayBackup!=null){CloseCard();return;}
   CloseLauncher();CloseCard();

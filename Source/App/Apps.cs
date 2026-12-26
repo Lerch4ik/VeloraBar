@@ -449,6 +449,7 @@ internal sealed partial class Aura {
       Menu(menu,"Открыть папку",()=>Folder(it.name,folder),"\uE8B7");
       Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false),"\uE8A7");ShowMenu(menu,folder);
      };
+     int space=c.N("Gap",2,0,10);folder.Margin=new Thickness(space,0,space,0);
      DragSource(folder);AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);continue;
     }
     var list=it.windows.Where(x=>primary||c.On("ExtAll")||System.Windows.Forms.Screen.FromHandle(x).DeviceName==d.Name).ToList();

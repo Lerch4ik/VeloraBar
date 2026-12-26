@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.4.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -144,7 +144,7 @@ internal sealed partial class Aura {
    }
   }
   windowsPanel=p.WindowsPanel;
-  if(!demo&&!windowsPanel)PrepareTray();
+  if(!demo&&!windowsPanel){DiscordOverflow(false);PrepareTray();}
   var main=new Bar(this,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));bars.Add(main);
   if(!demo){
    var taskbar=AuraShell.Taskbar();saved=AuraShell.State();wasVisible=AuraShell.IsWindowVisible(taskbar);
@@ -186,6 +186,7 @@ internal sealed partial class Aura {
   ending=true;ready=false;if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();
+  DiscordOverflow(true);
   StopWatchingBatteries();
   try{Unhook();}catch(Exception ex){Log(ex);}
   if(exitWait!=null)exitWait.Unregister(null);

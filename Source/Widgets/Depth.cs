@@ -21,8 +21,7 @@ public class AuraDepthOptions {
 
 public class AuraDepth {
     const double W=1200;
-    static double Scale {get{return SystemParameters.PrimaryScreenWidth/W;}}
-    static double H {get{return SystemParameters.PrimaryScreenHeight/Scale;}}
+    static double H {get{var r=System.Windows.Forms.Screen.PrimaryScreen.Bounds;return W*r.Height/r.Width;}}
     static readonly string[] Fonts={"Segoe UI","Bahnschrift","Arial","Georgia","Consolas","Segoe UI Light","Segoe UI Variable Display, Segoe UI","Arial Black"};
     static readonly string[] Colors={"#FFFFFF","#FFEDCC","#BADFFF","#F5CFFF","#BFFFE2","#161824"};
     static AuraDepthOptions active;
@@ -214,7 +213,13 @@ public class AuraDepth {
     static void Place(Window w,FrameworkElement visual,System.Drawing.Rectangle screen,Rect box,double scale){
         int[] pos=AuraClockLayout.Pixels(screen.Left,screen.Top,screen.Width,screen.Height,
             box.X,box.Y,box.Width,box.Height,scale);
-        w.Content=new Viewbox{Stretch=Stretch.Uniform,Child=visual};
+        // Keep the fractional origin and size of the editor mask inside the integer HWND.
+        var frame=new Canvas{Width=pos[2]/scale,Height=pos[3]/scale};
+        Canvas.SetLeft(visual,box.X-(pos[0]-screen.Left)/scale);
+        Canvas.SetTop(visual,box.Y-(pos[1]-screen.Top)/scale);
+        visual.Width=box.Width;visual.Height=box.Height;
+        frame.Children.Add(visual);
+        w.Content=new Viewbox{Stretch=Stretch.Fill,Child=frame};
         if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
         if(!w.IsVisible)w.Show();
         w.UpdateLayout();
@@ -364,8 +369,8 @@ public class AuraDepth {
     }
     void Detect(Point? seed=null){
         if(photo.Source==null)return;
-        const int w=900;
-        int h=Limit((int)Math.Round(w*H/W),40,800);
+        const int w=1000;
+        int h=Limit((int)Math.Round(w*H/W),40,1800);
         var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
         var visual=new DrawingVisual();
         using(var dc=visual.RenderOpen())dc.DrawRectangle(new ImageBrush(photo.Source){Stretch=Stretch.UniformToFill},null,new Rect(0,0,w,h));
@@ -381,7 +386,11 @@ public class AuraDepth {
         var ridge=AuraRidge.Find(rgb,w,h,target,anchor);
         if(ridge==null){Get<TextBlock>("Hint").Text="Не вижу чёткой границы. Укажи край через Shift + щелчок или обведи его вручную.";return;}
         points.Clear();
-        for(int i=0;i<w;i++)points[(int)Math.Round((i+.5)*1000/w)]=(int)Math.Round(ridge[i]*1000.0/h);
+        // Interpolate pixel centres onto the saved grid without overwriting even columns.
+        for(int i=0;i<=w;i++){
+            int a=ridge[Math.Max(0,i-1)],z=ridge[Math.Min(w-1,i)];
+            points[i]=(int)Math.Round((a+z)*500.0/h);
+        }
         Get<CheckBox>("Guide").IsChecked=true; Preview();
         Get<TextBlock>("Hint").Text="Другая граница? В режиме «Контур» зажми Shift и щёлкни по нужному краю для повторного поиска.";
     }
@@ -663,7 +672,10 @@ public static class AuraRidge {
         var next=new double[h];
         for(int x=0;x<w;x++){
             for(int y=band;y<=h-band;y++){
-                double edge=Edge(image,y*stride+4*x,stride,band);
+                int pixel=y*stride+4*x;
+                double edge=Edge(image,pixel,stride,band);
+                if(x>0 && x+1<w)
+                    edge=.6*edge+.2*(Edge(image,pixel-4,stride,band)+Edge(image,pixel+4,stride,band));
                 double best=double.NegativeInfinity;
                 int index=x*h+y;
                 for(int z=Math.Max(band,y-5);z<=Math.Min(h-band,y+5);z++){
@@ -672,7 +684,7 @@ public static class AuraRidge {
                     if(score>best){best=score;parent[index]=z;}
                 }
                 double distance=Math.Abs(y-target)/(double)h;
-                double prior=anchor<0?1:.48+1.6*Math.Max(0,1-6.0*Math.Abs(anchor-x)/w);
+                double prior=anchor<0?1.35:.48+1.6*Math.Max(0,1-6.0*Math.Abs(anchor-x)/w);
                 next[y]=best+edge-prior*distance*(48+edge*.85);
                 if(x==anchor && y!=target)next[y]=double.NegativeInfinity;
             }
