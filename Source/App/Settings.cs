@@ -279,12 +279,14 @@ internal sealed partial class Aura {
     Toggle("Открывать меню VeloraBar также клавишей Win","WinLauncher");
     Toggle("Открывать «Пуск» по центру экрана","LauncherCentered");
     Hint("В режиме замены панели одиночная Win открывает и закрывает «Пуск» VeloraBar. Отключи второй переключатель для системного меню.");
+    Toggle("Получать закрепления из «Пуска» Windows","StartSync");
+    Hint("Windows передаёт список и порядок приложений. Свои папки и перемещения сохраняются в VeloraBar. Нажми F5 в «Пуске», чтобы обновить список.");
     Hint("Под закреплёнными приложениями");
     Choice(new[]{"Открытые окна","Все приложения","Скрыть"},C.N("StartSection",0,0,2),n=>o["StartSection"]=n);
     Toggle("Показывать недавно открытые приложения","RecentApps");
     Hint("Список хранится только на этом компьютере. Отключение удалит историю после сохранения. Для работы нужен учёт запусков приложений в Windows.");
     Heading("Папки приложений",3);
-    ActionButton(content,"Добавить закрепления Windows",()=>{ImportPins(C);pinsImported=true;Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
+    ActionButton(content,"Добавить значки с панели задач Windows",()=>{ImportPins(C);pinsImported=true;Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
     Hint("Укажи названия через запятую. Выбери папку правой кнопкой на закреплённом значке.");
     var names=Child(content,new TextBox{Text=Profile.Get(s,"Folders"),MaxLength=160});names.TextChanged+=delegate{s["Folders"]=names.Text;};
     break;

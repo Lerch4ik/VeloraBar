@@ -46,7 +46,7 @@ internal sealed partial class Aura {
   return true;
  }
  static bool AvailableRecent(string path){
-  return Profile.SafePin(path)&&(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||File.Exists(path));
+  return StartPath(path)&&(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||File.Exists(path));
  }
  void RememberApp(string path){
   if(!AvailableRecent(path)||!LoadRecent())return;
