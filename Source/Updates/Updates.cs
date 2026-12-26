@@ -27,8 +27,31 @@ internal sealed partial class Aura {
   var link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VeloraBar.lnk");
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
   dynamic shortcut=shell.CreateShortcut(link);
-  if(File.Exists(link)&&Path.GetFileName((string)shortcut.TargetPath)!="VeloraBar.exe")return;
-  shortcut.TargetPath=Exe;shortcut.WorkingDirectory=Dir;shortcut.Save();
+  if(!File.Exists(link)||Path.GetFileName((string)shortcut.TargetPath)=="VeloraBar.exe"){
+   shortcut.TargetPath=Exe;shortcut.WorkingDirectory=Dir;shortcut.Save();
+  }
+  // Update only direct shortcuts for this portable copy. Never replace the old binaries.
+  var downloads=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+   "{374DE290-123F-4565-9164-39C4925E467B}",null) as string;
+  var roots=new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+   downloads??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),
+   Path.GetDirectoryName(previousExe)};
+  foreach(var root in roots.Distinct(StringComparer.OrdinalIgnoreCase)){
+   if(!Directory.Exists(root))continue;
+   try{
+    foreach(var file in Directory.EnumerateFiles(root,"*.lnk")){
+     try{
+      dynamic local=shell.CreateShortcut(file);
+      if(!MatchesShortcut((string)local.TargetPath,previousExe))continue;
+      local.TargetPath=Exe;local.WorkingDirectory=Dir;local.Save();
+     }catch(Exception ex){Log(ex);}
+    }
+   }catch(Exception ex){Log(ex);}
+  }
+ }
+ internal static bool MatchesShortcut(string target,string previous){
+  return !String.IsNullOrEmpty(previous)&&String.Equals(Path.GetFileName(previous),"VeloraBar.exe",StringComparison.OrdinalIgnoreCase)
+   &&String.Equals(target,previous,StringComparison.OrdinalIgnoreCase);
  }
  internal static string UpdateError(Exception e,string stage){
   if(e is InvalidDataException||e is IOException)return e.Message;
@@ -119,7 +142,7 @@ internal sealed partial class Aura {
   var list=new StackPanel{Margin=new Thickness(22)};w.Content=list;
   Label(list,"VELORABAR     /     "+UpdatePackage.CurrentVersion,12,true).Foreground=Paint(Accent);
   Label(list,"Что нового",25,true);
-  var notes=File.ReadAllLines(Path.Combine(Dir,"README.txt")).SkipWhile(x=>!x.StartsWith("Что изменилось в ")).Skip(1).TakeWhile(x=>!x.StartsWith("Из версии ")).Where(x=>x.Trim().Length>0);
+  var notes=File.ReadAllLines(Path.Combine(Dir,"README.txt")).SkipWhile(x=>!x.StartsWith("Что изменилось в ")).Skip(1).TakeWhile(x=>!x.StartsWith("Из версии ")&&!x.StartsWith("Что изменилось в ")).Where(x=>x.Trim().Length>0);
   var body=new StackPanel();
   Child(list,new ScrollViewer{Content=body,MaxHeight=Math.Min(330,SystemParameters.WorkArea.Height*.48),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   foreach(var note in notes)Label(body,note.TrimStart('•',' '),15).Margin=new Thickness(5,9,5,9);

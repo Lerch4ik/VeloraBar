@@ -131,8 +131,12 @@ public class AuraNative {
  // Enter or a mouse click to an unverified tray icon.
  public static bool FocusNotificationArea(IntPtr foreground){
   if(foreground==IntPtr.Zero||GetForegroundWindow()!=foreground)return false;
-  foreach(int key in new[]{0x5B,0x5C,0x10,0x11,0x12,0x42})if(GetAsyncKeyState(key)<0)return false;
-  LayoutInput[] keys={LayoutKey(0x5B,false),LayoutKey(0x42,false),LayoutKey(0x42,true),LayoutKey(0x5B,true)};
+  return WinChord(0x42);
+ }
+ public static bool QuickSettings(){return WinChord(0x41);}
+ static bool WinChord(ushort code){
+  foreach(int key in new[]{0x5B,0x5C,0x10,0x11,0x12,(int)code})if(GetAsyncKeyState(key)<0)return false;
+  LayoutInput[] keys={LayoutKey(0x5B,false),LayoutKey(code,false),LayoutKey(code,true),LayoutKey(0x5B,true)};
   int size=Marshal.SizeOf(typeof(LayoutInput));
   uint sent=SendInput(4,keys,size);
   if(sent==2)SendInput(1,new[]{keys[2]},size);

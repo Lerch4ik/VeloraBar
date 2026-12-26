@@ -333,19 +333,35 @@
         <Button x:Name="Language" ClickMode="Release" Content="··" FontSize="11" Width="32" Focusable="False" ToolTip="Следующая раскладка • Правая кнопка — параметры языка"/>
         <Button x:Name="CalendarButton" ToolTip="Календарь" Width="80" Height="40">
           <StackPanel VerticalAlignment="Center">
-            <TextBlock x:Name="Clock" Foreground="White" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Center"/>
-            <TextBlock x:Name="Date" Foreground="#CDD0E1" FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Clock" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="White" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="Date" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="#CDD0E1" FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </Button>
-        <Grid x:Name="PowerBox" Width="34" Height="40" Background="Transparent" Margin="5,0" ToolTip="Батарея ноутбука">
-          <Grid x:Name="PowerContent" Height="34" Width="34" VerticalAlignment="Center">
-          <Ellipse Stroke="#46504C" StrokeThickness="3"/>
-          <Path x:Name="BatteryArc" Stroke="#64BD77" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-          <TextBlock x:Name="BatteryText" Foreground="White" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Grid>
-        </Grid>
-        <Button x:Name="Network" Content="" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="30" ToolTip="Сеть"/>
-        <Button x:Name="Sound" Content="" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="30" ToolTip="Микшер звука"/>
+        <Button x:Name="Network" Width="Auto" Height="36" AutomationProperties.Name="Быстрые настройки" ToolTip="Быстрые настройки Windows · ПКМ — микшер, сеть и питание">
+          <StackPanel Orientation="Horizontal" Background="Transparent" Margin="4,0">
+            <TextBlock x:Name="NetworkGlyph" Text="" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="27" TextAlignment="Center" VerticalAlignment="Center"/>
+            <Grid x:Name="Sound" Width="27" Background="Transparent">
+              <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <Grid x:Name="PowerBox" Width="55" Height="21" Margin="4,0,3,0" Visibility="Collapsed">
+              <Border Width="3" Height="9" CornerRadius="0,2,2,0" HorizontalAlignment="Right" Background="White"/>
+              <Border Width="50" HorizontalAlignment="Left" BorderThickness="1.5" BorderBrush="White" CornerRadius="5"/>
+              <Grid Width="44" Height="15" HorizontalAlignment="Left" Margin="3,0,0,0">
+                <Border x:Name="BatteryFill" Background="White" HorizontalAlignment="Left" CornerRadius="2.5"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock x:Name="BatteryText" Foreground="White" FontSize="10" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                  <Path x:Name="ChargeBolt" Data="M 5,0 L 0,6 L 3,6 L 2,11 L 8,4 L 5,4 Z" Margin="2,0,0,0" Fill="White" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Grid x:Name="BatteryInk">
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text,ElementName=BatteryText}" Foreground="#192031" FontSize="10" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                    <Path Data="{Binding Data,ElementName=ChargeBolt}" Visibility="{Binding Visibility,ElementName=ChargeBolt}" Margin="2,0,0,0" Fill="#192031" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </Grid>
+            </Grid>
+          </StackPanel>
+        </Button>
         <Button x:Name="Devices" Width="72" ToolTip="Заряд мыши и других устройств">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Viewbox x:Name="DevicePictureHost" Width="19" Height="19"/>

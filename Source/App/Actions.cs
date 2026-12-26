@@ -186,9 +186,34 @@ internal sealed partial class Aura {
    WireInsertion();
    Click("Settings",()=>a.OpenSettings(this));Click("Stats",()=>a.Stats(E("Stats")));
    Click("Hub",()=>a.Hub(E("Hub")));Click("Add",a.AddPin);Click("CalendarButton",()=>a.Calendar(E("CalendarButton")));
-   Click("Sound",()=>a.Sound(E("Sound")));Click("Network",()=>a.Network(E("Network")));
+   var quick=Btn("Network");
+   Click("Network",()=>{
+    if(a.demo)return;
+    HoldPanel(500);
+    if(!AuraNative.QuickSettings())a.Hub(quick);
+   });
+   quick.PreviewMouseRightButtonUp+=(sender,e)=>{
+    e.Handled=true;
+    var menu=new ContextMenu();
+    Menu(menu,"Микшер звука",()=>a.Sound(quick),"\uE767");
+    Menu(menu,"Сеть и интернет",()=>a.Network(quick),"\uE701");
+    Menu(menu,"Bluetooth",()=>Open("ms-settings:bluetooth"),"\uE702");
+    Menu(menu,"Режим в самолёте",()=>Open("ms-settings:network-airplanemode"),"\uE709");
+    if(a.devices.ContainsKey("computer")){
+     Menu(menu,"Заряд устройств",()=>a.BatteryCard(quick),"\uE83F");
+     string[] modes={"Экономия энергии","Сбалансированный","Макс. производительность"};
+     int current=AuraSystemBattery.PowerMode();
+     for(int i=0;i<modes.Length;i++){
+      int mode=i;
+      Menu(menu,modes[i],()=>{
+       if(!a.demo&&!AuraSystemBattery.SelectMode(mode))Open("ms-settings:powersleep");
+      },current==i?"\uE73E":null);
+     }
+    }
+    Menu(menu,"Питание и энергосбережение",()=>Open("ms-settings:powersleep"),"\uE7E8");
+    ShowMenu(menu,quick);
+   };
    Click("Devices",()=>a.BatteryCard(E("Devices")));Click("Weather",()=>a.Forecast(E("Weather")));
-   E("PowerBox").MouseLeftButtonUp+=delegate{a.BatteryCard(E("PowerBox"));};
    Click("Recycle",()=>Open("explorer.exe","shell:RecycleBinFolder"));
    Click("DesktopIcons",a.SwitchIcons);Click("TrayArrow",()=>a.Overflow(this));
    Btn("TrayArrow").PreviewMouseLeftButtonDown+=(s,e)=>{
@@ -202,10 +227,7 @@ internal sealed partial class Aura {
    Click("Language",()=>a.ChangeLanguage(this));
    Click("Media",()=>a.Player(E("Media")));Click("BarPlay",()=>a.Transport("play"));
    Click("BarVolume",()=>a.VolumeCard(E("BarVolume")));
-   E("BarVolume").PreviewMouseWheel+=(s,e)=>{
-    e.Handled=true;int now=a.PlayerVolume(-1);
-    if(now>=0)a.PlayerVolume(Math.Max(0,Math.Min(100,now+(e.Delta>0?5:-5))));
-   };
+   int masterWheel=0,playerWheel=0;
    Click("BarNext",()=>a.Transport("next"));Click("BarBack",()=>a.Transport("back"));
    foreach(string id in new[]{"TrackLine","CompactLine"})E(id).PreviewMouseLeftButtonDown+=(s,e)=>{
     var line=(FrameworkElement)s;
@@ -218,9 +240,18 @@ internal sealed partial class Aura {
      c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,height-6,46,height)+Math.Sign(e.Delta)));
      Style();a.SelectBlock(this,part);e.Handled=true;return;
     }
-    if(!E("Sound").IsMouseOver||!c.On("WheelVolume"))return;
+    bool player=E("PlayerCapsule").IsMouseOver;
+    if(player?!c.On("PlayerWheel"):!E("Sound").IsMouseOver||!c.On("WheelVolume"))return;
     e.Handled=true;
-    try{int v=AuraAudio.Adjust(Math.Sign(e.Delta)*2);Txt("LevelText").Text=v+"%";E("LevelFill").Width=1.1*v;Show("VolumeHud",true);
+    int steps=player?Profile.WheelSteps(ref playerWheel,e.Delta):Profile.WheelSteps(ref masterWheel,e.Delta);
+    if(steps==0)return;
+    try{
+     int v;
+     if(player){
+      int now=a.PlayerVolume(-1);if(now<0)return;
+      v=a.PlayerVolume(Math.Max(0,Math.Min(100,now+steps)));if(v<0)return;
+     }else v=AuraAudio.Adjust(steps);
+     Txt("LevelText").Text=v+"%";E("LevelFill").Width=1.1*v;Show("VolumeHud",true);
      a.Defer("Громкость "+key,850,()=>Show("VolumeHud",false),true);}catch{}
    };
    E("ScreenDrop").Drop+=(s,e)=>{

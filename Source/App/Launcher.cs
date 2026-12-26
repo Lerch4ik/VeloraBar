@@ -364,6 +364,7 @@ internal sealed partial class Aura {
   field.MouseEnter+=delegate{searchState();};field.MouseLeave+=delegate{searchState();};
   searchState();
   var line=Child(head,new DockPanel{Margin=new Thickness(0,14,0,8)});
+  int homeSection=p.N("StartSection",0,0,2);
   bool all=false;
   string folder="";
   var picked=new List<Entry>();
@@ -541,8 +542,8 @@ internal sealed partial class Aura {
    track(pt);
   };
   Func<Entry,Entry> resolve=source=>source.handle==IntPtr.Zero?source:RunningPin(saved,catalog,source.key,source.path,source.appName,PinKey);
-  Action<Button,Entry> wire=(button,item)=>{
-   if(item.handle==IntPtr.Zero&&!item.recent)tiles.Add(new KeyValuePair<Button,Entry>(button,item));
+  Action<Button,Entry,bool> wire=(button,item,directoryItem)=>{
+   if(!directoryItem&&item.handle==IntPtr.Zero&&!item.recent)tiles.Add(new KeyValuePair<Button,Entry>(button,item));
    button.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((sender,e)=>{
     if(origin==button&&!button.IsMouseCaptured)reset();
    }),true);
@@ -563,7 +564,7 @@ internal sealed partial class Aura {
     item=resolve(item);
     if(item==null||origin!=button||!button.IsMouseCaptured)return;
     moving=item;caption=moving.title;
-    bool showZone=fromWindow||item.recent||folder!=""||all||input.Text.Trim()!="";
+    bool showZone=(homeSection==1&&!tiles.Any(pair=>pair.Key==button))||fromWindow||item.recent||folder!=""||all||input.Text.Trim()!="";
     zone.Visibility=V(showZone);
     if(showZone){
      hot=null;highlight(false);
@@ -636,7 +637,7 @@ internal sealed partial class Aura {
     return;
    }
    if(entry.handle==IntPtr.Zero||Profile.SafePin(entry.path)){
-    wire(btn,entry);
+    wire(btn,entry,wide&&homeSection==1&&!all&&input.Text.Trim()=="");
     var ctx=LaunchMenu(w);
     btn.ContextMenuOpening+=delegate{
      if(ctx.Items.Count!=0)return;
@@ -718,7 +719,7 @@ internal sealed partial class Aura {
 
   // A finished index must not rebuild the pinned grid or reset its scroll position.
   catalogReady=()=>{
-   if(launcher==w&&(all||choosing||input.Text.Trim().Length>0||(saved.Count==0&&folders.Count==0)))refreshLaunch();
+   if(launcher==w&&(homeSection==1||all||choosing||input.Text.Trim().Length>0||(saved.Count==0&&folders.Count==0)))refreshLaunch();
   };
   refreshLaunch=()=>{
    if(launcher!=w)return;
@@ -730,6 +731,7 @@ internal sealed partial class Aura {
    tiles.Clear();origin=null;first=null;flow.Children.Clear();launchImages.Clear();scroll.ScrollToTop();
    var q=input.Text.Trim();bool list=all||q.Length>0;
    create.Visibility=V(!list&&folder=="");
+   mode.Visibility=V(homeSection!=1||list||choosing);
    mode.Content=list||folder!=""?"‹  Назад":"Все приложения  ›";
    clear.Visibility=input.Text.Length>0?Visibility.Visible:Visibility.Hidden;
    heading.Text=list?(q.Length>0?"Результаты":"Приложения"):folder!=""?folder:"Закреплено";
@@ -766,7 +768,7 @@ internal sealed partial class Aura {
      LaunchAction(menu,"\uE74D",members.Count==0?"Удалить пустую папку":"Разобрать папку",()=>{
       ChangeFolder(saved,folders,name,"");commit();
      });
-     tile.ContextMenu=menu;wire(tile,new Entry{title=name});
+     tile.ContextMenu=menu;wire(tile,new Entry{title=name},false);
     }
     var pins=saved.Where(x=>x.folder==folder&&!String.IsNullOrWhiteSpace(x.title)).ToList();
     if(folder==""&&folders.Count==0&&pins.Count==0&&!p.data.ContainsKey("launcherPins")){heading.Text="Приложения";pins=source.Take(12).ToList();}
@@ -794,11 +796,27 @@ internal sealed partial class Aura {
       }
      }
     }
+    if(homeSection==1){
+     var apps=source.ToList();
+     var title=Label(flow,"Все приложения",16,true);title.Margin=new Thickness(8,15,0,7);
+     if(apps.Count==0)Label(flow,indexing?"Загрузка приложений…":"Приложения не найдены",14);
+     var directory=Child(flow,new UniformGrid{Columns=width<490?1:2});
+     int shown=0;
+     Button more=null;
+     Action append=()=>{
+      int end=Math.Min(shown+48,apps.Count);
+      while(shown<end)add(directory,apps[shown++],true);
+      more.Visibility=V(shown<apps.Count);
+     };
+     more=ActionButton(flow,"Показать ещё",append);
+     append();
+    }else if(homeSection==0){
     var running=items.SelectMany(x=>x.windows.Where(h=>titles.ContainsKey(h.ToInt64())).Select(h=>new Entry{title=titles[h.ToInt64()],handle=h,pid=AuraNative.ProcessId(h),key=x.id,path=RunningPath(x.pin!=null?x.launch:null,x.package,x.path),appName=x.pin!=null?x.name:null})).Where(x=>!String.IsNullOrWhiteSpace(x.title)).ToList();
     if(running.Count>0){
      var sub=Label(flow,"Открытые окна",16,true);sub.Margin=new Thickness(8,15,0,7);
      var windows=Child(flow,new UniformGrid{Columns=width<490?1:2});
      foreach(var entry in running)add(windows,entry,true);
+    }
     }
     if(reopen!=""&&folders.Contains(reopen)){
      var anchorTile=tiles.FirstOrDefault(x=>x.Value.path==null&&x.Value.title==reopen).Key;

@@ -510,7 +510,7 @@ internal sealed partial class Aura {
     for(int i=0;i<3;i++)foreach(var name in lanes[i].Split(',').Where(x=>x.Length>0))Find<Panel>(new[]{"Quick","MiddleTools","Tray"}[i]).Children.Add(E(name));
    }
    foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start","Apps"}))
-    Show(id,(id!="PowerBox"||a.devices.ContainsKey("computer"))&&!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null):c.Widget(primary,id)));
+    Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null):c.Widget(primary,id)));
    Show("AppScroll",!a.windowsPanel||Find<Panel>("MiddleTools").Children.Cast<UIElement>().Any(x=>x.Visibility==Visibility.Visible));
    Show("Date",c.On(primary?"SeeDate":"ExtDate"));Show("DesktopSlash",AuraDesk.DesktopIconState()==0);
    Btn("Settings").Background=a.settings!=null?Paint(a.Accent,.32):Brushes.Transparent;
@@ -564,19 +564,20 @@ internal sealed partial class Aura {
    Device laptop;
    bool known=a.devices.TryGetValue("computer",out laptop);
    bool visible=known&&!a.windowsPanel&&c.Widget(primary,"PowerBox");
-   if(E("PowerBox").Visibility!=V(visible)){Show("PowerBox",visible);Fit();Wings();}
+   bool network=!a.windowsPanel&&c.Widget(primary,"Network");
+   bool sound=!a.windowsPanel&&c.Widget(primary,"Sound");
+   bool resize=E("PowerBox").Visibility!=V(visible);
+   Show("NetworkGlyph",network);Show("Sound",sound);Show("PowerBox",visible);
+   Show("Network",network||sound||visible);
+   if(resize){Fit();Wings();}
    if(!visible)return;
-   double level=laptop.Value/100d;
-   Txt("BatteryText").Text=laptop.Value.ToString();
+   double width=44*laptop.Value/100d;
+   Txt("BatteryText").Text=laptop.Value+"%";
+   Show("ChargeBolt",laptop.Charging&&laptop.Value<100);
    E("PowerBox").ToolTip="Ноутбук · "+laptop.Value+"%"+(laptop.Charging?" · От сети":" · От батареи");
-   double angle=2*Math.PI*Math.Min(.999,level);
-   var arc=Find<System.Windows.Shapes.Path>("BatteryArc");arc.Data=null;
-   arc.Stroke=Paint(AuraSystemBattery.Low(laptop.Value,Profile.Threshold(c.studio,"computer"),laptop.Charging)?"#FF8893":laptop.Charging?"#64DBA2":a.Accent);
-   if(angle>0){
-    var figure=new PathFigure{StartPoint=new Point(17,2)};
-    figure.Segments.Add(new ArcSegment(new Point(17+15*Math.Sin(angle),17-15*Math.Cos(angle)),new Size(15,15),0,angle>Math.PI,SweepDirection.Clockwise,true));
-    arc.Data=new PathGeometry(new[]{figure});
-   }
+   var fill=Find<Border>("BatteryFill");fill.Width=width;
+   fill.Background=AuraSystemBattery.Low(laptop.Value,Profile.Threshold(c.studio,"computer"),laptop.Charging)?Paint("#FF8893"):Brushes.White;
+   E("BatteryInk").Clip=new RectangleGeometry(new Rect(0,0,width,15),2.5,2.5);
   }
   internal void Lang(string current=null){
    if(closed||a.windowsPanel||!c.Widget(primary,"Language"))return;

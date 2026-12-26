@@ -122,6 +122,22 @@ internal sealed partial class Aura {
      bar.Btn("Settings").Visibility!=Visibility.Visible)throw new InvalidDataException("Штатная панель");
   windowsPanel=false;
   draft=p.Copy();bar.Position();bar.Style();bar.w.UpdateLayout();settings.UpdateLayout();
+  C.options["SeeWeather"]=false;bar.Style();
+  if(bar.Btn("Weather").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Скрытие погоды");
+  C.options["SeeWeather"]=true;bar.Style();
+  devices["computer"]=new Device{Key="computer",Name="Ноутбук",Value=78,Charging=true};
+  bar.Battery();bar.w.UpdateLayout();
+  if(bar.Txt("BatteryText").Text!="78%"||bar.Find<Grid>("PowerBox").Visibility!=Visibility.Visible||
+     Math.Abs(bar.Find<Border>("BatteryFill").Width-34.32)>.01)throw new InvalidDataException("Батарея ноутбука");
+  devices.Remove("computer");bar.Battery();bar.w.UpdateLayout();
+  if(bar.Find<Grid>("PowerBox").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Батарея ПК");
+  double? dateX=null;
+  for(int second=0;second<60;second++){
+   bar.ShowTime("12:34:"+second.ToString("00"),"28.12.2026");bar.w.UpdateLayout();
+   double x=bar.Txt("Date").TranslatePoint(new Point(),bar.w).X;
+   if(dateX.HasValue&&dateX.Value!=x)throw new InvalidDataException("Положение даты");
+   dateX=x;
+  }
   var weather=bar.Btn("Weather");
   var temp=bar.Txt("Temperature");string previousTemp=temp.Text;
   temp.Text="−99°C";bar.w.UpdateLayout();weather.ApplyTemplate();
@@ -147,7 +163,10 @@ internal sealed partial class Aura {
    card.UpdateLayout();peek.Reposition();live=peek.CheckLayout();
    CloseCard();if(peek!=null||card!=null)throw new InvalidDataException("Закрытие миниатюры");
   }
+  p.options["StartSection"]=1;
   ToggleLauncher(bar);
+  if(launcher==null||Inspect<Button>(launcher).Any(t=>t.IsVisible&&Equals(t.Content,"Все приложения  ›"))||
+     !Inspect<TextBlock>(launcher).Any(t=>t.Text=="Все приложения"))throw new InvalidDataException("Список приложений в Пуске");
   if(launcher==null||!launcher.IsVisible)throw new InvalidDataException("Открытие Пуска VeloraBar");
   launcher.UpdateLayout();
   CheckPowerMenu();
@@ -169,7 +188,7 @@ internal sealed partial class Aura {
   return "Проверены нагрузка, микшер, плеер, разделы настроек ("+pages.Length+"), переключатели и ползунки ("+controlsChecked.Count+"), поиск и открытие миниатюры над Пуском VeloraBar.\n"+
     (live?"Windows приняла запрос на живое изображение.":"Windows не предоставила миниатюру. Проверена запасная карточка со значком.");
  }
- static int SelfCheck(){
+ static int SelfCheck(bool quiet){
   AuraNative.EnableDpi();
   LogicTests.Run();
   if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
@@ -200,7 +219,7 @@ internal sealed partial class Aura {
      meter.DisplayMain>meter.TotalBytes||meter.Cpu!=-1)throw new InvalidDataException("Счётчики памяти VeloraBar");
   report+="\n"+meter.Metric+" при проверке   "+(meter.DisplayTotal/1048576d).ToString("F1")+" МБ.";
   host.ending=true;host.settings.Close();panel.Dispose();app.Shutdown();
-  MessageBox.Show(report+"\nПанель Windows и профиль не менялись.","VeloraBar");
+  if(quiet)Console.WriteLine(report);else MessageBox.Show(report+"\nПанель Windows и профиль не менялись.","VeloraBar");
   return 0;
  }
 }

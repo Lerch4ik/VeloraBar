@@ -8,6 +8,10 @@ internal static class LogicTests {
  }
  public static void Run(){
   var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
+  int wheel=0;
+  Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
+  Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");
+  Check(Aura.MatchesShortcut(@"C:\Downloads\VELORABAR.exe",@"c:\downloads\VeloraBar.exe")&&!Aura.MatchesShortcut(@"C:\Games\VeloraBar.exe",@"C:\Downloads\VeloraBar.exe"),"shortcut identity");
   var timed=Lyrics.Parse("[offset:100]\n[00:02.30][00:09.2]Первая\n[00:03.005]Вторая\n[00:06.00]\n[00:68]Ошибка");
   Check(timed.Length==4&&Lyrics.Current(timed,2199)==-1&&Lyrics.Current(timed,2200)==0&&timed[1].Time==2905&&timed[2].Text==""&&timed[3].Time==9100,"LRC timing and repeated timestamps");
   Check(Lyrics.Current(timed,9500)==3&&Lyrics.Current(timed,3100)==1,"lyrics rewind");

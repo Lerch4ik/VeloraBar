@@ -284,6 +284,29 @@ internal sealed partial class Aura {
    }
    if(list.Count==1)a.Focus(list[0],true,this,pressedWindow);else if(list.Count>1)a.Preview(btn,it,list);
   }
+  [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool IsProcessCritical(IntPtr process,out bool critical);
+  static void EndTask(IntPtr window,uint owner,long started){
+   try{
+    using(var process=System.Diagnostics.Process.GetProcessById((int)owner)){
+     bool critical;
+     if(owner==Pid||owner<=4||AuraNative.ProcessId(window)!=owner||
+        process.StartTime.ToFileTimeUtc()!=started||process.HasExited){
+      Error("Это окно уже закрыто или принадлежит другому процессу.");return;
+     }
+     if(!IsProcessCritical(process.Handle,out critical)||critical||
+        new[]{"explorer","ApplicationFrameHost","ShellExperienceHost","StartMenuExperienceHost","VeloraGuard","dwm"}
+         .Contains(process.ProcessName,StringComparer.OrdinalIgnoreCase)){
+      Error("Этот процесс обслуживает интерфейс Windows. Используй «Закрыть» для отдельного окна.");return;
+     }
+     if(MessageBox.Show("Завершить "+process.ProcessName+".exe (PID "+owner+")?\nВсе окна этого процесса закроются. Несохранённые данные будут потеряны.",
+        "Завершить задачу",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+     if(!process.HasExited&&AuraNative.ProcessId(window)==owner&&process.StartTime.ToFileTimeUtc()==started)process.Kill();
+    }
+   }catch(System.ComponentModel.Win32Exception){Error("Windows не разрешила завершить эту задачу.");}
+   catch(ArgumentException){Error("Приложение уже закрыто.");}
+   catch(InvalidOperationException){Error("Процесс больше недоступен.");}
+  }
   void AppMenu(Button btn){
    var it=(Item)btn.Tag;var menu=new ContextMenu();
    if(Profile.SafePin(it.launch)){
@@ -301,6 +324,15 @@ internal sealed partial class Aura {
     Menu(menu,"Перенести на "+(target.primary?"основной экран":target.d.Name)+" · "+a.titles[hnd.ToInt64()],()=>a.Move(hnd,target));
    foreach(var ptr in handles[it.id]){
     var owner=AuraNative.ProcessId(ptr);Menu(menu,"Закрыть · "+a.titles[ptr.ToInt64()],()=>AuraDesk.CloseWindow(ptr,owner));
+   }
+   var tasks=handles[it.id].GroupBy(h=>AuraNative.ProcessId(h)).Where(g=>g.Key>4&&g.Key!=Pid).ToList();
+   foreach(var task in tasks){
+    var window=task.First();uint owner=task.Key;
+    long started;
+    try{using(var proc=System.Diagnostics.Process.GetProcessById((int)owner))started=proc.StartTime.ToFileTimeUtc();}
+    catch(Exception){continue;}
+    string suffix=tasks.Count==1?"":" · "+a.titles[window.ToInt64()]+" ("+owner+")";
+    Menu(menu,"Завершить задачу"+suffix,()=>EndTask(window,owner,started),"\uE71A");
    }
    ShowMenu(menu,btn);
   }

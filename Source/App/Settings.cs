@@ -276,6 +276,8 @@ internal sealed partial class Aura {
     Toggle("Открывать меню VeloraBar также клавишей Win","WinLauncher");
     Toggle("Открывать «Пуск» по центру экрана","LauncherCentered");
     Hint("В режиме замены панели одиночная Win открывает и закрывает «Пуск» VeloraBar. Отключи второй переключатель для системного меню.");
+    Hint("Под закреплёнными приложениями");
+    Choice(new[]{"Открытые окна","Все приложения","Скрыть"},C.N("StartSection",0,0,2),n=>o["StartSection"]=n);
     Toggle("Показывать недавно открытые приложения","RecentApps");
     Hint("Список хранится только на этом компьютере. Отключение удалит историю после сохранения. Для работы нужен учёт запусков приложений в Windows.");
     Heading("Папки приложений",3);
@@ -304,13 +306,15 @@ internal sealed partial class Aura {
     Toggle("Позиция трека и перемотка","Progress",true,s);
     Toggle("Искать недостающие обложки в iTunes и Deezer","AutoArt",false);
     Hint("При включении поиска название и исполнитель передаются сервисам только для треков без обложки.");
-    Heading("Индикатор звука");
+    Toggle("Менять громкость плеера колёсиком над треком","PlayerWheel");
     Toggle("Показывать индикатор во время воспроизведения","AudioMeter",false);
     Choice(new[]{"Полосы","Волна","Точки"},Profile.Number(s,"Visual",0,0,2),n=>s["Visual"]=n);
+    Heading("Звук");
+    Toggle("Менять общую громкость колёсиком над значком звука","WheelVolume");
+    Hint("Один шаг колёсика меняет громкость на 1%.");
     string app=Profile.Get(s,"App");
     Hint(app==""?"Весь звук · пять частот. Выбери источник кнопкой с диаграммой в микшере.":"Амплитуда приложения   ·   "+app);
     if(app!="")ActionButton(content,"Вернуть весь звук",()=>{s["App"]="";Page(3);Changed();});
-    Toggle("Менять громкость колёсиком над значком звука","WheelVolume");
     break;
    case 4:
     Heading("Дата и время");
@@ -331,7 +335,10 @@ internal sealed partial class Aura {
       AuraDepth.CopyLayout(DepthFile,file,false);use.IsEnabled=true;
      }).IsEnabled=!demo&&File.Exists(DepthFile);
     }
-    Heading("",2);City(content);break;
+    Heading("Погода на панели",2);
+    Toggle("Показывать погоду на основном экране","SeeWeather");
+    Toggle("Показывать погоду на дополнительных экранах","ExtWeather");
+    City(content);break;
    case 5:
     Heading("Предупреждения о разряде");
     Toggle("Уведомлять о низком заряде","LowAlerts");
@@ -365,7 +372,9 @@ internal sealed partial class Aura {
        enableRun!=Startup?"Нажми «Готово», чтобы применить изменение.":enableRun?"Автозапуск включён для этой копии.":"Автозапуск этой копии выключен.";
      };
      refreshLogin();login.Click+=delegate{refreshLogin();};
-     if(!Installed)Hint("Переносная версия. Если переместишь папку, включи автозапуск из нового места.");
+     Hint((Installed?"Установленная":"Переносная")+" версия "+UpdatePackage.CurrentVersion+"  ·  "+Exe);
+     ActionButton(content,"Открыть папку этой версии",()=>Open("explorer.exe","/select,\""+Exe+"\""));
+     if(!Installed)Hint("После обновления запускай VeloraBar из меню «Пуск». Исходная папка ZIP сохраняет прежнюю версию.");
      ActionButton(content,"Автозагрузка в Windows",()=>Open("ms-settings:startupapps"));
     }
     Toggle("Экономия ресурсов · без анимаций и индикатора","Economy",false);

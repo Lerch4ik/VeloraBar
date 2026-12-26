@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -54,7 +54,11 @@ internal sealed partial class Aura {
  [STAThread] static int Main(string[] args){
   try{
    UpdatePackage.ConfigureHttps();
-   if(args.Contains("-Test"))return SelfCheck();
+   if(args.Contains("-Test")){
+    bool quiet=args.Contains("-Quiet");
+    try{return SelfCheck(quiet);}
+    catch(Exception e){if(!quiet)throw;Console.Error.WriteLine(e);return 1;}
+   }
    WaitForPrevious(args);
    AuraNative.EnableDpi();
    if(args.Contains("-Login")&&!Startup)return 0;

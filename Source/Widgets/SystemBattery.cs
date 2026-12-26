@@ -13,6 +13,22 @@ public static class AuraSystemBattery {
  }
  [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus status);
  [DllImport("powrprof.dll")] static extern int PowerDeterminePlatformRoleEx(uint version);
+ static readonly Guid[] overlays={
+  new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"),Guid.Empty,
+  new Guid("ded574b5-45a0-4f42-8737-46345c09c238")
+ };
+ [DllImport("powrprof.dll")] static extern uint PowerGetActualOverlayScheme(out Guid scheme);
+ [DllImport("powrprof.dll")] static extern uint PowerSetActiveOverlayScheme(ref Guid scheme);
+ internal static int PowerMode(){
+  try{Guid scheme;return PowerGetActualOverlayScheme(out scheme)==0?Array.IndexOf(overlays,scheme):-1;}
+  catch(EntryPointNotFoundException){return -1;}
+ }
+ internal static bool SelectMode(int index){
+  if(index<0||index>=overlays.Length)return false;
+  var scheme=overlays[index];
+  try{return PowerSetActiveOverlayScheme(ref scheme)==0&&PowerMode()==index;}
+  catch(EntryPointNotFoundException){return false;}
+ }
  // POWER_PLATFORM_ROLE v2. Desktops can expose the charge of a USB UPS.
  public static bool HasBattery(int role,int flags,int percent){
   if(flags==255||(flags&128)!=0||percent<0||percent>100)return false;
