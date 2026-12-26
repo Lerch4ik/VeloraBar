@@ -190,6 +190,7 @@ internal sealed partial class Aura {
    var quick=bar.Btn("Network");
    quick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    card.Show();card.UpdateLayout();
+   Shot(card,mobile?"quick-laptop":"quick-desktop");
    var labels=Inspect<TextBlock>(card).Select(x=>x.Text).ToArray();
    if(!new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение","Микшер"}.All(labels.Contains)||
       labels.Contains("Режим питания")!=mobile||Inspect<Slider>(card).Count()!=1||card.ActualHeight>475)
