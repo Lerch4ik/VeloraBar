@@ -6,6 +6,20 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Interop;
 internal sealed partial class Aura {
+ static void TrayPhoto(Bar bar,string name){
+  bar.w.Opacity=1;bar.w.UpdateLayout();
+  var el=bar.E("TrayWrap");
+  var pt=el.TranslatePoint(new Point(),bar.w);
+  var bmp=new RenderTargetBitmap(2*(int)bar.w.ActualWidth,2*(int)bar.w.ActualHeight,192,192,PixelFormats.Pbgra32);
+  bmp.Render(bar.w);
+  var rect=new Int32Rect((int)(2*pt.X),Math.Max(0,(int)(2*pt.Y)),(int)(el.ActualWidth*2),(int)(el.ActualHeight*2));
+  rect.Height=Math.Min(rect.Height,bmp.PixelHeight-rect.Y);rect.Width=Math.Min(rect.Width,bmp.PixelWidth-rect.X);
+  var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp,rect)));
+  Directory.CreateDirectory("shots");
+  using(var output=File.Create("shots/"+name+".png"))enc.Save(output);
+  Shot(el,name+"-relative");
+  Shot(bar.E("Network"),name+"-button");
+ }
  static void Shot(FrameworkElement el,string name){
   el.UpdateLayout();
   int w=(int)Math.Ceiling(el.ActualWidth),h=(int)Math.Ceiling(el.ActualHeight);
@@ -14,7 +28,7 @@ internal sealed partial class Aura {
   using(var dc=vis.RenderOpen()){
    var r=new Rect(0,0,w,h);
    dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(37,44,66)),null,r);
-   var brush=new VisualBrush(el){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=r,Stretch=Stretch.Fill};
+   var brush=new VisualBrush(el){Stretch=Stretch.Fill};
    dc.DrawRectangle(brush,null,r);
   }
   var bmp=new RenderTargetBitmap(2*w,2*h,192,192,PixelFormats.Pbgra32);

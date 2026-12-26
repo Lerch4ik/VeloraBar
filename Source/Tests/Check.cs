@@ -131,10 +131,10 @@ internal sealed partial class Aura {
   bar.Battery();bar.w.UpdateLayout();
   if(bar.E("ChargeBolt").Visibility!=Visibility.Visible||bar.Txt("BatteryText").Text!="78%"||bar.Find<Grid>("PowerBox").Visibility!=Visibility.Visible||
      Math.Abs(bar.Find<Border>("BatteryFill").Width-34.32)>.01)throw new InvalidDataException("Батарея ноутбука");
-  C.options["Skin"]=2;bar.Style();bar.ShowTime("20:35:08","26.12.2026");bar.w.UpdateLayout();Shot(bar.E("TrayWrap"),"laptop");
+  C.options["Skin"]=2;bar.Style();bar.ShowTime("20:35:08","26.12.2026");bar.w.UpdateLayout();TrayPhoto(bar,"laptop");
   devices.Remove("computer");bar.Battery();bar.w.UpdateLayout();
   if(bar.Find<Grid>("PowerBox").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Батарея ПК");
-  Shot(bar.E("TrayWrap"),"desktop");
+  TrayPhoto(bar,"desktop");
   C.options["StartSection"]=1;C.options["AudioMeter"]=true;
   Navigate(3);Shot(settings,"music");Shot(groups,"music-detail");
   Navigate(1,3);Shot(settings,"start-options");Shot(groups,"start-detail");
