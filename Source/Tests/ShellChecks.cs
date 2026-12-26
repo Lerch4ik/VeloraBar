@@ -8,6 +8,12 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 internal sealed partial class Aura {
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ static extern IntPtr CreateWindowExW(int ex,string cls,string title,uint style,int x,int y,int w,int h,IntPtr parent,IntPtr menu,IntPtr instance,IntPtr data);
+ [DllImport("user32.dll",EntryPoint="DestroyWindow")]
+ static extern bool DestroyProbe(IntPtr handle);
+ [DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+ static extern int ProbeStyle(IntPtr handle,int index);
  void CheckShell(){
   // An adapter that came online may already have gigabytes in its counters.
   var previous=new Dictionary<string,AuraDesk.Traffic>{
@@ -20,13 +26,20 @@ internal sealed partial class Aura {
   if(delta.received!=1024||delta.sent!=0)throw new InvalidDataException("Скорость сети после смены адаптера");
   // Exercise staging and idempotent recovery on our own hidden HWND.
   // Never change a real taskbar or tray in the self-test.
-  var probe=new Window();
+  // WPF owns WS_EX_LAYERED on its own windows and can undo this style
+  // synchronously. An unshown native popup has no such framework owner.
+  var window=CreateWindowExW(0,"STATIC","",0x80000000,0,0,16,16,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+  if(window==IntPtr.Zero)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
   try{
-   var window=new WindowInteropHelper(probe).EnsureHandle();
-   if(!AuraShell.StageOverflow(window)||AuraShell.StageOverflow(window)||!AuraShell.ReleaseOverflowStage(window)||
-      !AuraShell.ReleaseOverflowStage(window)||!AuraShell.StageOverflow(window)||!AuraShell.ReleaseOverflowStage(window))
-    throw new InvalidDataException("Восстановление прозрачности трея");
-  }finally{probe.Close();}
+   int before=ProbeStyle(window,-20);
+   for(int i=0;i<2;i++){
+    if(!AuraShell.StageOverflow(window)||(ProbeStyle(window,-20)&0x80000)==0)
+     throw new InvalidDataException("Не применена прозрачность трея "+i+" / "+before+" / "+ProbeStyle(window,-20));
+    if(AuraShell.StageOverflow(window))throw new InvalidDataException("Двойная обработка трея");
+    if(!AuraShell.ReleaseOverflowStage(window)||!AuraShell.ReleaseOverflowStage(window)||ProbeStyle(window,-20)!=before)
+     throw new InvalidDataException("Восстановление прозрачности трея "+i+" / "+before+" / "+ProbeStyle(window,-20));
+   }
+  }finally{DestroyProbe(window);}
   string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"velora-shell-"+Guid.NewGuid().ToString("N"))).FullName;
   string first=Path.Combine(root,"А.lnk"),second=Path.Combine(root,"Б.lnk");
   IntPtr item=IntPtr.Zero;
