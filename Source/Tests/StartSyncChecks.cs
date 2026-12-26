@@ -9,24 +9,22 @@ internal sealed partial class Aura {
   Action<bool,string> check=(ok,name)=>{if(!ok)throw new InvalidDataException("Пуск · "+name);};
   var root=Path.Combine(Path.GetTempPath(),"velora-start-test-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(root);
-  object script=null;
   try{
-   script=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
    string first=Path.Combine(root,"Игра.lnk");
    string folder=Directory.CreateDirectory(Path.Combine(root,"Игры")).FullName;
    string other=Path.Combine(folder,"Игра.lnk");
    string renamed=Path.Combine(folder,"Новое имя.lnk");
    Action<string,string> shortcut=(file,arguments)=>{
-    object link=((dynamic)script).CreateShortcut(file);
+    var link=(IStartLink)(object)new ShellLinkObject();
     try{
-     ((dynamic)link).TargetPath=Path.Combine(Environment.SystemDirectory,"notepad.exe");
-     ((dynamic)link).Arguments=arguments;
-     ((dynamic)link).Save();
+     link.SetPath(Path.Combine(Environment.SystemDirectory,"notepad.exe"));
+     link.SetArguments(arguments);
+     ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file,true);
     }finally{ReleaseStartObject(link);}
    };
    shortcut(first,"-game 123");shortcut(other,"-game 456");
    var before=new StartIndex();
-   ScanStartFolder(before,root,true,true,script,null);
+   ScanStartFolder(before,root,true,true,null);
    check(before.apps.Count==2&&!SameApp(before.files[first],before.files[other]),"разные игры с одним названием");
    check(before.files[first].fileId!=""&&before.files[first].target!="","идентификатор файла");
    var cfg=new Profile("{}");
@@ -41,20 +39,20 @@ internal sealed partial class Aura {
    cfg.data["launcherPins"]=pins.Select(StoreEntry).ToArray();
    pins=SavedStart(cfg.Copy());pin=pins.Single(x=>x.path==first);
    File.Move(first,renamed);
-   var after=new StartIndex();ScanStartFolder(after,root,true,true,script,before);
+   var after=new StartIndex();ScanStartFolder(after,root,true,true,before);
    check(RefreshStartEntry(pin,after,order)&&pin.title=="Новое имя"&&pin.path==renamed&&
     pin.folder==folders[0]&&order[pos]==LaunchKey(pin),"перенос и переименование после перезапуска");
    check(!RefreshStartEntry(pin,after,order),"повторная синхронизация");
    string replacement=Path.Combine(root,"Обновление.lnk");
    shortcut(replacement,"-game 123");
    File.Delete(renamed);
-   var updated=new StartIndex();ScanStartFolder(updated,root,true,true,script,null);
+   var updated=new StartIndex();ScanStartFolder(updated,root,true,true,null);
    check(RefreshStartEntry(pin,updated,order)&&pin.path==replacement,"новый ярлык того же приложения");
    string game=Path.Combine(root,"Steam.url");
    File.WriteAllText(game,"[InternetShortcut]\r\nURL=steam://rungameid/100");
-   check(ReadStartFile(game,script).title=="Steam"&&GameAddress(game)=="steam://rungameid/100","Steam");
+   check(ReadStartFile(game).title=="Steam"&&GameAddress(game)=="steam://rungameid/100","Steam");
    File.WriteAllText(game,"[InternetShortcut]\r\nURL=file:///test.exe");
-   check(ReadStartFile(game,script)==null&&!GameLink(@"\\server\bad.url"),"отказ от посторонних URL");
+   check(ReadStartFile(game)==null&&!GameLink(@"\\server\bad.url"),"отказ от посторонних URL");
    string json=Profile.Json.Serialize(new{pinnedList=new object[]{new{desktopAppLink=other},new{desktopAppLink=replacement},new{packagedAppId="Vendor.App_123!App"}}});
    var layout=ReadWindowsLayout(json,id=>new Entry{path=@"shell:AppsFolder\"+id,title="Приложение"});
    check(layout.complete&&layout.pins.Count==3,"чтение экспорта");
@@ -77,7 +75,6 @@ internal sealed partial class Aura {
    MergeWindowsPins(cfg,pins,order,layout,updated);
    check(pins.Count==3&&pins.Count(x=>x.folder==folders[0])==1,"повторное закрепление Windows");
   }finally{
-   ReleaseStartObject(script);
    Directory.Delete(root,true);
   }
  }

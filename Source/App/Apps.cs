@@ -29,10 +29,9 @@ internal sealed partial class Aura {
   if(!path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))return path;
   string target;if(paths.TryGetValue(path,out target))return target;
   try{
-   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-   dynamic link=shell.CreateShortcut(path);
-   target=link.TargetPath;
-   if(!string.IsNullOrEmpty(target))return paths[path]=Profile.LinkTarget(target,(string)link.Arguments);
+   string args;
+   target=ReadLinkTarget(path,out args);
+   if(!string.IsNullOrEmpty(target))return paths[path]=Profile.LinkTarget(target,args);
    dynamic desktop=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
    dynamic folder=desktop.NameSpace(Path.GetDirectoryName(path));
    dynamic entry=folder.ParseName(Path.GetFileName(path));

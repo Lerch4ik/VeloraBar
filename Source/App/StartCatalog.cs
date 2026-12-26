@@ -60,7 +60,7 @@ internal sealed partial class Aura {
  static void ReleaseStartObject(object value){
   if(value!=null&&Marshal.IsComObject(value))Marshal.ReleaseComObject(value);
  }
- static Entry ReadStartFile(string path,object script){
+ static Entry ReadStartFile(string path){
   if(!StartPath(path)||!File.Exists(path))return null;
   var info=new FileInfo(path);
   if((info.Attributes&FileAttributes.ReparsePoint)!=0)return null;
@@ -72,14 +72,11 @@ internal sealed partial class Aura {
    if(uri==null)return null;
    entry.target=StartTarget(uri,"");
   }else if(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
-   if(script!=null){
-    object link=null;
-    try{
-     link=((dynamic)script).CreateShortcut(path);
-     string dest=((dynamic)link).TargetPath,args=((dynamic)link).Arguments;
-     if(!String.IsNullOrEmpty(dest))entry.target=StartTarget(dest,args);
-    }catch(COMException){}finally{ReleaseStartObject(link);}
-   }
+   try{
+    string args;
+    string dest=ReadLinkTarget(path,out args);
+    if(!String.IsNullOrEmpty(dest))entry.target=StartTarget(dest,args);
+   }catch(COMException){}
   }else entry.target=StartTarget(path,"");
   return entry;
  }
@@ -121,7 +118,7 @@ internal sealed partial class Aura {
     yield return new KeyValuePair<string,bool>(dir,kind==Environment.SpecialFolder.Programs||kind==Environment.SpecialFolder.CommonPrograms);
   }
  }
- static void ScanStartFolder(StartIndex index,string root,bool recursive,bool listed,object script,StartIndex previous){
+ static void ScanStartFolder(StartIndex index,string root,bool recursive,bool listed,StartIndex previous){
   var queue=new Queue<string>();queue.Enqueue(root);
   for(int n=0;n<1000&&queue.Count>0;n++){
    var dir=queue.Dequeue();
@@ -133,7 +130,7 @@ internal sealed partial class Aura {
       Entry old;
       if(previous!=null&&previous.files.TryGetValue(file,out old)&&old.path==file&&old.stamp==File.GetLastWriteTimeUtc(file).Ticks)
        index.Add(old,listed);
-      else index.Add(ReadStartFile(file,script),listed);
+      else index.Add(ReadStartFile(file),listed);
      }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
     }
     if(recursive)foreach(var sub in Directory.EnumerateDirectories(dir))
@@ -199,12 +196,10 @@ internal sealed partial class Aura {
   var worker=new Thread(new ThreadStart(delegate{
    var index=new StartIndex();
    var watch=new List<KeyValuePair<string,bool>>();
-   object script=null;
    try{
-    try{script=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));}catch(Exception e){Log(e);}
     foreach(var root in StartRoots()){
      watch.Add(root);
-     ScanStartFolder(index,root.Key,root.Value,true,script,previous);
+     ScanStartFolder(index,root.Key,root.Value,true,previous);
      if(ending)return;
     }
     var extra=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -215,15 +210,14 @@ internal sealed partial class Aura {
       if(!Directory.Exists(dir))continue;
       if(extra.Add(dir)){
        if(watch.Count<48)watch.Add(new KeyValuePair<string,bool>(dir,false));
-       if(!File.Exists(path))ScanStartFolder(index,dir,false,false,script,previous);
+       if(!File.Exists(path))ScanStartFolder(index,dir,false,false,previous);
       }
-      index.Add(ReadStartFile(path,script),false);
+      index.Add(ReadStartFile(path),false);
       index.checkedPaths.Add(path);
      }catch(Exception e){Log(e);}
     }
     try{LoadStartPackages(index);}catch(Exception e){Log(e);}
    }catch(Exception e){Log(e);}
-   finally{ReleaseStartObject(script);}
    Post(()=>{
     indexing=false;indexed=life.ElapsedMilliseconds;
     if(ending)return;
