@@ -29,6 +29,7 @@ internal static class LogicTests {
    var box=AuraClockLayout.Pixels(-pixels,0,pixels,1080,120.4,245.9,360,200,ratio);
    Check(Math.Abs(box[1]-245.9*ratio)<=.5&&Math.Abs(box[0]+pixels-120.4*ratio)<=.5,"clock position");
   }
+  Check(Aura.RecentWifi(TimeSpan.FromSeconds(10))&&!Aura.RecentWifi(TimeSpan.FromSeconds(31))&&!Aura.RecentWifi(TimeSpan.FromSeconds(-1)),"wifi report age");
   int wheel=0;
   Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
   Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");
