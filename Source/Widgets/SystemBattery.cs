@@ -34,11 +34,12 @@ public static class AuraSystemBattery {
   if(flags==255||(flags&128)!=0||percent<0||percent>100)return false;
   return role==0||role==2||role==8;
  }
- public static int? Laptop(out bool plugged){
-  plugged=false;
+ public static int? Laptop(out bool plugged,out bool charging){
+  plugged=charging=false;
   PowerStatus status;
   if(!GetSystemPowerStatus(out status)||!HasBattery(PowerDeterminePlatformRoleEx(2),status.Flags,status.Percent))return null;
-  plugged=status.AC==1||(status.Flags&8)!=0;
+  charging=(status.Flags&8)!=0;
+  plugged=status.AC==1||charging;
   return status.Percent;
  }
  public static bool Low(int percent,int threshold,bool plugged){

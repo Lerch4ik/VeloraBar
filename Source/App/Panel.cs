@@ -573,7 +573,9 @@ internal sealed partial class Aura {
    if(!visible)return;
    double width=44*laptop.Value/100d;
    Txt("BatteryText").Text=laptop.Value+"%";
-   Show("ChargeBolt",laptop.Charging&&laptop.Value<100);
+   Show("ChargeBolt",laptop.ChargingNow);
+   var inset=new Thickness(0,0,Math.Min(8,44-width),0);
+   E("BatteryLabel").Margin=E("BatteryLabelInk").Margin=inset;
    E("PowerBox").ToolTip="Ноутбук · "+laptop.Value+"%"+(laptop.Charging?" · От сети":" · От батареи");
    var fill=Find<Border>("BatteryFill");fill.Width=width;
    fill.Background=AuraSystemBattery.Low(laptop.Value,Profile.Threshold(c.studio,"computer"),laptop.Charging)?Paint("#FF8893"):Brushes.White;

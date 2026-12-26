@@ -171,7 +171,7 @@ internal sealed partial class Aura {
   query.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&search.IsEnabled){e.Handled=true;search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
   parent.Children.Add(results);
  }
- sealed class Device {public string Name,Key;public int Value;public bool Charging;public DateTime Updated;}
+ sealed class Device {public string Name,Key;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
  readonly Dictionary<string,Device> devices=new Dictionary<string,Device>();
  readonly HashSet<string> alerts=new HashSet<string>(),workers=new HashSet<string>();
  StackPanel deviceList;
@@ -332,9 +332,12 @@ internal sealed partial class Aura {
  }
  void ScanDevices(){
   if(ending)return;
-  bool plugged;
-  int? percent=AuraSystemBattery.Laptop(out plugged);
-  if(percent.HasValue)Reading("computer","Ноутбук",percent,plugged);
+  bool plugged,charging;
+  int? percent=AuraSystemBattery.Laptop(out plugged,out charging);
+  if(percent.HasValue){
+   Reading("computer","Ноутбук",percent,plugged);
+   devices["computer"].ChargingNow=charging;
+  }
   else{
    devices.Remove("computer");
    if(toast!=null&&toastKey=="computer")toast.Close();

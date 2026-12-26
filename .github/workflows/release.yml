@@ -20,6 +20,7 @@ jobs:
         timeout-minutes: 2
         run: |
           & .\bin\VeloraBar.exe -Test -Quiet 2>&1 | Out-Host
+          if (Test-Path bin/check-error.txt) { Get-Content bin/check-error.txt -Encoding utf8 }
           if ($LASTEXITCODE -ne 0) { throw "VeloraBar self-check failed ($LASTEXITCODE)" }
       - run: python Tools/package.py
       - run: choco install nsis -y

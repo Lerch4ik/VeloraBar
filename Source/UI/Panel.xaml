@@ -348,12 +348,12 @@
               <Border Width="50" HorizontalAlignment="Left" BorderThickness="1.5" BorderBrush="White" CornerRadius="5"/>
               <Grid Width="44" Height="15" HorizontalAlignment="Left" Margin="3,0,0,0">
                 <Border x:Name="BatteryFill" Background="White" HorizontalAlignment="Left" CornerRadius="2.5"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel x:Name="BatteryLabel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                   <TextBlock x:Name="BatteryText" Foreground="White" FontSize="10" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
                   <Path x:Name="ChargeBolt" Data="M 5,0 L 0,6 L 3,6 L 2,11 L 8,4 L 5,4 Z" Margin="2,0,0,0" Fill="White" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Grid x:Name="BatteryInk">
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <StackPanel x:Name="BatteryLabelInk" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Text,ElementName=BatteryText}" Foreground="#192031" FontSize="10" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
                     <Path Data="{Binding Data,ElementName=ChargeBolt}" Visibility="{Binding Visibility,ElementName=ChargeBolt}" Margin="2,0,0,0" Fill="#192031" VerticalAlignment="Center"/>
                   </StackPanel>

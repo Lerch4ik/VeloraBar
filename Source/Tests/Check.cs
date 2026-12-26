@@ -125,9 +125,9 @@ internal sealed partial class Aura {
   C.options["SeeWeather"]=false;bar.Style();
   if(bar.Btn("Weather").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Скрытие погоды");
   C.options["SeeWeather"]=true;bar.Style();
-  devices["computer"]=new Device{Key="computer",Name="Ноутбук",Value=78,Charging=true};
+  devices["computer"]=new Device{Key="computer",Name="Ноутбук",Value=78,Charging=true,ChargingNow=true};
   bar.Battery();bar.w.UpdateLayout();
-  if(bar.Txt("BatteryText").Text!="78%"||bar.Find<Grid>("PowerBox").Visibility!=Visibility.Visible||
+  if(bar.E("ChargeBolt").Visibility!=Visibility.Visible||bar.Txt("BatteryText").Text!="78%"||bar.Find<Grid>("PowerBox").Visibility!=Visibility.Visible||
      Math.Abs(bar.Find<Border>("BatteryFill").Width-34.32)>.01)throw new InvalidDataException("Батарея ноутбука");
   devices.Remove("computer");bar.Battery();bar.w.UpdateLayout();
   if(bar.Find<Grid>("PowerBox").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Батарея ПК");
