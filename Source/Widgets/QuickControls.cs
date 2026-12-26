@@ -55,12 +55,17 @@ internal sealed partial class Aura {
   HintButton(tile.button,tile.title+" · "+tile.status.Text+" · ПКМ — параметры Windows");
  }
  void QuickControls(FrameworkElement target){
-  Button back=null,reload=null;
+  Button back=null,reload=null,powerSwitch=null;
+  var thumb=new Border{Width=14,Height=14,CornerRadius=new CornerRadius(7),Margin=new Thickness(3,0,3,0)};
+  var track=new Border{Child=thumb,Width=38,Height=20,CornerRadius=new CornerRadius(10)};
   TextBlock caption=null;
   var root=Card(target,"Быстрые настройки",392,null,head=>{
    back=Mini(head,"\uE72B","Назад",()=>{});back.Width=30;back.Visibility=Visibility.Collapsed;
    var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=29;DockPanel.SetDock(close,Dock.Right);
    reload=Mini(head,"\uE72C","Обновить список",()=>{});reload.Width=30;reload.Visibility=Visibility.Collapsed;DockPanel.SetDock(reload,Dock.Right);
+   powerSwitch=Child(head,new Button{Content=track,Width=48,Height=28,Padding=new Thickness(0),Background=Brushes.Transparent,
+    Tag="RadioSwitch",Visibility=Visibility.Collapsed});
+   DockPanel.SetDock(powerSwitch,Dock.Right);
    caption=Label(head,"Быстрые настройки",17,true);
   });
   if(root==null)return;
@@ -68,7 +73,32 @@ internal sealed partial class Aura {
   var body=Child(root,new StackPanel());
   var page=Child(root,new StackPanel{Visibility=Visibility.Collapsed});
   var picker=new ConnectionPicker(this,host,page);
+  SwitchTile selectedRadio=null;
+  bool? shown=null;
+  bool pending=false;
+  Action syncRadio=()=>{
+   if(selectedRadio==null||host!=card)return;
+   bool on=selectedRadio.state==true;
+   bool known=selectedRadio.state.HasValue;
+   track.Background=Paint(on?Accent:"#66697A");
+   thumb.Background=Paint(on?"#181A24":"#FFFFFF");
+   thumb.HorizontalAlignment=known?(on?HorizontalAlignment.Right:HorizontalAlignment.Left):HorizontalAlignment.Center;
+   powerSwitch.IsEnabled=known&&!pending;
+   powerSwitch.Opacity=powerSwitch.IsEnabled?1:.55;
+   reload.IsEnabled=!pending&&selectedRadio.state!=false;
+   string hint=(pending?"Обновление · ":!known?"Недоступно · ":on?"Выключить ":"Включить ")+selectedRadio.title;
+   powerSwitch.ToolTip=hint;
+   System.Windows.Automation.AutomationProperties.SetName(powerSwitch,hint);
+   if(!pending&&!picker.Busy&&shown!=selectedRadio.state){
+    shown=selectedRadio.state;picker.Refresh();
+   }
+  };
+  powerSwitch.Click+=delegate{
+   if(selectedRadio!=null&&!pending&&!picker.Busy&&selectedRadio.state.HasValue)
+    selectedRadio.button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  };
   Action leave=()=>{
+   selectedRadio=null;powerSwitch.Visibility=Visibility.Collapsed;
    picker.Stop();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
    caption.Text="Быстрые настройки";body.Visibility=Visibility.Visible;
   };
@@ -84,7 +114,6 @@ internal sealed partial class Aura {
   var codes=new[]{"\uE701","\uE702","\uE709"};
   var urls=new[]{"network-wifi","bluetooth","network-airplanemode","powersleep"};
   var tiles=new SwitchTile[4];
-  bool pending=false;
   Action<string> system=uri=>{if(!demo&&host==card){CloseCard();Open("ms-settings:"+uri);}};
   Action refresh=()=>{
    for(int i=0;i<2;i++){
@@ -92,6 +121,7 @@ internal sealed partial class Aura {
     RadioState state=radio==null?RadioState.Unknown:radio.State;
     PaintSwitch(tiles[i],state==RadioState.On?true:state==RadioState.Off?false:(bool?)null);
    }
+   syncRadio();
    PaintSwitch(tiles[2],Airplane());
    PaintSwitch(tiles[3],AuraSystemBattery.Saver());
   };
@@ -106,7 +136,8 @@ internal sealed partial class Aura {
      body.Visibility=Visibility.Collapsed;
      page.Visibility=back.Visibility=reload.Visibility=Visibility.Visible;
      caption.Text=index==0?"Сети Wi-Fi":"Bluetooth";
-     picker.Show(index,tile);back.Focus();
+     selectedRadio=tile;shown=tile.state;powerSwitch.Visibility=Visibility.Visible;
+     syncRadio();picker.Show(index,tile);back.Focus();
     });
     arrow.Width=36;arrow.Height=66;arrow.HorizontalAlignment=HorizontalAlignment.Right;
     arrow.Margin=new Thickness(0,0,9,0);arrow.Background=Paint("#FFFFFF",.06);
@@ -131,10 +162,10 @@ internal sealed partial class Aura {
    b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;system(tile.uri);};
    b.Click+=async delegate{
     if(pending||card!=host)return;
-    if(demo){PaintSwitch(tile,tile.state!=true);return;}
+    if(demo){PaintSwitch(tile,tile.state!=true);syncRadio();return;}
     if(tile.state==null){system(tile.uri);return;}
     bool next=!tile.state.Value;
-    pending=true;PaintSwitch(tile,tile.state,true);
+    pending=true;syncRadio();PaintSwitch(tile,tile.state,true);
     try{
      if(index<2){
       var access=await Await(Radio.RequestAccessAsync());
@@ -150,7 +181,7 @@ internal sealed partial class Aura {
      }
      system(tile.uri);
     }catch(Exception ex){Log(ex);system(tile.uri);}
-    finally{pending=false;}
+    finally{pending=false;syncRadio();}
    };
   }
   var sound=Child(body,new DockPanel{Margin=new Thickness(4,11,5,10)});

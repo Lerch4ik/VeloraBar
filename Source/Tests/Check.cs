@@ -216,6 +216,11 @@ internal sealed partial class Aura {
     Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,listName)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     card.UpdateLayout();
     string expected=listName=="Сети Wi-Fi"?"Studio 5G":"Sound Mini";
+    var toggle=Inspect<Button>(card).Single(btn=>Equals(btn.Tag,"RadioSwitch"));
+    if(!toggle.IsVisible||!toggle.IsEnabled)throw new InvalidDataException("Radio switch");
+    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+    if(!Inspect<TextBlock>(card).Any(t=>t.Text.EndsWith(" выключен")))throw new InvalidDataException("Radio off");
+    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
     var choice=Inspect<Button>(card).Single(btn=>(btn.ToolTip as string??"").StartsWith(expected));
     if(!choice.IsVisible)throw new InvalidDataException(listName);
     choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();

@@ -24,6 +24,7 @@ internal sealed partial class Aura {
   TextBlock status;
   PasswordBox password;
   bool wifi,busy;
+  internal bool Busy {get{return busy;}}
   int generation;
   const string Address="System.Devices.Aep.DeviceAddress";
   const string Connected="System.Devices.Aep.IsConnected";
@@ -54,10 +55,7 @@ internal sealed partial class Aura {
    settings.Margin=new Thickness(3,10,3,2);settings.FontSize=13;
    if(tile.state==false){
     status.Text=tile.title+" выключен";
-    ActionButton(rows,"Включить "+tile.title,()=>{
-     tile.button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-     app.Defer("Состояние радио",1200,()=>{if(Current(id))Refresh();},true);
-    });
+    Label(rows,"Включи "+tile.title+" переключателем вверху, чтобы начать поиск.",13).TextWrapping=TextWrapping.Wrap;
    }else if(app.demo)Samples();
    else if(wifi)ScanWifi(id);
    else StartDiscovery(id);
