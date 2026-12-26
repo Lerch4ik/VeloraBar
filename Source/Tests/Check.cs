@@ -185,6 +185,26 @@ internal sealed partial class Aura {
   if(!launcher.IsVisible)throw new InvalidDataException("Пуск закрыт миниатюрой");
   CloseLauncher();
   CheckFlyouts(tile);
+  foreach(bool mobile in new[]{false,true}){
+   if(mobile)devices["computer"]=new Device{Key="computer",Name="Ноутбук",Charging=true,Value=78};
+   var quick=bar.Btn("Network");
+   quick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   card.Show();card.UpdateLayout();
+   var labels=Inspect<TextBlock>(card).Select(x=>x.Text).ToArray();
+   if(!new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение","Микшер"}.All(labels.Contains)||
+      labels.Contains("Режим питания")!=mobile||Inspect<Slider>(card).Count()!=1||card.ActualHeight>475)
+    throw new InvalidDataException("Быстрые настройки");
+   if(mobile){
+    var max=Inspect<Button>(card).Single(btn=>Equals(btn.Content,"Максимум"));
+    var normal=Inspect<Button>(card).Single(btn=>Equals(btn.Content,"Баланс"));
+    max.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    if(max.FontWeight!=FontWeights.SemiBold||normal.FontWeight==FontWeights.SemiBold)throw new InvalidDataException("Режим питания");
+    normal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   }
+   quick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   if(card!=null)throw new InvalidDataException("Закрытие быстрых настроек");
+   devices.Remove("computer");
+  }
   return "Проверены нагрузка, микшер, плеер, разделы настроек ("+pages.Length+"), переключатели и ползунки ("+controlsChecked.Count+"), поиск и открытие миниатюры над Пуском VeloraBar.\n"+
     (live?"Windows приняла запрос на живое изображение.":"Windows не предоставила миниатюру. Проверена запасная карточка со значком.");
  }

@@ -13,6 +13,10 @@ public static class AuraSystemBattery {
  }
  [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus status);
  [DllImport("powrprof.dll")] static extern int PowerDeterminePlatformRoleEx(uint version);
+ internal static bool? Saver(){
+  PowerStatus status;
+  return GetSystemPowerStatus(out status)&&status.Saver<=1?(bool?)(status.Saver==1):null;
+ }
  static readonly Guid[] overlays={
   new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"),Guid.Empty,
   new Guid("ded574b5-45a0-4f42-8737-46345c09c238")

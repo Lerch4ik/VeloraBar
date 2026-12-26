@@ -337,7 +337,7 @@
             <TextBlock x:Name="Date" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="#CDD0E1" FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </Button>
-        <Button x:Name="Network" Width="Auto" Height="36" AutomationProperties.Name="Быстрые настройки" ToolTip="Быстрые настройки Windows · ПКМ — микшер, сеть и питание">
+        <Button x:Name="Network" Width="Auto" Height="36" AutomationProperties.Name="Быстрые настройки" ToolTip="Быстрые настройки VeloraBar · ПКМ — микшер, сеть и питание">
           <StackPanel Orientation="Horizontal" Background="Transparent" Margin="4,0">
             <TextBlock x:Name="NetworkGlyph" Text="" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="27" TextAlignment="Center" VerticalAlignment="Center"/>
             <Grid x:Name="Sound" Width="27" Background="Transparent">

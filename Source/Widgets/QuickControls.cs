@@ -1,0 +1,205 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Windows.Devices.Radios;
+
+internal sealed partial class Aura {
+ // Windows has no public WinRT setter for the system airplane or saver switch.
+ // Treat these shell interfaces as optional and always re-read the resulting state.
+ [ComImport,Guid("DB3AFBFB-08E6-46C6-AA70-BF9A34C30AB7"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IRadioManager {
+  [PreserveSig] int IsSupported(out uint flags);
+  [PreserveSig] int Instances(out IntPtr collection);
+  [PreserveSig] int GetSystemRadioState(out int enabled,out int flags,out int reason);
+  [PreserveSig] int SetSystemRadioState(int enabled);
+ }
+ static bool? Airplane(bool? desired=null){
+  object server=null;
+  try{
+   server=Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("581333F6-28DB-41BE-BC7A-FF201F12F3F6")));
+   var manager=(IRadioManager)server;
+   if(desired.HasValue&&manager.SetSystemRadioState(desired.Value?0:1)<0)return null;
+   int state,flags,reason;
+   if(manager.GetSystemRadioState(out state,out flags,out reason)<0||state<0||state>1)return null;
+   return state==0;
+  }catch(COMException){return null;}catch(InvalidCastException){return null;}
+  finally{if(server!=null)Marshal.ReleaseComObject(server);}
+ }
+ [DllImport("ntdll.dll")]
+ static extern int RtlPublishWnfStateData(ulong state,IntPtr type,ref int value,int size,IntPtr scope);
+ static bool RequestSaver(bool on){
+  // WNF_PO_ENERGY_SAVER_OVERRIDE, enable or disable temporarily.
+  int value=on?1:0;
+  return RtlPublishWnfStateData(0x41C6013DA3BC3075UL,IntPtr.Zero,ref value,4,IntPtr.Zero)==0;
+ }
+ sealed class SwitchTile {
+  internal Button button;
+  internal bool? state;
+  internal string uri,title;
+  internal TextBlock status,glyph;
+  internal Border dot;
+  internal Radio radio;
+ }
+ void PaintSwitch(SwitchTile tile,bool? state,bool busy=false){
+  tile.state=state;
+  bool active=state==true;
+  tile.button.Background=Paint(active?Accent:"#FFFFFF",active?.20:.065);
+  tile.dot.Background=tile.glyph.Foreground=active?Paint(Accent):Paint("#BCBED0");
+  tile.status.Text=busy?"Обновление…":state==null?"Параметры  ›":active?"Включено":"Выключено";
+  HintButton(tile.button,tile.title+" · "+tile.status.Text+" · ПКМ — параметры Windows");
+ }
+ void QuickControls(FrameworkElement target){
+  var body=Card(target,"Быстрые настройки",392,null,head=>{
+   var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=29;DockPanel.SetDock(close,Dock.Right);
+   Label(head,"Быстрые настройки",17,true);
+  });
+  if(body==null)return;
+  var host=card;
+  var grid=Child(body,new UniformGrid{Columns=2});
+  var titles=new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение"};
+  var codes=new[]{"\uE701","\uE702","\uE709","\uEA37"};
+  var urls=new[]{"network-wifi","bluetooth","network-airplanemode","powersleep"};
+  var tiles=new SwitchTile[4];
+  bool pending=false;
+  Action<string> system=uri=>{if(!demo&&host==card){CloseCard();Open("ms-settings:"+uri);}};
+  Action refresh=()=>{
+   for(int i=0;i<2;i++){
+    var radio=tiles[i].radio;
+    RadioState state=radio==null?RadioState.Unknown:radio.State;
+    PaintSwitch(tiles[i],state==RadioState.On?true:state==RadioState.Off?false:(bool?)null);
+   }
+   PaintSwitch(tiles[2],Airplane());
+   PaintSwitch(tiles[3],AuraSystemBattery.Saver());
+  };
+  for(int n=0;n<4;n++){
+   int index=n;
+   var tile=tiles[n]=new SwitchTile{title=titles[n],uri=urls[n]};
+   var b=tile.button=Child(grid,new Button{Height=78,Padding=new Thickness(12,9,12,9),HorizontalContentAlignment=HorizontalAlignment.Stretch});
+   var layout=new StackPanel();b.Content=layout;
+   var top=Child(layout,new DockPanel());
+   tile.dot=Child(top,new Border{CornerRadius=new CornerRadius(4),Width=7,Height=7,Margin=new Thickness(0,0,2,0)});
+   DockPanel.SetDock(tile.dot,Dock.Right);
+   tile.glyph=Child(top,Glyph(codes[n],17));tile.glyph.HorizontalAlignment=HorizontalAlignment.Left;
+   Single(layout,titles[n],13,true).Margin=new Thickness(0,5,0,0);
+   tile.status=Single(layout,"",11);tile.status.Opacity=.78;
+   PaintSwitch(tile,demo?(bool?)(n<2):null,!demo);
+   b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;system(tile.uri);};
+   b.Click+=async delegate{
+    if(pending||card!=host)return;
+    if(demo){PaintSwitch(tile,tile.state!=true);return;}
+    if(tile.state==null){system(tile.uri);return;}
+    bool next=!tile.state.Value;
+    pending=true;PaintSwitch(tile,tile.state,true);
+    try{
+     if(index<2){
+      var access=await Await(Radio.RequestAccessAsync());
+      if(host!=card)return;
+      if(access!=RadioAccessStatus.Allowed||await Await(tile.radio.SetStateAsync(next?RadioState.On:RadioState.Off))!=RadioAccessStatus.Allowed){
+       system(tile.uri);return;
+      }
+     }else if(index==2)Airplane(next);
+     else RequestSaver(next);
+     for(int i=0;i<6&&host==card;i++){
+      await Task.Delay(180);if(card!=host)return;
+      refresh();if(tile.state==next)return;
+     }
+     system(tile.uri);
+    }catch(Exception ex){Log(ex);system(tile.uri);}
+    finally{pending=false;}
+   };
+  }
+  var sound=Child(body,new DockPanel{Margin=new Thickness(4,11,5,10)});
+  bool muted=false,sync=false;
+  var speaker=Mini(sound,"\uE767","Выключить или включить звук",()=>{});speaker.Width=34;speaker.Height=32;
+  var level=Single(sound,"—",13,true);level.Width=43;level.TextAlignment=TextAlignment.Right;DockPanel.SetDock(level,Dock.Right);
+  var slider=MediaSlider(sound,host,"Общая громкость",100);
+  slider.Margin=new Thickness(10,0,3,0);slider.TickFrequency=1;slider.IsSnapToTickEnabled=true;slider.VerticalAlignment=VerticalAlignment.Center;
+  Action<bool> readSound=init=>{
+   if(demo){level.Text=(int)slider.Value+"%";}
+   else try{
+    mixer=true;
+    var row=init||AuraAudio.OutputChanged()?AuraAudio.OpenMaster().First():AuraAudio.ReadLevel("master");
+    sync=true;slider.Value=row.Percent;muted=row.Muted;level.Text=row.Percent+"%";
+    slider.IsEnabled=speaker.IsEnabled=true;
+   }catch{slider.IsEnabled=speaker.IsEnabled=false;level.Text="—";return;}
+   finally{sync=false;}
+   speaker.Content=muted?"\uE74F":"\uE767";speaker.Foreground=muted?Paint("#FF9A9F"):Brushes.White;
+  };
+  if(demo)slider.Value=42;
+  readSound(true);
+  slider.ValueChanged+=delegate{
+   if(sync||host!=card)return;
+   level.Text=(int)slider.Value+"%";
+   if(!demo)try{AuraAudio.SetLevel("master",(int)slider.Value);}catch{readSound(true);}
+  };
+  speaker.Click+=delegate{
+   if(host!=card)return;
+   try{if(!demo)AuraAudio.Mute("master",!muted);muted=!muted;}catch{}
+   readSound(false);
+  };
+  Device laptop;
+  Action refreshPower=()=>{};
+  if(devices.TryGetValue("computer",out laptop)){
+   var box=Child(body,new Border{Margin=new Thickness(3,0,3,8),Padding=new Thickness(8,9,8,7),CornerRadius=new CornerRadius(12),Background=Paint("#FFFFFF",.045)});
+   var power=new StackPanel();box.Child=power;
+   var line=Child(power,new DockPanel{Margin=new Thickness(5,1,5,7)});
+   var percent=Single(line,"",12,true);percent.Foreground=Paint(Accent);DockPanel.SetDock(percent,Dock.Right);
+   Single(line,"Режим питания",13,true);
+   var modes=Child(power,new UniformGrid{Columns=3});
+   int selected=1;
+   refreshPower=()=>{
+    if(!demo)selected=AuraSystemBattery.PowerMode();
+    Device current;
+    percent.Text=devices.TryGetValue("computer",out current)?current.Value+"%  ·  "+(current.Charging?"От сети":"От батареи"):"";
+    for(int i=0;i<3;i++)MarkChoice((Button)modes.Children[i],selected==i);
+   };
+   foreach(var title in new[]{"Экономия","Баланс","Максимум"}){
+    int i=modes.Children.Count;
+    var button=ActionButton(modes,title,()=>{
+     if(!demo&&!AuraSystemBattery.SelectMode(i)){system("powersleep");return;}
+     selected=i;refreshPower();
+    });
+    button.Padding=new Thickness(2);button.FontSize=12;
+    HintButton(button,new[]{"Экономия энергии","Сбалансированная работа","Максимальная производительность"}[i]);
+   }
+   refreshPower();
+  }
+  var links=Child(body,new UniformGrid{Columns=3});
+  Action<string,string,Action> link=(icon,title,open)=>{
+   var b=ActionButton(links,"",()=>{
+    if(host!=card)return;
+    CloseCard();Post(()=>{if(!ending&&card==null&&target.IsLoaded)open();});
+   });
+   b.Padding=new Thickness(3,9,3,9);HintButton(b,title);
+   var line=new StackPanel{Orientation=Orientation.Horizontal};b.Content=line;
+   Child(line,Glyph(icon,14)).Margin=new Thickness(0,0,7,0);Single(line,title,12,true);
+  };
+  link("\uE701","Сеть",()=>Network(target));
+  link("\uE9D9","Микшер",()=>Sound(target));
+  link("\uE83F","Заряд",()=>BatteryCard(target));
+  if(demo)return;
+  Action poll=null;
+  poll=()=>{
+   if(host!=card)return;
+   if(!pending)try{refresh();refreshPower();}catch(Exception ex){Log(ex);}
+   if(!slider.IsMouseCaptureWithin)readSound(false);
+   Defer("Быстрые настройки",1800,poll,true);
+  };
+  poll();
+  LoadRadios(host,tiles,poll);
+ }
+ async void LoadRadios(Window host,SwitchTile[] tiles,Action poll){
+  try{
+   var radios=await Await(Radio.GetRadiosAsync());
+   if(host!=card)return;
+   tiles[0].radio=radios.FirstOrDefault(r=>r.Kind==RadioKind.WiFi);
+   tiles[1].radio=radios.FirstOrDefault(r=>r.Kind==RadioKind.Bluetooth);
+  }catch(Exception ex){Log(ex);}
+  if(host==card)poll();
+ }
+}

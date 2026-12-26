@@ -188,12 +188,12 @@ internal sealed partial class Aura {
    Click("Hub",()=>a.Hub(E("Hub")));Click("Add",a.AddPin);Click("CalendarButton",()=>a.Calendar(E("CalendarButton")));
    var quick=Btn("Network");
    Click("Network",()=>{
-    if(a.demo)return;
     HoldPanel(500);
-    if(!AuraNative.QuickSettings())a.Hub(quick);
+    a.QuickControls(quick);
    });
    quick.PreviewMouseRightButtonUp+=(sender,e)=>{
     e.Handled=true;
+    a.CloseCard();
     var menu=new ContextMenu();
     Menu(menu,"Микшер звука",()=>a.Sound(quick),"\uE767");
     Menu(menu,"Сеть и интернет",()=>a.Network(quick),"\uE701");
