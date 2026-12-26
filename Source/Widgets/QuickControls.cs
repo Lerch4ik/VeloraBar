@@ -41,7 +41,8 @@ internal sealed partial class Aura {
   internal Button button;
   internal bool? state;
   internal string uri,title;
-  internal TextBlock status,glyph;
+  internal TextBlock status;
+  internal Control glyph;
   internal Border dot;
   internal Radio radio;
  }
@@ -62,7 +63,7 @@ internal sealed partial class Aura {
   var host=card;
   var grid=Child(body,new UniformGrid{Columns=2});
   var titles=new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение"};
-  var codes=new[]{"\uE701","\uE702","\uE709","\uEA37"};
+  var codes=new[]{"\uE701","\uE702","\uE709"};
   var urls=new[]{"network-wifi","bluetooth","network-airplanemode","powersleep"};
   var tiles=new SwitchTile[4];
   bool pending=false;
@@ -84,7 +85,16 @@ internal sealed partial class Aura {
    var top=Child(layout,new DockPanel());
    tile.dot=Child(top,new Border{CornerRadius=new CornerRadius(4),Width=7,Height=7,Margin=new Thickness(0,0,2,0)});
    DockPanel.SetDock(tile.dot,Dock.Right);
-   tile.glyph=Child(top,Glyph(codes[n],17));tile.glyph.HorizontalAlignment=HorizontalAlignment.Left;
+   var symbol=Child(top,new ContentControl{HorizontalAlignment=HorizontalAlignment.Left,Height=18,Width=19});
+   tile.glyph=symbol;
+   if(n<3)symbol.Content=Glyph(codes[n],17);
+   else{
+    var leaf=new System.Windows.Shapes.Path{
+     Data=Geometry.Parse("M 4,14 C -1,5 8,5 16,1 C 17,11 14,17 4,14 M 1,17 L 11,8"),
+     StrokeThickness=1.5,StrokeLineJoin=PenLineJoin.Round,StrokeEndLineCap=PenLineCap.Round};
+    leaf.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=symbol});
+    symbol.Content=leaf;
+   }
    Single(layout,titles[n],13,true).Margin=new Thickness(0,5,0,0);
    tile.status=Single(layout,"",11);tile.status.Opacity=.78;
    PaintSwitch(tile,demo?(bool?)(n<2):null,!demo);
