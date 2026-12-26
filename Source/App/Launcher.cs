@@ -651,7 +651,7 @@ internal sealed partial class Aura {
    var tileBox=new Rect(button.TranslatePoint(new Point(),layers),button.RenderSize);
    tileBox.Intersect(new Rect(homeScroll.TranslatePoint(new Point(),layers),homeScroll.RenderSize));
    if(tileBox.IsEmpty)return;
-   var members=saved.Where(x=>x.folder==name).ToList();
+   var members=VisibleStartPins(saved).Where(x=>x.folder==name).ToList();
    var pos=FolderBounds(layers.ActualWidth,layers.ActualHeight,tileBox.X,tileBox.Y,tileBox.Width,tileBox.Height,members.Count);
    // Reserve the search strip for the drop target even on short displays.
    if(pos[1]<78&&layers.ActualHeight>=246){
@@ -738,8 +738,9 @@ internal sealed partial class Aura {
     if(matches.Count>limit)ActionButton(flow,"Показать ещё",()=>{double pos=scroll.VerticalOffset;limit+=48;refreshLaunch();scroll.ScrollToVerticalOffset(pos);});
     if(matches.Count==0)Label(flow,indexing?"Загрузка приложений…":"Приложения не найдены",14);
    }else{
+    var visible=VisibleStartPins(saved);
     if(folder=="")foreach(var name in folders){
-     var members=saved.Where(x=>x.folder==name).ToList();
+     var members=visible.Where(x=>x.folder==name).ToList();
      Button tile=null;tile=ActionButton(grid,"",()=>expand(tile,name,true));
      tile.Height=86;tile.Margin=new Thickness(3);tile.Padding=new Thickness(4);tile.Background=Paint(Accent,.06);
      tile.ToolTip=name+"  ·  "+members.Count;
@@ -759,7 +760,7 @@ internal sealed partial class Aura {
      });
      tile.ContextMenu=menu;wire(tile,new Entry{title=name},false);
     }
-    var pins=saved.Where(x=>x.folder==folder&&!String.IsNullOrWhiteSpace(x.title)).ToList();
+    var pins=visible.Where(x=>x.folder==folder&&!String.IsNullOrWhiteSpace(x.title)).ToList();
     if(folder==""&&folders.Count==0&&pins.Count==0&&!p.data.ContainsKey("launcherPins")){heading.Text="Приложения";pins=source.Take(12).ToList();}
     if(saved.Count==0&&pins.Count>0){saved.AddRange(pins.Select(x=>x.CopyPin()));SyncOrder(order,saved,folders);}
     foreach(var entry in pins)add(grid,entry,false);

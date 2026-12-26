@@ -140,7 +140,7 @@ internal sealed partial class Aura {
     string path=@"shell:AppsFolder\"+id;
     if(!Profile.SafePin(path))continue;
     string name=((dynamic)item).Name;
-    if(!String.IsNullOrWhiteSpace(name))index.Add(new Entry{path=path,title=name},id.Contains("!"));
+    if(!String.IsNullOrWhiteSpace(name))index.Add(new Entry{path=path,title=name,target=StartTarget(path,"")},id.Contains("!"));
    }catch(COMException){}finally{ReleaseStartObject(item);}
    index.packagesLoaded=true;
   }finally{ReleaseStartObject(items);ReleaseStartObject(apps);ReleaseStartObject(shell);}

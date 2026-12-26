@@ -96,7 +96,8 @@ internal sealed partial class Aura {
  static List<Entry> SavedStart(Profile profile){
   return Profile.List(profile.data,"launcherPins").OfType<Map>().Select(x=>new Entry{
    path=Profile.Get(x,"path"),title=Profile.Get(x,"name"),folder=Profile.Get(x,"folder"),
-   fileId=Profile.Get(x,"fileId"),target=Profile.Get(x,"target"),windowsPin=Profile.Get(x,"windowsPin")
+   fileId=Profile.Get(x,"fileId"),target=StartShortcut(Profile.Get(x,"path"))?Profile.Get(x,"target"):"",
+   windowsPin=Profile.Get(x,"windowsPin")
   }).Where(x=>StartPath(x.path)&&!String.IsNullOrWhiteSpace(x.title)).ToList();
  }
  static Map StoreEntry(Entry pin){
@@ -107,7 +108,7 @@ internal sealed partial class Aura {
   return record;
  }
  void StoreStart(List<Entry> pins,List<string> order,List<string> folders){
-  CollapseStartPins(pins,order);
+  CollapseStartPins(pins,order,launchIndex!=null);
   SyncOrder(order,pins,folders);
   p.data["launcherOrder"]=order.ToArray();
   p.data["launcherPins"]=pins.Select(StoreEntry).ToArray();
@@ -206,7 +207,7 @@ internal sealed partial class Aura {
    paths.Remove(old);paths.Remove(pin.path);
   }
   // This also migrates old profiles when Windows sync is disabled or fails.
-  if(CollapseStartPins(pins,order)){
+  if(CollapseStartPins(pins,order,launchIndex!=null)){
    changed=true;
    save=p.data.ContainsKey("launcherPins");
   }

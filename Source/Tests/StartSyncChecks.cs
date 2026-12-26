@@ -65,6 +65,18 @@ internal sealed partial class Aura {
   host.recentApps.AddRange(new[]{appId.path,exePin.path,shortcut.path,folder.path});
   var recent=host.RecentTiles(pins);
   check(recent.Count==2&&recent[0].path==appId.path&&recent[1].path==folder.path&&host.recentApps.Count==2,"история независимо от закреплений");
+  // Before the scan, the old hash still points to Explorer. The user has
+  // since changed the shortcut to launch a different program.
+  host.launchIndex=null;
+  var stale=one.CopyPin();stale.target=exePin.target;
+  var cold=new List<Entry>{exePin.CopyPin(),stale};
+  var coldOrder=cold.Select(LaunchKey).ToList();
+  host.StoreStart(cold,coldOrder,new List<string>());
+  check(host.VisibleStartPins(cold).Count==1&&SavedStart(host.p.Copy()).Count==2,"сначала сверить старый ярлык");
+  host.launchIndex=new StartIndex();
+  host.launchIndex.Add(one,true);host.launchIndex.Add(ReadStartFile(ExplorerExecutable),false);
+  host.ReconcileStart(cold,coldOrder,new List<string>());
+  check(host.VisibleStartPins(cold).Count==2&&cold[1].target==one.target,"изменённый до запуска ярлык сохранён");
   var manual=exePin.CopyPin();
   var imported=shortcut.CopyPin();imported.windowsPin=shortcut.path;
   pins=new List<Entry>{imported,one,manual};

@@ -68,14 +68,18 @@ internal sealed partial class Aura {
    .OrderByDescending(x=>StartTitle(x).StartsWith(query,StringComparison.CurrentCultureIgnoreCase))
    .ThenBy(StartTitle,StringComparer.CurrentCultureIgnoreCase);
  }
+ static Entry PreferredStartPin(IEnumerable<Entry> group){
+  return group.OrderByDescending(x=>!String.IsNullOrEmpty(x.folder))
+   .ThenByDescending(x=>String.IsNullOrEmpty(x.windowsPin)).First();
+ }
  // The list is already in tile order. Preserve a folder or an explicit local
  // position over an imported one, and repair a missing pin using a live alias.
- static bool CollapseStartPins(List<Entry> pins,List<string> order){
+ static bool CollapseStartPins(List<Entry> pins,List<string> order,bool trustShortcuts=true){
   bool changed=false;
-  foreach(var by in new Func<Entry,string>[]{LaunchKey,StartKey}){
+  Func<Entry,string> byTarget=x=>!trustShortcuts&&StartShortcut(x.path)?LaunchKey(x):StartKey(x);
+  foreach(var by in new Func<Entry,string>[]{LaunchKey,byTarget}){
    foreach(var group in pins.GroupBy(by,StringComparer.Ordinal).Where(g=>g.Count()>1)){
-    var keep=group.OrderByDescending(x=>!String.IsNullOrEmpty(x.folder))
-     .ThenByDescending(x=>String.IsNullOrEmpty(x.windowsPin)).First();
+    var keep=PreferredStartPin(group);
     var live=group.FirstOrDefault(x=>!x.missing);
     foreach(var other in group)if(other!=keep){
      if(LaunchKey(other)!=LaunchKey(keep))order.Remove(LaunchKey(other));
@@ -85,5 +89,13 @@ internal sealed partial class Aura {
    }
   }
   return changed;
+ }
+ // Before the first background scan, a saved shortcut may have been edited
+ // while VeloraBar was closed. Collapse the view but keep both paths for the
+ // indexer until it has checked the actual command lines.
+ List<Entry> VisibleStartPins(List<Entry> pins){
+  if(launchIndex!=null||pins.Count<2)return pins;
+  var visible=new HashSet<Entry>(pins.GroupBy(StartKey).Select(PreferredStartPin));
+  return pins.Where(visible.Contains).ToList();
  }
 }
