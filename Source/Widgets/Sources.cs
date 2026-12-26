@@ -208,9 +208,11 @@ internal sealed partial class Aura {
   foreach(var pad in measured)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging,"Геймпад","pad");
  }
  void ApplyHidPads(List<AuraBatteryHid.Reading> found){
-  foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
   if(found.Any(x=>x.Source=="GameSir"))
    found.RemoveAll(x=>x.Source!="GameSir"&&x.Id.StartsWith(@"hid\vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase));
+  // Remove previously displayed generic HID rows after discarding duplicate
+  // interfaces, including when a receiver starts answering on the next scan.
+  foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
   hidPads=found;
   foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source=="GameSir"?"2,4 ГГц":"USB","pad");
   ApplyControllers(controllers);
@@ -221,7 +223,13 @@ internal sealed partial class Aura {
   if(ending||string.IsNullOrEmpty(id)||!value.HasValue||value<0||value>100)return;
   var bt=Wireless(id);
   if(bt!=null){
-   if(!id.StartsWith("bt:"))ForgetBattery(bt.Key);
+   string native=NativeBatteryKey(bt);
+   if(id.StartsWith("bt:",StringComparison.OrdinalIgnoreCase)){
+    if(native!=null)return;
+   }else{
+    ForgetBattery(bt.Key);
+    if(native!=null)id=native;
+   }
    if(!String.IsNullOrWhiteSpace(bt.Name))name=bt.Name;
    source=bt.Ble?"Bluetooth LE":"Bluetooth";
   }
@@ -347,7 +355,7 @@ internal sealed partial class Aura {
     }
    });
    foreach(var bt in accessories.Values.Where(x=>x.Ble&&x.ReadAfter<=DateTime.UtcNow).ToArray())
-    if(!devices.Keys.Any(k=>!k.StartsWith("bt:")&&Wireless(k)==bt))Sensor(bt.Key,()=>ReadBluetooth(bt));
+    if(NativeBatteryKey(bt)==null)Sensor(bt.Key,()=>ReadBluetooth(bt));
    foreach(string id in devices.Keys.Where(k=>(DateTime.UtcNow-devices[k].Updated).TotalMinutes>7).ToArray())ForgetBattery(id);
   }
   if(workers.Count>0){scanning=true;ScanStatus();}else CompleteScan();

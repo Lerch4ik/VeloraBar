@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.11.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.11.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.12.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.12.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -129,7 +129,9 @@ internal sealed partial class Aura {
   };jobs[id]=t;t.Start();
  }
  void Post(Action a){if(!ending&&!ui.HasShutdownStarted)ui.BeginInvoke(new Action(()=>{if(!ending)a();}));}
- void Save(){if(!demo&&draft==null)Defer("Сохранение",350,Write,true);}
+ // Immediate edits (e.g. pinning an app) update p independently of the
+ // settings draft. Write() serializes only p, even if the draft is open.
+ void Save(){if(!demo)Defer("Сохранение",350,Write,true);}
  void Write(){if(!demo)try{p.Save();}catch(Exception ex){Log(ex);Error("Не удалось записать профиль. "+ex.Message);}}
  async Task Start(){
   if(!demo){
@@ -171,6 +173,10 @@ internal sealed partial class Aura {
   InitHooks();WatchPanels();Motion();UpdateWall();Idle();
   Defer("Подготовка Пуска",2400,()=>{if(!game&&!windowsPanel&&C.On("AuraStart"))IndexLaunch();});
   if(!p.data.ContainsKey("pins"))try{ImportPins(p);}catch(Exception e){Log(e);}
+  if(!demo&&!checking&&previousBuild!=0){
+   try{CompleteUpdate();}catch(Exception e){Log(e);Error("VeloraBar обновлена. Проверь ярлык и автозапуск в настройках.");}
+   if(MigratePortablePins(p,previousExe,Exe))Save();
+  }
   Displays();UpdateActive();Tasks(true);Clock();Safety();
   if(enableLogin&&armed)Startup=true;
   if(!demo&&File.Exists(DepthFile))try{AuraDepth.Restore(DepthFile);}catch(Exception ex){Log(ex);}
@@ -182,7 +188,6 @@ internal sealed partial class Aura {
    if(!devices.Keys.Any(k=>k!="computer")&&bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices")))ScanDevices();
   },true);
   if(!demo&&!checking){
-   try{CompleteUpdate();}catch(Exception e){Log(e);Error("VeloraBar обновлена. Проверь ярлык и автозапуск в настройках.");}
    Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});
   }
  }
@@ -217,7 +222,7 @@ internal sealed partial class Aura {
  static double MemoryMB(long bytes){return bytes<0?-1:bytes/1048576d;}
  void Report(){
   bool valid=memory.Sample();
-  if(valid&&!demo&&life.Elapsed.TotalSeconds>=45&&settings==null&&card==null&&!game&&!playing){
+  if(valid&&!demo&&life.Elapsed.TotalSeconds>=45&&settings==null&&card==null&&launcher==null&&traySource==null&&!game&&!playing){
    if(idlePrivate!=memory.IsPrivate)idleSamples.Clear();
    idlePrivate=memory.IsPrivate;
    idleSamples.Enqueue(memory.DisplayTotal);while(idleSamples.Count>10)idleSamples.Dequeue();

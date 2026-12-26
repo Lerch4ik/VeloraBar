@@ -40,6 +40,12 @@ internal sealed partial class Aura {
   var caption=Label(column,label,12);caption.Opacity=.7;caption.Margin=new Thickness(0);
   Label(column,value,15,true).Margin=new Thickness(0);
  }
+ // The final five-hour window may overlap the previous page. Arrow keys
+ // return to the same aligned page, while the wheel still moves one hour.
+ static int WeatherHourStart(int start,int count,int step){
+  int next=step==5?(start/5+1)*5:step==-5?(start-1)/5*5:start+step;
+  return Math.Max(0,Math.Min(count-5,next));
+ }
  static void WeatherPeriods(Panel list,WeatherData data){
   bool daily=data.Days.Count>0;
   if(!daily&&data.Hours.Count==0)return;
@@ -60,7 +66,7 @@ internal sealed partial class Aura {
    dateLabel.Margin=new Thickness(1,0,1,0);
    dateLabel.ToolTip=data.Source=="MET Norway"?"Время компьютера":"Время выбранного города";
    move=step=>{
-    start=Math.Min(last,Math.Max(0,start+step));
+    start=WeatherHourStart(start,data.Hours.Count,step);
     left.IsEnabled=start>0;right.IsEnabled=start<last;
     hours.Children.Clear();
     var first=data.Hours[start].Time;

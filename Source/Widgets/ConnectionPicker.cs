@@ -16,7 +16,15 @@ internal sealed partial class Aura {
   internal WiFiAdapter adapter;
   internal WiFiAvailableNetwork[] networks;
   internal DateTimeOffset time;
-  internal string ssid;
+  internal string connected;
+ }
+ // Different authentication modes can advertise exactly the same SSID.
+ static string WifiIdentity(string name,NetworkAuthenticationType auth){
+  return String.IsNullOrWhiteSpace(name)?null:name+"|"+auth;
+ }
+ static string ProfileNetwork(ConnectionProfile profile){
+  if(profile==null||!profile.IsWlanConnectionProfile)return null;
+  return WifiIdentity(profile.WlanConnectionProfileDetails.GetConnectedSsid(),profile.NetworkSecuritySettings.NetworkAuthenticationType);
  }
  readonly Dictionary<Guid,WifiSnapshot> recentWifi=new Dictionary<Guid,WifiSnapshot>();
  readonly Dictionary<Guid,Task<WifiSnapshot>> wifiJobs=new Dictionary<Guid,Task<WifiSnapshot>>();
@@ -42,7 +50,9 @@ internal sealed partial class Aura {
   void ScheduleWifi(int id,int delay){
    app.Defer("Повторный поиск сетей",delay,()=>{
     if(!Current(id)||tile.state==false)return;
-    if(busy||scanning||password!=null||(expanded!=null&&!networkChanged)){
+    bool typing=false;
+    if(password!=null)using(var secret=password.SecurePassword)typing=secret.Length!=0;
+    if(busy||scanning||typing||(expanded!=null&&!networkChanged)){
      ScheduleWifi(id,2000);return;
     }
     if(networkChanged){Refresh();return;}
@@ -135,15 +145,19 @@ internal sealed partial class Aura {
    try{
     var scan=adapter.ScanAsync();
     var done=new TaskCompletionSource<bool>();
-    scan.Completed=(op,result)=>{try{op.GetResults();done.TrySetResult(true);}catch{done.TrySetResult(false);}};
-    if(await Task.WhenAny(done.Task,Task.Delay(9000))!=done.Task){scan.Cancel();return null;}
+    scan.Completed=(op,result)=>{
+     try{op.GetResults();done.TrySetResult(true);}
+     catch(UnauthorizedAccessException ex){done.TrySetException(ex);}
+     catch{done.TrySetResult(false);}
+    };
+    if(await Task.WhenAny(done.Task,Task.Delay(9000))!=done.Task&&done.TrySetResult(false)){scan.Cancel();return null;}
     if(!await done.Task)return null;
     var snapshot=new WifiSnapshot{adapter=adapter,time=DateTimeOffset.UtcNow,networks=adapter.NetworkReport.AvailableNetworks.ToArray()};
     try{
      var profile=await Await(adapter.NetworkAdapter.GetConnectedProfileAsync());
      if(profile!=null&&profile.IsWlanConnectionProfile&&profile.GetNetworkConnectivityLevel()!=NetworkConnectivityLevel.None)
-      snapshot.ssid=profile.WlanConnectionProfileDetails.GetConnectedSsid();
-    }catch(Exception){}
+      snapshot.connected=ProfileNetwork(profile);
+    }catch(UnauthorizedAccessException){throw;}catch(Exception){}
     return snapshot;
    }catch(UnauthorizedAccessException){throw;}
    catch(Exception){return null;}
@@ -190,14 +204,14 @@ internal sealed partial class Aura {
     }
     var saved=new HashSet<string>(StringComparer.Ordinal);
     try{
-     foreach(var known in NetworkInformation.GetConnectionProfiles()){
-      if(!known.IsWlanConnectionProfile)continue;
-      string name=known.WlanConnectionProfileDetails.GetConnectedSsid();
-      saved.Add(name);
+     foreach(var known in NetworkInformation.GetConnectionProfiles())try{
+      string key=ProfileNetwork(known);
+      if(key==null)continue;
+      saved.Add(key);
       WifiSnapshot report;
       if(known.NetworkAdapter!=null&&reports.TryGetValue(known.NetworkAdapter.NetworkAdapterId,out report)&&known.GetNetworkConnectivityLevel()!=NetworkConnectivityLevel.None)
-       report.ssid=name;
-     }
+       report.connected=key;
+     }catch(Exception){/* A removed adapter must not hide the remaining profiles. */}
     }catch(Exception){}
     bool fresh=false;
     while(true){
@@ -205,23 +219,24 @@ internal sealed partial class Aura {
      if(expanded!=null){status.Text="Выбор сети";return;}
      var seen=new HashSet<string>(StringComparer.Ordinal);
      render.Clear();
-     foreach(var entry in reports.Values.OrderByDescending(x=>x.ssid!=null)){
-      var adapter=entry.adapter;
-      var ssid=entry.ssid;
-     foreach(var network in entry.networks
-      .Where(n=>!String.IsNullOrWhiteSpace(n.Ssid)).OrderByDescending(n=>n.Ssid==ssid).ThenByDescending(n=>n.SignalBars)){
-      if(!seen.Add(network.Ssid+"|"+network.SecuritySettings.NetworkAuthenticationType))continue;
-      bool active=ssid==network.Ssid;
+     // Sort across adapters before deduplication so a cached copy from
+     // another adapter never wins over the actual connected network.
+     foreach(var match in reports.Values.SelectMany(entry=>entry.networks.Select(n=>new{
+      report=entry,network=n,key=WifiIdentity(n.Ssid,n.SecuritySettings.NetworkAuthenticationType)
+     })).Where(x=>x.key!=null).OrderByDescending(x=>x.report.connected==x.key).ThenByDescending(x=>x.network.SignalBars)){
+      if(!seen.Add(match.key))continue;
+      var adapter=match.report.adapter;
+      var network=match.network;
+      bool active=match.report.connected==match.key;
       bool secured=network.SecuritySettings.NetworkEncryptionType!=NetworkEncryptionType.None;
       string description=(active?"Подключено · ":"")+(secured?"Защищено":"Открытая сеть")+" · "+Math.Min(100,25*network.SignalBars)+"%";
       render.Add(()=>Row(network.Ssid,description,new[]{"\uE871","\uE872","\uE873","\uE874","\uE701"}[Math.Min(4,(int)network.SignalBars)],active,p=>{
        if(active)ActionButton(p,"Отключиться",()=>{adapter.Disconnect();status.Text="Отключение…";app.Defer("Отключение Wi-Fi",800,()=>{if(Current(id))Refresh();},true);});
        else{
-        if(!secured||saved.Contains(network.Ssid))ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
+        if(!secured||saved.Contains(match.key))ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
         if(secured)Password(p,adapter,network);
        }
       }));
-     }
      }
      if(render.Count>0||jobs.Count==0){
       rows.Children.Clear();

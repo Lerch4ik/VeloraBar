@@ -685,7 +685,8 @@ internal sealed partial class Aura {
   w.PreviewKeyDown+=(sender,e)=>{
    if(e.Key!=Key.Escape||e.Handled||moving!=null)return;
    e.Handled=true;
-   if(opener!=null)dismiss();
+   if(editor.Visibility==Visibility.Visible){editor.Visibility=Visibility.Collapsed;input.Focus();}
+   else if(opener!=null)dismiss();
    else if(choosing){picked.Clear();finish();}
    else CloseLauncher();
   };

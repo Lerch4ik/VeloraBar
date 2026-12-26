@@ -240,7 +240,7 @@ internal sealed partial class Aura {
     if(a.seeking&&line.ActualWidth>0){e.Handled=true;a.Transport("seek",e.GetPosition(line).X/line.ActualWidth);}
    };
    w.PreviewMouseWheel+=(s,e)=>{
-    if(a.editing){
+    if(a.SettingsVisible&&a.page==0&&a.part==1&&!a.emptySearch&&Separate){
      string part=E("QuickWrap").IsMouseOver?"Quick":E("TrayWrap").IsMouseOver?"Tray":"Center";
      string prop=key+":"+part+":height";
      c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,height-6,46,height)+Math.Sign(e.Delta)));

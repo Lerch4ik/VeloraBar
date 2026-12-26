@@ -164,23 +164,51 @@ public static class AuraShell {
  public static bool TrayMouse(){return GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0||GetAsyncKeyState(4)<0;}
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
  const int TransitionsForcedDisabled=3;
+ // The process may exit in the middle of opening the tray. Tag changes on
+ // Explorer's exact HWND so the independent guard can also undo them.
+ const string OverflowStage="VeloraBar.OverflowStage.v1",OverflowMotion="VeloraBar.OverflowMotion.v1";
  static IntPtr stagedOverflow;
  internal static bool IsStagedOverflow(IntPtr h){return h!=IntPtr.Zero&&h==stagedOverflow;}
+ internal static bool StageOverflow(IntPtr h){
+  int style=GetWindowLongW(h,-20);
+  if((style&Layered)!=0||!SetProp(h,OverflowStage,new IntPtr(1)))return false;
+  SetWindowLongW(h,-20,style|Layered);
+  if(SetLayeredWindowAttributes(h,0,0,2))return true;
+  ReleaseOverflowStage(h);return false;
+ }
+ internal static bool ReleaseOverflowStage(IntPtr h){
+  if(GetProp(h,OverflowStage)==IntPtr.Zero)return true;
+  int style=GetWindowLongW(h,-20);
+  if((style&Layered)!=0){
+   SetWindowLongW(h,-20,style&~Layered);
+   if((GetWindowLongW(h,-20)&Layered)!=0)return false;
+  }
+  RemoveProp(h,OverflowStage);
+  return true;
+ }
  internal static void RevealStagedOverflow(uint owner){
   var h=stagedOverflow;
   if(h==IntPtr.Zero)return;
-  if(owner!=0&&WindowOwner(h)==owner){
-   // Staging added the layered style, so removing it restores the original window.
-   int style=GetWindowLongW(h,-20);
-   SetWindowLongW(h,-20,style&~0x80000);
-   if((GetWindowLongW(h,-20)&0x80000)!=0)return;
-  }
+  if(owner!=0&&WindowOwner(h)==owner&&!ReleaseOverflowStage(h))return;
   stagedOverflow=IntPtr.Zero;
  }
  internal static void RestoreOverflowTransitions(IntPtr h,uint pid){
-  if(WindowOwner(h)!=pid||pid==0)return;
+  if(WindowOwner(h)!=pid||pid==0||GetProp(h,OverflowMotion)==IntPtr.Zero)return;
   int enabled=0;
-  DwmSetWindowAttribute(h,TransitionsForcedDisabled,ref enabled,4);
+  if(DwmSetWindowAttribute(h,TransitionsForcedDisabled,ref enabled,4)==0)RemoveProp(h,OverflowMotion);
+ }
+ static void RestoreOverflowWindows(uint owner){
+  if(owner==0)return;
+  foreach(string cls in new[]{"TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"}){
+   IntPtr h=IntPtr.Zero;
+   for(int i=0;i<12;i++){
+    h=FindWindowEx(IntPtr.Zero,h,cls,null);
+    if(h==IntPtr.Zero)break;
+    if(WindowOwner(h)!=owner)continue;
+    if(ReleaseOverflowStage(h)&&h==stagedOverflow)stagedOverflow=IntPtr.Zero;
+    RestoreOverflowTransitions(h,owner);
+   }
+  }
  }
  internal static void PositionHiddenOverflow(IntPtr bar,int center,int edge,int left,int top,int right,int bottom,
   System.Collections.Generic.HashSet<IntPtr> suppressedTransitions){
@@ -199,19 +227,17 @@ public static class AuraShell {
     // Keep an existing flyout out of composition until the opening loop moves it.
     if(stagedOverflow==IntPtr.Zero&&cls=="TopLevelWindowForOverflowXamlIsland"){
      // DWM cloaking is refused for another process's window; zero alpha is not.
-     int current,style=GetWindowLongW(h,-20);
-     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&(style&0x80000)==0){
-      SetWindowLongW(h,-20,style|0x80000);
-      if(SetLayeredWindowAttributes(h,0,0,2))stagedOverflow=h;
-      else SetWindowLongW(h,-20,style);
-     }
+     int current;
+     if(DwmGetWindowAttribute(h,14,out current,4)==0&&current==0&&StageOverflow(h))stagedOverflow=h;
     }
     int disabled;
     if(!suppressedTransitions.Contains(h)&&
-       DwmGetWindowAttribute(h,TransitionsForcedDisabled,out disabled,4)==0&&disabled==0){
+       DwmGetWindowAttribute(h,TransitionsForcedDisabled,out disabled,4)==0&&disabled==0&&
+       SetProp(h,OverflowMotion,new IntPtr(1))){
      disabled=1;
      if(DwmSetWindowAttribute(h,TransitionsForcedDisabled,ref disabled,4)==0)
       suppressedTransitions.Add(h);
+     else RemoveProp(h,OverflowMotion);
     }
     var pos=OverflowBounds(width,height,center,edge,left,top,right,bottom);
     if(pos.Left!=box.Left||pos.Top!=box.Top)
@@ -516,10 +542,11 @@ public static class AuraShell {
  }
  public static bool Restore(int state,bool wasVisible) {
   var w=Taskbar(); if(w==IntPtr.Zero){Secondary(IntPtr.Zero,false);return false;}
-  ReleaseTrayMask(w);
+  RestoreOverflowWindows(WindowOwner(w));
+  bool unmasked=ReleaseTrayMask(w);
   if(wasVisible) ShowWindow(w,5);
   SetState(state);Secondary(IntPtr.Zero,false);
-  return Taskbar()==w&&(State()&1)==(state&1);
+  return unmasked&&Taskbar()==w&&(State()&1)==(state&1);
  }
  public static bool Register(IntPtr window,uint callback) { var d=Data(window); d.Callback=callback; return SHAppBarMessage(0,ref d)!=UIntPtr.Zero; }
  public static void Remove(IntPtr window) { if(window==IntPtr.Zero) return; var d=Data(window); SHAppBarMessage(1,ref d); }

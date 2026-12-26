@@ -4,8 +4,9 @@ RequestExecutionLevel user
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
-!define VERSION "1.1.11"
-VIProductVersion "1.1.11.0"
+!include "Win\COM.nsh"
+!define VERSION "1.1.12"
+VIProductVersion "1.1.12.0"
 VIAddVersionKey "ProductName" "VeloraBar"
 VIAddVersionKey "FileDescription" "VeloraBar Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -33,6 +34,27 @@ Var ParentPID
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Russian"
+
+# Do not overwrite or delete a portable copy's Start menu shortcut.
+# Read the saved path only. Resolving a missing target could change the link.
+!macro ReadLinkTarget link
+  StrCpy $3 ""
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("${link}",0).r2'
+      ${If} $2 = 0
+        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,4).r2'
+        ${If} $2 != 0
+          StrCpy $3 ""
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+!macroend
 
 Function SkipOnUpdate
   StrCmp $ParentPID "" +2
@@ -95,7 +117,16 @@ Section
   File "..\bin\Tools\Check.cmd" "..\bin\Tools\Demo.cmd" "..\bin\Tools\Restore.cmd" "..\bin\Tools\Switch.cmd" "..\bin\Tools\WindowsPanel.cmd"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\VeloraBar.lnk" "$INSTDIR\VeloraBar.exe"
+  StrCpy $4 "$SMPROGRAMS\VeloraBar.lnk"
+  ${If} ${FileExists} "$4"
+    !insertmacro ReadLinkTarget "$4"
+    ${If} $3 != "$INSTDIR\VeloraBar.exe"
+      StrCpy $4 "$SMPROGRAMS\VeloraBar (Installed).lnk"
+    ${EndIf}
+  ${EndIf}
+  ${Unless} ${FileExists} "$4"
+    CreateShortcut "$4" "$INSTDIR\VeloraBar.exe"
+  ${EndUnless}
   WriteRegStr HKCU "${KEY}" "DisplayName" "VeloraBar"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\VeloraBar.exe"
@@ -117,7 +148,14 @@ Section "Uninstall"
     DeleteRegValue HKCU "${RUN}" "VeloraBarInstalled"
   ${EndIf}
   DeleteRegKey HKCU "${KEY}"
-  Delete "$SMPROGRAMS\VeloraBar.lnk"
+  !insertmacro ReadLinkTarget "$SMPROGRAMS\VeloraBar.lnk"
+  ${If} $3 == "$INSTDIR\VeloraBar.exe"
+    Delete "$SMPROGRAMS\VeloraBar.lnk"
+  ${EndIf}
+  !insertmacro ReadLinkTarget "$SMPROGRAMS\VeloraBar (Installed).lnk"
+  ${If} $3 == "$INSTDIR\VeloraBar.exe"
+    Delete "$SMPROGRAMS\VeloraBar (Installed).lnk"
+  ${EndIf}
   Delete "$INSTDIR\VeloraBar.exe"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\System\VeloraGuard.exe"

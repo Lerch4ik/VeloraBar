@@ -2,6 +2,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
+using IPersistFile=System.Runtime.InteropServices.ComTypes.IPersistFile;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,30 +26,65 @@ internal sealed partial class Aura {
  static void CompleteUpdate(){
   if(previousBuild==0)return;
   using(var key=Registry.CurrentUser.OpenSubKey(RunPath,true))TransferLogin(key,previousExe,Exe);
-  var link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VeloraBar.lnk");
-  dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-  dynamic shortcut=shell.CreateShortcut(link);
-  if(!File.Exists(link)||Path.GetFileName((string)shortcut.TargetPath)=="VeloraBar.exe"){
-   shortcut.TargetPath=Exe;shortcut.WorkingDirectory=Dir;shortcut.Save();
-  }
-  // Update only direct shortcuts for this portable copy. Never replace the old binaries.
   var downloads=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
    "{374DE290-123F-4565-9164-39C4925E467B}",null) as string;
-  var roots=new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+  UpdatePortableLinks(previousExe,Exe,Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+   Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
    downloads??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),
-   Path.GetDirectoryName(previousExe)};
-  foreach(var root in roots.Distinct(StringComparer.OrdinalIgnoreCase)){
+   Path.GetDirectoryName(previousExe));
+ }
+ // Load the existing Unicode shell link without resolving it. Editing the
+ // same object retains arguments, descriptions, hotkeys and custom icons.
+ static bool UpdatePortableLink(string file,string previous,string current){
+  if((File.GetAttributes(file)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)return false;
+  var link=(IStartLink)(object)new ShellLinkObject();
+  try{
+   var storage=(IPersistFile)link;
+   storage.Load(file,0);
+   var text=new StringBuilder(2048);
+   link.GetPath(text,text.Capacity,IntPtr.Zero,4);
+   string target=Environment.ExpandEnvironmentVariables(text.ToString());
+   if(MatchesShortcut(target,current))return true;
+   if(!MatchesShortcut(target,previous))return false;
+   text.Clear();link.GetWorkingDirectory(text,text.Capacity);
+   string folder=Environment.ExpandEnvironmentVariables(text.ToString()).TrimEnd('\\','/');
+   int index;
+   text.Clear();link.GetIconLocation(text,text.Capacity,out index);
+   string icon=Environment.ExpandEnvironmentVariables(text.ToString());
+   link.SetPath(current);
+   if(folder.Length==0||String.Equals(folder,Path.GetDirectoryName(previous),StringComparison.OrdinalIgnoreCase))
+    link.SetWorkingDirectory(Path.GetDirectoryName(current));
+   if(MatchesShortcut(icon,previous))link.SetIconLocation(current,index);
+   storage.Save(file,true);
+   return true;
+  }finally{ReleaseStartObject(link);}
+ }
+ static void UpdatePortableLinks(string previous,string current,string programs,params string[] roots){
+  bool found=false;
+  foreach(string root in new[]{programs}.Concat(roots).Distinct(StringComparer.OrdinalIgnoreCase)){
    if(!Directory.Exists(root))continue;
    try{
     foreach(var file in Directory.EnumerateFiles(root,"*.lnk")){
+     if(!file.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))continue;
      try{
-      dynamic local=shell.CreateShortcut(file);
-      if(!MatchesShortcut((string)local.TargetPath,previousExe))continue;
-      local.TargetPath=Exe;local.WorkingDirectory=Dir;local.Save();
+      if(UpdatePortableLink(file,previous,current)&&root==programs)found=true;
      }catch(Exception ex){Log(ex);}
     }
    }catch(Exception ex){Log(ex);}
   }
+  if(found||!Directory.Exists(programs))return;
+  // Leave the installer's name and any other portable copies alone. Move
+  // without overwrite, even if a link was created while we were scanning.
+  string path=Path.Combine(programs,"VeloraBar (Portable).lnk");
+  for(int n=2;File.Exists(path)||Directory.Exists(path);n++)
+   path=Path.Combine(programs,"VeloraBar (Portable "+n+").lnk");
+  string temp=Path.Combine(programs,Guid.NewGuid().ToString("N")+".lnk");
+  var link=(IStartLink)(object)new ShellLinkObject();
+  try{
+   link.SetPath(current);link.SetWorkingDirectory(Path.GetDirectoryName(current));
+   ((IPersistFile)link).Save(temp,true);
+   File.Move(temp,path);
+  }finally{ReleaseStartObject(link);File.Delete(temp);}
  }
  internal static bool MatchesShortcut(string target,string previous){
   return !String.IsNullOrEmpty(previous)&&String.Equals(Path.GetFileName(previous),"VeloraBar.exe",StringComparison.OrdinalIgnoreCase)

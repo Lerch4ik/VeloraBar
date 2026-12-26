@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,12 +11,12 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal static class Lyrics {
  internal sealed class Line {internal int Time;internal string Text;}
- static readonly Regex tags=new Regex(@"\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]");
+ static readonly Regex tags=new Regex(@"\[([0-9]{1,3}):([0-5][0-9])(?:[.:]([0-9]{1,3}))?\]");
  internal static Line[] Parse(string lrc){
   var lines=new List<Line>();
   if(String.IsNullOrEmpty(lrc)||lrc.Length>131072)return lines.ToArray();
-  var offset=Regex.Match(lrc,@"(?i)\[offset:\s*([+-]?\d{1,6})\]");
-  int advance=offset.Success?int.Parse(offset.Groups[1].Value):0;
+  var offset=Regex.Match(lrc,@"(?i)\[offset:\s*([+-]?[0-9]{1,6})\]");
+  int advance=offset.Success?int.Parse(offset.Groups[1].Value,CultureInfo.InvariantCulture):0;
   foreach(string row in lrc.Split('\n')){
    var matches=tags.Matches(row);
    if(matches.Count==0||matches.Count>32)continue;
@@ -47,7 +48,10 @@ internal static class Lyrics {
   foreach(var row in rows.OfType<Map>()){
    object duration;
    if(!row.TryGetValue("duration",out duration)||duration==null)continue;
-   double delta=Math.Abs(Convert.ToDouble(duration)-seconds);
+   double durationSeconds;
+   if(!double.TryParse(Convert.ToString(duration,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out durationSeconds)
+      ||double.IsNaN(durationSeconds)||double.IsInfinity(durationSeconds)||durationSeconds<=0)continue;
+   double delta=Math.Abs(durationSeconds-seconds);
    if(delta>=distance||Clean(Profile.Get(row,"trackName"))!=Clean(title)||Clean(Profile.Get(row,"artistName"))!=Clean(artist))continue;
    var parsed=Parse(Profile.Get(row,"syncedLyrics"));
    if(parsed.Length>0&&parsed[0].Time<seconds*1000){best=parsed;distance=delta;}

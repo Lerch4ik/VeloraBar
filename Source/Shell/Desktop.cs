@@ -501,6 +501,8 @@ public static class AuraDesk {
  // Fast path for the known covering window. Re-evaluate Z order only on change.
  public static bool StillCovered(IntPtr window,int x,int y,int w,int h,bool frameBased){
   if(!IsWindowVisible(window) || IsIconic(window))return false;
+  int cloaked;
+  if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return false;
   if(!frameBased)return Full(window,x,y,w,h);
   Rect r;
   if((DwmGetWindowAttribute(window,9,out r,16)!=0 || r.r<=r.l || r.b<=r.t) &&
@@ -513,7 +515,9 @@ public static class AuraDesk {
    case "WorkerW":case "Progman":case "Shell_TrayWnd":case "Shell_SecondaryTrayWnd":
    case "Windows.UI.Core.CoreWindow":case "Windows.UI.Composition.DesktopWindowContentBridge":return false;
   }
-  if(window==IntPtr.Zero || window==GetShellWindow() || window==GetDesktopWindow() || IsIconic(window))return false;
+  if(window==IntPtr.Zero || window==GetShellWindow() || window==GetDesktopWindow() || IsIconic(window)||!IsWindowVisible(window))return false;
+  int cloaked;
+  if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return false;
   if(IsZoomed(window) && (GetWindowLongW(window,-16)&0x00C00000)==0x00C00000)return false;
   Rect r;var origin=new ClientPoint();
   return GetClientRect(window,out r) && ClientToScreen(window,ref origin) &&
@@ -524,8 +528,25 @@ public static class AuraDesk {
  }
  [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In,Out] Memory data);
  [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
- static long prevIdle,prevTime,rx,tx;
- static Stopwatch clock=Stopwatch.StartNew();
+ static long prevIdle,prevTime;
+ static int previousSample;
+ static readonly Stopwatch clock=Stopwatch.StartNew();
+ internal struct Traffic {
+  internal long received,sent;
+ }
+ static Dictionary<string,Traffic> previousTraffic;
+ // New adapters already have lifetime counters. Only compare readings from
+ // the same adapter across consecutive samples. A reset is not a transfer.
+ internal static Traffic NetworkDelta(Dictionary<string,Traffic> previous,Dictionary<string,Traffic> now){
+  Traffic result=new Traffic();
+  foreach(var pair in now){
+   Traffic before;
+   if(!previous.TryGetValue(pair.Key,out before))continue;
+   result.received+=Math.Max(0,pair.Value.received-before.received);
+   result.sent+=Math.Max(0,pair.Value.sent-before.sent);
+  }
+  return result;
+ }
  static volatile string gpu="…";
  static int running;
  static void UpdateGpu(object state){
@@ -548,28 +569,35 @@ public static class AuraDesk {
  static int readingRates;
  static void ReadRates(object state){
   try{
-  long received=0,sent=0;
-  foreach(var n in NetworkInterface.GetAllNetworkInterfaces())try{
-   if(n.OperationalStatus!=OperationalStatus.Up || n.NetworkInterfaceType==NetworkInterfaceType.Loopback || n.NetworkInterfaceType==NetworkInterfaceType.Tunnel)continue;
-   var d=n.GetIPStatistics();received+=d.BytesReceived;sent+=d.BytesSent;
-  }catch{}
-  double dt=Math.Max(0.01,clock.Elapsed.TotalSeconds);clock.Restart();
-  string down=rx==0?"…":Rate(Math.Max(0,received-rx)/dt),up=tx==0?"…":Rate(Math.Max(0,sent-tx)/dt);
-  rx=received;tx=sent;
-   latestRates=new string[]{down,up};
-  }catch{latestRates=new string[]{"—","—"};}
+   var current=new Dictionary<string,Traffic>();
+   foreach(var n in NetworkInterface.GetAllNetworkInterfaces())try{
+    if(n.OperationalStatus!=OperationalStatus.Up || n.NetworkInterfaceType==NetworkInterfaceType.Loopback || n.NetworkInterfaceType==NetworkInterfaceType.Tunnel)continue;
+    var d=n.GetIPStatistics();
+    current[n.Id]=new Traffic{received=d.BytesReceived,sent=d.BytesSent};
+   }catch{}
+   double dt=Math.Max(0.01,clock.Elapsed.TotalSeconds);clock.Restart();
+   if(previousTraffic==null||dt>5)latestRates=new string[]{"…","…"};
+   else{
+    var delta=NetworkDelta(previousTraffic,current);
+    latestRates=new string[]{Rate(delta.received/dt),Rate(delta.sent/dt)};
+   }
+   previousTraffic=current;
+  }catch{previousTraffic=null;latestRates=new string[]{"—","—"};}
   finally{Interlocked.Exchange(ref readingRates,0);}
  }
  public static string[] Sample(bool measureGpu){
-  long idle,k,u;GetSystemTimes(out idle,out k,out u);
+  long idle,k,u;
+  int now=Environment.TickCount;
+  bool fresh=prevTime!=0&&unchecked((uint)(now-previousSample))<=5000;
+  bool valid=GetSystemTimes(out idle,out k,out u);
   long total=k+u;
-  string cpu=prevTime==0 || total<=prevTime?"…":Math.Round(100.0*(1.0-(double)(idle-prevIdle)/(total-prevTime)))+"%";
-  prevIdle=idle;prevTime=total;
+  string cpu=!valid?"—":!fresh||total<=prevTime?"…":Math.Round(Math.Min(100,Math.Max(0,100.0*(1.0-(double)(idle-prevIdle)/(total-prevTime)))))+"%";
+  prevIdle=idle;prevTime=valid?total:0;previousSample=now;
   var m=new Memory();string ram=GlobalMemoryStatusEx(m)?m.load+"%":"—";
   if(Interlocked.CompareExchange(ref readingRates,1,0)==0)ThreadPool.QueueUserWorkItem(ReadRates);
   var rates=latestRates;
   if(measureGpu && Interlocked.CompareExchange(ref running,1,0)==0)ThreadPool.QueueUserWorkItem(UpdateGpu);
-  return new string[]{cpu,ram,gpu,rates[0],rates[1]};
+  return new string[]{cpu,ram,fresh?gpu:"…",fresh?rates[0]:"…",fresh?rates[1]:"…"};
  }
 }
 

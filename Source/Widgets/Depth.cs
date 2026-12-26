@@ -554,6 +554,19 @@ public class AuraDepth {
             if(!closed)dialog.Activate();
         }
     }
+    // Ctrl-click can deselect a single-selection ListBox. The clock renderer
+    // always needs a valid font, color and editing mode.
+    internal static void KeepChoice(ListBox list,Action changed){
+        int selected=list.SelectedIndex;
+        list.SelectionChanged+=delegate{
+            if(list.SelectedIndex<0){
+                if(selected>=0 && selected<list.Items.Count)list.SelectedIndex=selected;
+                return;
+            }
+            selected=list.SelectedIndex;
+            changed();
+        };
+    }
     public void Edit(Window owner,string xaml,string path,string[] images,bool engine,Window auraPanel,Window clock){
         panel=auraPanel;plainClock=clock;
         dialog=(Window)XamlReader.Parse(File.ReadAllText(xaml));
@@ -603,7 +616,7 @@ public class AuraDepth {
         Get<CheckBox>("ShortTime").IsChecked=o.Short;
         foreach(string name in new[]{"Fade","Softness","SizeDial","Across","Down","Alpha"})Get<Slider>(name).ValueChanged+=delegate{Preview();};
         foreach(string name in new[]{"DateLine","Heavy","ShortTime","Guide"})Get<CheckBox>(name).Click+=delegate{Preview();};
-        face.SelectionChanged+=delegate{Preview();};tint.SelectionChanged+=delegate{Preview();};
+        KeepChoice(face,Preview);KeepChoice(tint,Preview);
         var mode=Get<ListBox>("Mode");
         Action updateMode=delegate{
             bool draw=mode.SelectedIndex==1;
@@ -614,7 +627,7 @@ public class AuraDepth {
                 :"Перетаскивай часы мышью. Колесо меняет размер. Для рисования выбери «Контур».";
             Preview();
         };
-        mode.SelectionChanged+=delegate{updateMode();};
+        KeepChoice(mode,updateMode);
         updateMode();
         Point start=new Point();
         Rect origin=Rect.Empty;

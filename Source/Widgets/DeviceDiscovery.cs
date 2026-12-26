@@ -39,11 +39,21 @@ internal sealed partial class Aura {
     DeviceChanged();
    });
    watch.Updated+=(s,d)=>Post(()=>{
-    Accessory device;object name;
-    if(!ending&&batteryWatchers.Contains(watch)&&accessories.TryGetValue(d.Id,out device)&&
-      d.Properties.TryGetValue("System.ItemNameDisplay",out name)&&!String.IsNullOrWhiteSpace(name as string)&&device.Name!=(string)name){
-     device.Name=(string)name;DeviceChanged();
+    Accessory device;object value;
+    if(ending||!batteryWatchers.Contains(watch)||!accessories.TryGetValue(d.Id,out device))return;
+    bool changed=false;
+    if(d.Properties.TryGetValue("System.ItemNameDisplay",out value)&&!String.IsNullOrWhiteSpace(value as string)&&device.Name!=(string)value){
+     device.Name=(string)value;changed=true;
     }
+    if(d.Properties.TryGetValue(AddressKey,out value)){
+     string address=BatteryAddress(value as string);
+     if(address!=null&&address!=device.Address){
+      string old=device.Key;
+      device.Address=address;device.ReadAfter=DateTime.MinValue;changed=true;
+      if(!accessories.Values.Any(x=>x.Key==old))ForgetBattery(old);
+     }
+    }
+    if(changed)DeviceChanged();
    });
    watch.Removed+=(s,d)=>Post(()=>{
     Accessory old;
@@ -71,8 +81,17 @@ internal sealed partial class Aura {
   Defer("Изменение устройств",650,scan,true);
   Defer("Повторный поиск устройств",5000,scan,true);
  }
+ // One physical device can have both classic Bluetooth and BLE endpoints.
+ // Match the address rather than whichever watcher happened to run first.
+ static bool WirelessKey(string key,Accessory device){
+  return String.Equals(key,device.Key,StringComparison.OrdinalIgnoreCase)||
+   (device.Address!=null&&key.IndexOf(device.Address,StringComparison.OrdinalIgnoreCase)>=0);
+ }
  Accessory Wireless(string key){
-  return accessories.Values.FirstOrDefault(x=>key==x.Key||(x.Address!=null&&key.IndexOf(x.Address,StringComparison.OrdinalIgnoreCase)>=0));
+  return accessories.Values.FirstOrDefault(x=>WirelessKey(key,x));
+ }
+ string NativeBatteryKey(Accessory device){
+  return devices.Keys.FirstOrDefault(k=>!k.StartsWith("bt:",StringComparison.OrdinalIgnoreCase)&&WirelessKey(k,device));
  }
  static async Task<int?> BlePercent(string id){
   // Read only the standard Battery Level of an already connected, paired device.
@@ -103,7 +122,7 @@ internal sealed partial class Aura {
    var percent=await BlePercent(device.Id);
    Accessory current;
    if(ending||!accessories.TryGetValue(device.Id,out current)||current!=device)return;
-   if(percent.HasValue&&!devices.Keys.Any(k=>!k.StartsWith("bt:")&&Wireless(k)==device))
+   if(percent.HasValue&&NativeBatteryKey(device)==null)
     Reading(device.Key,device.Name,percent,false,"Bluetooth LE");
   }catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
  }

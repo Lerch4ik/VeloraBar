@@ -28,35 +28,53 @@ internal sealed partial class Aura {
  string Link(string path){
   if(!path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))return path;
   string target;if(paths.TryGetValue(path,out target))return target;
+  object desktop=null,folder=null,entry=null;
   try{
    string args;
-   target=ReadLinkTarget(path,out args);
+   target=ReadLinkTarget(path,out args,true);
    if(!string.IsNullOrEmpty(target))return paths[path]=Profile.LinkTarget(target,args);
-   dynamic desktop=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
-   dynamic folder=desktop.NameSpace(Path.GetDirectoryName(path));
-   dynamic entry=folder.ParseName(Path.GetFileName(path));
-   string app=entry.ExtendedProperty("System.AppUserModel.ID") as string;
+   desktop=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+   folder=((dynamic)desktop).NameSpace(Path.GetDirectoryName(path));
+   if(folder!=null)entry=((dynamic)folder).ParseName(Path.GetFileName(path));
+   string app=entry==null?null:((dynamic)entry).ExtendedProperty("System.AppUserModel.ID") as string;
    if(!String.IsNullOrEmpty(app)&&app.Contains("!")&&Profile.SafePin(@"shell:AppsFolder\"+app))
     return paths[path]=@"shell:AppsFolder\"+app;
   }catch{}
+  finally{ReleaseStartObject(entry);ReleaseStartObject(folder);ReleaseStartObject(desktop);}
   return paths[path]=path;
  }
- // Select the program's file in Explorer; packaged apps only expose their folder.
+ static void OpenTaskPin(string path){
+  if(!Profile.SafePin(path))return;
+  if(path.StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase))Open("explorer.exe",path);
+  else Open(path);
+ }
+ // Broken or circular chains still have a real shortcut to select. Never
+ // recurse into a user-controlled .lnk chain or keep following it indefinitely.
+ string RevealPath(string launch){
+  string path=launch??"";
+  const string apps=@"shell:AppsFolder\";
+  var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  while(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
+   if(!visited.Add(path)||visited.Count>16)return launch;
+   string target=Link(path);
+   if(!target.StartsWith(apps,StringComparison.OrdinalIgnoreCase)&&!File.Exists(target)&&!Directory.Exists(target))break;
+   path=target;
+  }
+  if(!path.StartsWith(apps,StringComparison.OrdinalIgnoreCase))return path;
+  object shell=null,folder=null,entry=null;
+  try{
+   shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+   folder=((dynamic)shell).NameSpace("shell:AppsFolder");
+   if(folder!=null)entry=((dynamic)folder).ParseName(path.Substring(apps.Length));
+   if(entry==null)return null;
+   path=((dynamic)entry).ExtendedProperty("System.Link.TargetParsingPath") as string;
+   if(String.IsNullOrEmpty(path))path=((dynamic)entry).ExtendedProperty("System.AppUserModel.PackageInstallPath") as string;
+   return path;
+  }finally{ReleaseStartObject(entry);ReleaseStartObject(folder);ReleaseStartObject(shell);}
+ }
  void Reveal(string launch){
   try{
-   string path=launch??"";
-   const string apps=@"shell:AppsFolder\";
-   if(path.StartsWith(apps,StringComparison.OrdinalIgnoreCase)){
-    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
-    dynamic entry=shell.NameSpace("shell:AppsFolder").ParseName(path.Substring(apps.Length));
-    path=entry.ExtendedProperty("System.Link.TargetParsingPath") as string;
-    if(String.IsNullOrEmpty(path))path=entry.ExtendedProperty("System.AppUserModel.PackageInstallPath") as string;
-   }else if(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
-    string target=Link(path);
-    if(File.Exists(target)||target.StartsWith(apps,StringComparison.OrdinalIgnoreCase)){
-     if(target!=path){Reveal(target);return;}
-    }
-   }
+   string path=RevealPath(launch);
    if(!String.IsNullOrEmpty(path)&&File.Exists(path))Open("explorer.exe","/select,\""+path+"\"");
    else if(!String.IsNullOrEmpty(path)&&Directory.Exists(path))Open("explorer.exe","\""+path+"\"");
    else Error("Windows не сообщает, где лежит это приложение.");
@@ -264,7 +282,10 @@ internal sealed partial class Aura {
     var remove=ActionButton(row,"−",()=>{a.CloseCard();a.Pin(it,"");});
     remove.ToolTip="Вернуть на панель";DockPanel.SetDock(remove,Dock.Right);
     var app=ActionButton(row,"",()=>{
-     a.CloseCard();if(it.windows.Any())a.Focus(it.windows.First(),false,this,IntPtr.Zero);else if(Profile.SafePin(it.launch))Open(it.launch);
+     a.CloseCard();
+     var current=a.items.FirstOrDefault(x=>x.id==it.id);
+     if(current!=null&&current.windows.Any())a.Focus(current.windows.First(),false,this,IntPtr.Zero);
+     else OpenTaskPin(it.launch);
     });
     app.Content=new TextBlock{Text=it.name,TextTrimming=TextTrimming.CharacterEllipsis};
     app.HorizontalContentAlignment=HorizontalAlignment.Left;
@@ -279,7 +300,7 @@ internal sealed partial class Aura {
     if(a.Effects&&SystemParameters.ClientAreaAnimation&&c.N("LaunchEffect",0,0,5)!=5){
      btn.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.32,1,TimeSpan.FromMilliseconds(c.N("LaunchTime",200,100,800))){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
     }
-    Open(it.launch);return;
+    OpenTaskPin(it.launch);return;
    }
    if(list.Count==1)a.Focus(list[0],true,this,pressedWindow);else if(list.Count>1)a.Preview(btn,it,list);
   }
@@ -309,7 +330,7 @@ internal sealed partial class Aura {
   void AppMenu(Button btn){
    var it=(Item)btn.Tag;var menu=new ContextMenu();
    if(Profile.SafePin(it.launch)){
-    Menu(menu,"Открыть новое окно",()=>Open(it.launch));
+    Menu(menu,"Открыть новое окно",()=>OpenTaskPin(it.launch));
     Menu(menu,"Открыть расположение",()=>a.Reveal(it.launch),"\uE838");
     Menu(menu,it.pin==null?"Закрепить":"Открепить",()=>a.Pin(it));
    }

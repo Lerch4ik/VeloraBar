@@ -50,7 +50,7 @@ internal sealed partial class Aura {
  void StateChanged(Session sender,PlaybackInfoChangedEventArgs args){Post(Playback);}
  void TimeChanged(Session sender,TimelinePropertiesChangedEventArgs args){Post(Timeline);}
  void ReleaseSession(){
-  generation++;mediaId="";track="";artist="";playing=false;length=0;art=null;gradient=null;
+  generation++;mediaId="";track="";artist="";playing=seeking=false;position=startTime=length=0;rate=1;art=null;gradient=null;
   var old=session;session=null;
   if(old!=null)try{old.MediaPropertiesChanged-=TrackChanged;old.PlaybackInfoChanged-=StateChanged;old.TimelinePropertiesChanged-=TimeChanged;}catch{}
  }
@@ -108,15 +108,29 @@ internal sealed partial class Aura {
   if(playerTime!=null){playerTime();update|=length>0;}
   if(update&&playing)Defer("Позиция",C.On("Economy",false)?1000:330,Progress);
  }
+ static string PlayCommand(bool active,bool toggle,bool canPlay,bool canPause){
+  if(toggle)return "toggle";
+  if(active)return canPause?"pause":"";
+  return canPlay?"play":"";
+ }
+ static string PlayCommand(GlobalSystemMediaTransportControlsSessionPlaybackInfo info){
+  var controls=info.Controls;
+  return PlayCommand(info.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+   controls.IsPlayPauseToggleEnabled,controls.IsPlayEnabled,controls.IsPauseEnabled);
+ }
+ static async Task TogglePlayback(Session media){
+  // Read capabilities again on click. Some players expose separate commands,
+  // and a session can pause while the thumbnail is still visible.
+  switch(PlayCommand(media.GetPlaybackInfo())){
+   case "toggle":await Await(media.TryTogglePlayPauseAsync());break;
+   case "pause":await Await(media.TryPauseAsync());break;
+   case "play":await Await(media.TryPlayAsync());break;
+  }
+ }
  async void Transport(string cmd,double fraction=0){
   if(session==null)return;
   try{
-   if(cmd=="play"){
-    var controls=session.GetPlaybackInfo().Controls;
-    if(controls.IsPlayPauseToggleEnabled)await Await(session.TryTogglePlayPauseAsync());
-    else if(playing&&controls.IsPauseEnabled)await Await(session.TryPauseAsync());
-    else if(!playing&&controls.IsPlayEnabled)await Await(session.TryPlayAsync());
-   }
+   if(cmd=="play")await TogglePlayback(session);
    if(cmd=="back")await Await(session.TrySkipPreviousAsync());
    if(cmd=="next")await Await(session.TrySkipNextAsync());
    if(cmd=="seek"&&seeking&&length>0)await Await(session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(startTime+length*Math.Max(0,Math.Min(1,fraction))).Ticks));
@@ -162,7 +176,7 @@ internal sealed partial class Aura {
    art=image;gradient=Gradient(image);RefreshSong();
   }catch(Exception ex){Log(ex);}
  }
- void RefreshSong(){if(syncCaptions!=null)syncCaptions();foreach(var b in bars)b.Music();if(playerCard!=null)playerCard();Progress();Meter();ClockInfo();}
+ void RefreshSong(){if(syncCaptions!=null)syncCaptions();if(syncPlayerVolume!=null)syncPlayerVolume();foreach(var b in bars)b.Music();if(playerCard!=null)playerCard();Progress();Meter();ClockInfo();}
  DispatcherTimer frames;
  readonly double[] bands=new double[5];
  bool MeterEnabled{get{return C.On("AudioMeter",false)&&!C.On("Economy",false);}}
@@ -191,18 +205,53 @@ internal sealed partial class Aura {
   HintButton(b,label);
   return b;
  }
+ string PlayerSource(){
+  try{return session==null?null:session.SourceAppUserModelId;}
+  catch(Exception){return null;}
+ }
  int PlayerVolume(int desired){
-  try{return session==null?-1:AuraAudio.MediaVolume(session.SourceAppUserModelId,desired);}
-  catch(Exception ex){Log(ex);return -1;}
+  return AuraAudio.MediaVolume(PlayerSource(),desired);
+ }
+ // Programmatic slider refreshes must not write a rounded level back to the
+ // session (a write can also unmute the newly selected application).
+ static Action BindPlayerLevel(Slider slider,Func<string> source,Func<string,int,int> volume,Action<int> show){
+  string bound=null;
+  bool reading=false;
+  Action read=()=>{
+   if(slider.IsMouseCaptureWithin)return;
+   bound=source();
+   int level=String.IsNullOrEmpty(bound)?-1:volume(bound,-1);
+   reading=true;
+   try{slider.IsEnabled=level>=0;slider.Value=Math.Max(0,level);}
+   finally{reading=false;}
+   show(level);
+  };
+  slider.ValueChanged+=delegate{
+   if(reading||!slider.IsEnabled)return;
+   if(bound!=source()){read();return;}
+   int level=volume(bound,(int)Math.Round(slider.Value));
+   if(level<0)slider.IsEnabled=false;
+   show(level);
+  };
+  return read;
+ }
+ Action syncPlayerVolume;
+ void WatchPlayerLevel(Window host,Slider slider,Action<int> show){
+  var read=BindPlayerLevel(slider,PlayerSource,AuraAudio.MediaVolume,show);
+  syncPlayerVolume=read;
+  read();
+  // Also follow changes from Windows' mixer and audio sessions that appear
+  // after playback starts. Stop polling as soon as the flyout closes.
+  var timer=new DispatcherTimer(DispatcherPriority.Background,ui){Interval=TimeSpan.FromSeconds(1)};
+  timer.Tick+=delegate{if(host==card)read();else timer.Stop();};
+  host.Closed+=delegate{timer.Stop();if(syncPlayerVolume==read)syncPlayerVolume=null;};
+  if(!checking)timer.Start();
  }
  void VolumeCard(FrameworkElement target){
   var list=Card(target,"Громкость плеера",260,()=>Settings(3));if(list==null)return;
   var text=Single(list,"",13);text.Margin=new Thickness(2,4,2,6);
   var slider=MediaSlider(list,card,"Громкость плеера",100);
-  int now=PlayerVolume(-1);
-  slider.IsEnabled=now>=0;slider.Value=Math.Max(0,now);
-  text.Text=now<0?"Не удалось найти звук этого плеера":now+"%";
-  slider.ValueChanged+=delegate{int set=PlayerVolume((int)Math.Round(slider.Value));if(set>=0)text.Text=set+"%";};
+  WatchPlayerLevel(card,slider,level=>text.Text=level<0?"Не удалось найти звук этого плеера":level+"%");
  }
  void Player(FrameworkElement target){
   var list=Card(target,"Плеер",342,()=>Settings(3));if(list==null)return;
@@ -238,10 +287,10 @@ internal sealed partial class Aura {
   var loudness=Child(list,new StackPanel{Margin=new Thickness(2,4,2,4)});
   var loudnessText=Single(loudness,"Громкость плеера",11);loudnessText.Opacity=.78;
   var loudnessSlider=MediaSlider(loudness,host,"Громкость плеера",100);
-  int volumeNow=PlayerVolume(-1);
-  loudness.Visibility=V(volumeNow>=0);loudnessSlider.Value=Math.Max(0,volumeNow);
-  string volumeSource=session==null?null:session.SourceAppUserModelId;
-  loudnessSlider.ValueChanged+=delegate{PlayerVolume((int)Math.Round(loudnessSlider.Value));};
+  WatchPlayerLevel(host,loudnessSlider,level=>{
+   loudness.Visibility=V(level>=0);
+   if(level>=0)loudnessText.Text="Громкость плеера   ·   "+level+"%";
+  });
   var links=Child(list,new StackPanel());
   string linked=null;BitmapSource previous=null;bool dragging=false;string dragId=null;
   Action seek=()=>{if(host==card&&dragId==mediaId&&seeking&&length>0)Transport("seek",slider.Value/slider.Maximum);};
@@ -273,12 +322,6 @@ internal sealed partial class Aura {
   playerCard=()=>{
    if(host!=card)return;
    bool loaded=session!=null||(checking&&track.Length>0);
-   // Another player took over: show its volume without writing the old value to it.
-   string source=session==null?null:session.SourceAppUserModelId;
-   if(source!=volumeSource){
-    volumeSource=source;int level=PlayerVolume(-1);
-    loudness.Visibility=V(level>=0);if(level>=0)loudnessSlider.Value=level;
-   }
    status.Text=!loaded?"НЕТ ВОСПРОИЗВЕДЕНИЯ":playing?"СЕЙЧАС ИГРАЕТ":"ПАУЗА";
    name.Text=track!=""?track:loaded?"Аудио":"Включи музыку";
    name.ToolTip=track;by.Text=loaded?artist:"В любом плеере Windows";by.ToolTip=by.Text;
@@ -298,9 +341,9 @@ internal sealed partial class Aura {
    HintButton(play,playing?"Пауза":"Воспроизвести");
    transportRow.Visibility=V(loaded);
    if(session!=null)try{
-    var supported=session.GetPlaybackInfo().Controls;
-    prev.IsEnabled=supported.IsPreviousEnabled;next.IsEnabled=supported.IsNextEnabled;
-    play.IsEnabled=supported.IsPlayPauseToggleEnabled||(playing?supported.IsPauseEnabled:supported.IsPlayEnabled);
+    var info=session.GetPlaybackInfo();
+    prev.IsEnabled=info.Controls.IsPreviousEnabled;next.IsEnabled=info.Controls.IsNextEnabled;
+    play.IsEnabled=PlayCommand(info)!="";
    }catch{prev.IsEnabled=next.IsEnabled=play.IsEnabled=false;}
    string key=art==null&&track!=""?mediaId:"";
    if(linked!=key){links.Children.Clear();linked=key;if(key!="")CoverLink(links);}

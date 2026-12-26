@@ -105,8 +105,9 @@ internal sealed partial class Aura {
    if(pad.Percent.HasValue||HasHidReading(pad)||(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level)))continue;
    if(names.Add(pad.Name))DeviceRow(pad.Name,"pad","Геймпад",pad.Charging?"Заряжается":pad.Level,Accent,null);
   }
-  foreach(var bt in accessories.Values.OrderBy(x=>x.Name)){
-   if(String.IsNullOrWhiteSpace(bt.Name)||devices.Keys.Any(k=>Wireless(k)==bt)||!names.Add(bt.Name))continue;
+  foreach(var bt in accessories.Values.Where(x=>!String.IsNullOrWhiteSpace(x.Name))
+   .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.OrderByDescending(x=>x.Ble).First()).OrderBy(x=>x.Name)){
+   if(devices.Keys.Any(k=>WirelessKey(k,bt))||bt.Address==null&&!names.Add(bt.Name))continue;
    DeviceRow(bt.Name,BatteryKind(null,bt.Name),"Bluetooth · Подключено",workers.Contains(bt.Key)?"Проверяю…":"Нет данных","#B3BACE",null);
   }
   if(deviceList.Children.Count==0){

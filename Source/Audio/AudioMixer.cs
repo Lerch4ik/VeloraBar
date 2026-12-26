@@ -374,16 +374,24 @@ public static partial class AuraAudio {
   }finally{Release(output);}
  }
  // The media source id is an executable name or an app id ending in "!name".
- public static bool MediaProcess(string source,string process){
-  if(String.IsNullOrEmpty(source)||String.IsNullOrEmpty(process))return false;
-  string name=source.Substring(Math.Max(source.LastIndexOf('!'),source.LastIndexOf('\\'))+1);
+ public static bool MediaProcess(string source,string process,string package=""){
+  if(String.IsNullOrEmpty(source))return false;
+  bool packaged=source.IndexOf('!')>=0;
+  if(packaged&&!String.IsNullOrEmpty(package))
+   return String.Equals(source,package,StringComparison.OrdinalIgnoreCase);
+  if(String.IsNullOrEmpty(process))return false;
+  string name=source.Substring(Math.Max(source.LastIndexOf('!'),Math.Max(source.LastIndexOf('\\'),source.LastIndexOf('/')))+1);
   if(name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))name=name.Substring(0,name.Length-4);
+  // A generic package entry point like !App must not target an unrelated App.exe.
+  if(packaged&&name.Equals("App",StringComparison.OrdinalIgnoreCase))return false;
   // Firefox publishes a hash of its install folder.
   if(name.Length==16&&name.All(Uri.IsHexDigit))name="firefox";
   return String.Equals(name,process,StringComparison.OrdinalIgnoreCase);
  }
  // Sets the player's own volume when desired is 0..100; returns it, or -1 without a session.
  public static int MediaVolume(string source,int desired){
+  if(String.IsNullOrEmpty(source))return -1;
+  bool packaged=source.IndexOf('!')>=0;
   IEnum audio=null;IDevice device=null;object manager=null;ISessions sessions=null;
   try{
    audio=(IEnum)new Enumerator();
@@ -398,14 +406,17 @@ public static partial class AuraAudio {
      if(sessions.GetSession(i,out session)<0)continue;
      var control=(IControl)session;uint pid;int state;
      if(control.GetState(out state)<0||state==2||control.GetProcessId(out pid)!=0||pid==0)continue;
-     using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))continue;
+     string appId=packaged?AuraNative.ProcessAppId(pid):"";
+     if(appId!=""){
+      if(!MediaProcess(source,null,appId))continue;
+     }else using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))continue;
      var volume=(IVolume)session;float level;
      if(desired>=0){
       Marshal.ThrowExceptionForHR(volume.SetMasterVolume(Math.Min(100,desired)/100f,ref context));
       if(desired>0)volume.SetMute(false,ref context);
      }
      if(volume.GetMasterVolume(out level)>=0)result=Math.Max(result,(int)Math.Round(level*100));
-    }catch(ArgumentException){}catch(InvalidOperationException){}
+    }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(COMException){}
     finally{Release(session);}
    }
    return result;
@@ -491,12 +502,15 @@ public static partial class AuraAudio {
    Marshal.ThrowExceptionForHR(((IEndpoint)endpointObject).GetMute(out mute));
    var rows=new List<Row>();rows.Add(new Row{Key="master",Name="Общая громкость",Percent=(int)Math.Round(level*100),Muted=mute});
    if(!enumerateSessions)return rows.ToArray();
-   id=typeof(IManager).GUID;Marshal.ThrowExceptionForHR(device.Activate(ref id,23,IntPtr.Zero,out managerObject));((IManager)managerObject).GetSessionEnumerator(out sessions);
-   int count;sessions.GetCount(out count);var info=new Dictionary<string,Row>();
+   id=typeof(IManager).GUID;Marshal.ThrowExceptionForHR(device.Activate(ref id,23,IntPtr.Zero,out managerObject));
+   Marshal.ThrowExceptionForHR(((IManager)managerObject).GetSessionEnumerator(out sessions));
+   int count;Marshal.ThrowExceptionForHR(sessions.GetCount(out count));var info=new Dictionary<string,Row>();
    for(int i=0;i<count;i++) {
     object session=null;
     try {
-     sessions.GetSession(i,out session);var control=(IControl)session;int state;control.GetState(out state);if(state==2){Release(session);session=null;continue;}
+     if(sessions.GetSession(i,out session)<0||session==null)continue;
+     var control=(IControl)session;int state;
+     if(control.GetState(out state)<0||state==2)continue;
      uint pid;control.GetProcessId(out pid);bool system=control.IsSystemSoundsSession()==0;
      string name=system?"Системные звуки":"Приложение "+pid,path=null;
      string sessionIcon=null;
@@ -516,11 +530,12 @@ public static partial class AuraAudio {
      if(!groups.ContainsKey(key)){groups[key]=new List<IVolume>();info[key]=new Row{Key=key,Name=name,Path=path,Pid=pid};}
      if(String.IsNullOrEmpty(info[key].IconPath))info[key].IconPath=sessionIcon;
      groups[key].Add(volume);info[key].Active|=state==1;held.Add(session);session=null;
-    }catch{Release(session);}
+    }catch(COMException){}catch(InvalidCastException){}
+    finally{Release(session);}
    }
    foreach(var pair in groups) {
-    float sum=0;bool allMuted=true;foreach(var volume in pair.Value){volume.GetMasterVolume(out level);volume.GetMute(out mute);sum+=level;allMuted&=mute;}
-    var row=info[pair.Key];row.Percent=(int)Math.Round(sum/pair.Value.Count*100);row.Muted=allMuted;rows.Add(row);
+    var current=ReadLevel(pair.Key);if(current==null)continue;
+    var row=info[pair.Key];row.Percent=current.Percent;row.Muted=current.Muted;rows.Add(row);
    }
    mixerManager=managerObject;managerObject=null;
    return rows.ToArray();

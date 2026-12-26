@@ -55,6 +55,14 @@ internal sealed partial class Aura {
   if(viewport==null||viewport.ScrollableHeight<=0||viewport.ActualHeight>232||card.ActualHeight>460||card.ActualWidth<380||
      !new[]{"Ввод","Вывод"}.All(label=>Inspect<TextBlock>(card).Any(t=>t.IsVisible&&t.Text==label))||
      Inspect<Slider>(card).Count()!=19)throw new InvalidDataException("Размер микшера");
+  var masterLevel=Inspect<Slider>(card).Single(s=>System.Windows.Automation.AutomationProperties.GetName(s)==rows[0].Name);
+  var mute=Inspect<Button>(card).Single(b=>Equals(b.ToolTip,"Отключить звук · "+rows[0].Name));
+  masterLevel.Value=86;
+  foreach(bool state in new[]{true,false}){
+   mute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+   if(rows[0].Muted!=state||rows[0].Percent!=86||masterLevel.Value!=86||!Inspect<TextBlock>(card).Any(t=>t.Text=="86%"))
+    throw new InvalidDataException("Сохранение уровня при отключении и включении звука");
+  }
   CloseCard();
   track="Длинное название композиции для проверки переноса слов в плеере";
   artist="Исполнитель";art=icons["check"];length=223;position=21;stamp=DateTime.UtcNow;
@@ -64,16 +72,20 @@ internal sealed partial class Aura {
   playing=false;playerCard();playerTime();
   if(!Inspect<Button>(card).Any(b=>(b.ToolTip as string)=="Воспроизвести"))throw new InvalidDataException("Кнопка плеера");
   CloseCard();track=artist="";length=position=0;art=null;
-  if(playerCard!=null||playerTime!=null||mixerImages.Count!=0)throw new InvalidDataException("Закрытие аудиокарточек");
+  if(playerCard!=null||playerTime!=null||syncPlayerVolume!=null||mixerImages.Count!=0)throw new InvalidDataException("Закрытие аудиокарточек");
  }
  void CheckSettings(){
   for(int i=0;i<pages.Length;i++){
    for(int n=0;n<Math.Max(1,parts[i].Length);n++){
     Navigate(i,n);settings.UpdateLayout();
+    if(editing!=(i==0&&n==2))throw new InvalidDataException("Панель перехватывает нажатия вне редактора виджетов");
     if(!groups.Children.OfType<Border>().Any(b=>b.IsVisible&&((Panel)b.Child).Children.Count>0))
      throw new InvalidDataException(pages[i]+" / "+n);
    }
   }
+  search.Text="автозагрузка";if(page!=7||part!=0||emptySearch)throw new InvalidDataException("Поиск запуска");
+  search.Text="показывать погоду";if(page!=4||part!=2||emptySearch)throw new InvalidDataException("Поиск виджета погоды");
+  search.Text="менять громкость плеера колёсиком";if(page!=3||emptySearch)throw new InvalidDataException("Поиск громкости");
   search.Text="плотность";if(page!=0||part!=1)throw new InvalidDataException("Поиск фона");
   search.Text="миниатюры";if(page!=1||part!=2)throw new InvalidDataException("Поиск миниатюр");
   search.Text="несуществующий запрос";if(!emptySearch)throw new InvalidDataException("Пустой поиск");
@@ -88,6 +100,7 @@ internal sealed partial class Aura {
   devices["check"]=new Device{Key="check",Name="Тестовое устройство",Value=42,Updated=DateTime.UtcNow};
   Settings(0);
   CheckSettings();
+  CheckSettingsCommit();
 
   C.studio["Merge"]=false;screen="check";Page(0);
   TestChoice("Справа",()=>block=="Tray");
@@ -170,6 +183,7 @@ internal sealed partial class Aura {
    card.UpdateLayout();peek.Reposition();live=peek.CheckLayout();
    CloseCard();if(peek!=null||card!=null)throw new InvalidDataException("Закрытие миниатюры");
   }
+  CheckGroupedPreview(bar);
   p.options["StartSection"]=1;
   ToggleLauncher(bar);
   if(launcher==null||Inspect<Button>(launcher).Any(t=>t.IsVisible&&Equals(t.Content,"Все приложения  ›"))||
@@ -263,7 +277,12 @@ internal sealed partial class Aura {
   if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  host.CheckPanelProfile();
+  host.CheckPortableLinks();
+  host.CheckUpdatePackages();
   host.CheckStartSync();
+  host.CheckShell();
+  host.CheckMediaControls();
   var view=Load("Depth");view.Close();
   var panel=new Bar(host,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));host.bars.Add(panel);
   panel.Style();panel.Apps();panel.Music();panel.Time();
@@ -285,6 +304,7 @@ internal sealed partial class Aura {
     throw new InvalidDataException("Player gap "+gap+" artist "+artist.ActualHeight+" width "+fill.ActualWidth+"/"+width+" bottom "+fill.TranslatePoint(new Point(0,fill.ActualHeight),capsule).Y+"/"+capsule.ActualHeight);
   }
   panel.Music();host.Progress();
+  host.CheckWidgets(panel);
   string report=host.TestUI(panel);
   var meter=host.memory.NewInterval();
   if(!meter.Sample()||meter.Count!=1||meter.DisplayTotal<=0||meter.DisplayMain!=meter.DisplayTotal||

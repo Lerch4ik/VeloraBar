@@ -43,8 +43,10 @@ internal sealed partial class Aura {
   if(trayCancel!=null)trayCancel.Cancel();CloseCard();nativeBars.Clear();
   windowsPanel=p.WindowsPanel;
   foreach(var b in bars)b.ReleaseArea();
+  discordChecked=-30000;
+  DiscordOverflow(windowsPanel);
   if(windowsPanel)AuraShell.Restore(saved,true);
-  else{AuraShell.SetState(saved|1);ShellChanged();}
+  else{PrepareTray();AuraShell.SetState(saved|1);ShellChanged();}
   Defer("Перестроение панели",300,()=>{if(windowsPanel)AuraShell.ShowPrimary();Displays();},true);
  }
  void HideNative(){
@@ -154,7 +156,7 @@ internal sealed partial class Aura {
   if(changed&&C.Rule("Adaptive"))UpdateWall();
   HideNative();SetBadges();UpdateActive();Progress();
   if(settings!=null&&page==0&&displayList!=null&&
-    displayList.Children.Count!=bars.Count)RefreshPage();
+    !displayList.Children.OfType<Button>().Select(btn=>btn.Tag as string).SequenceEqual(bars.Select(b=>b.key)))RefreshPage();
  }
  void Safety(){
   Tasks(false);UpdateActive();AuraDepth.RepairDesktop();

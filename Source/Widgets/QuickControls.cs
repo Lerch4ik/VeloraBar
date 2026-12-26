@@ -47,6 +47,10 @@ internal sealed partial class Aura {
   internal Radio radio;
  }
  void PaintSwitch(SwitchTile tile,bool? state,bool busy=false){
+  if(tile.uri=="network-wifi"&&state==false&&tile.state!=false){
+   // The radio can be disabled on the main tile without opening the picker.
+   recentWifi.Clear();wifiJobs.Clear();
+  }
   tile.state=state;
   bool active=state==true;
   tile.button.Background=Paint(active?Accent:"#FFFFFF",active?.20:.065);

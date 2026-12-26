@@ -132,12 +132,18 @@ internal sealed class WeatherData {
  }
  internal static async Task<WeatherData> Fetch(string coords,int mode,Func<string,Task<Map>> request,Func<bool> valid){
   var errors=new List<string>();
+  WeatherData partial=null;
   if(mode!=2){
    foreach(bool simple in new[]{false,true}){
     if(!valid())return null;
     try{
      var data=Parse(await request(Url(coords,simple)));
-     if(data!=null)return data;
+     if(data!=null){
+      // A current-only response is usable but has no forecast. In auto mode
+      // try the backup before accepting it, without mixing cities or providers.
+      if(mode==1||data.Days.Count>0&&data.Hours.Count>0)return data;
+      partial=data;break;
+     }
      if(simple)errors.Add("Open-Meteo · нет температуры");
     }catch(Exception e){
      var status=e as WeatherHttpError;
@@ -149,10 +155,12 @@ internal sealed class WeatherData {
   if(mode!=1&&valid()){
    try{
     var data=ParseMet(await request(MetUrl(coords)),DateTime.UtcNow);
-    if(data!=null)return data;
-    errors.Add("MET Norway · нет актуальной температуры");
+    if(data!=null){
+     if(partial==null||data.Days.Count>0&&data.Hours.Count>0)return data;
+    }else errors.Add("MET Norway · нет актуальной температуры");
    }catch(Exception e){errors.Add("MET Norway · "+Failure(e));}
   }
+  if(partial!=null)return partial;
   return new WeatherData{Error=String.Join("\r\n",errors)};
  }
  static readonly CultureInfo inv=CultureInfo.InvariantCulture,ru=CultureInfo.GetCultureInfo("ru-RU");

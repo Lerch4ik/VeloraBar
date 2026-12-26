@@ -74,11 +74,21 @@ internal sealed partial class Aura {
   if(!AvailableRecent(path)||!LoadRecent())return;
   string id=PinKey(path);
   if(String.IsNullOrEmpty(id))return;
-  var old=recentApps.FirstOrDefault(x=>PinKey(x)==id);
-  if(old!=null&&old==recentApps[0])return;
+  // Group running windows by executable, but keep separate explicit
+  // launches of two profiles, games or folders with different arguments.
+  var old=recentApps.FirstOrDefault(x=>{
+   if(String.Equals(path,x,StringComparison.OrdinalIgnoreCase))return true;
+   Entry a,b;
+   if(StartShortcut(path)&&StartShortcut(x)&&launchIndex!=null&&
+      launchIndex.files.TryGetValue(path,out a)&&launchIndex.files.TryGetValue(x,out b)&&
+      !String.IsNullOrEmpty(a.target)&&!String.IsNullOrEmpty(b.target))return SameApp(a,b);
+   return PinKey(x)==id;
+  });
+  bool preserve=old!=null&&StartShortcut(old)&&!StartShortcut(path);
+  if(old!=null&&old==recentApps[0]&&(preserve||String.Equals(path,old,StringComparison.OrdinalIgnoreCase)))return;
   if(old!=null)recentApps.Remove(old);
   // Preserve a shortcut when the resulting window reports only its executable.
-  recentApps.Insert(0,old!=null&&old.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)?old:path);
+  recentApps.Insert(0,preserve?old:path);
   if(recentApps.Count>6)recentApps.RemoveAt(6);
   SaveRecent();
  }

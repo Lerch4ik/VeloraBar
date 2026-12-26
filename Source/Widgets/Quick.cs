@@ -76,16 +76,17 @@ internal sealed partial class Aura {
   }
   if(player==null||String.IsNullOrEmpty(name))return;
   try{
+   string package=AuraNative.ProcessAppId(owner);
    var sessions=player.GetSessions().Where(s=>{
     string id=s.SourceAppUserModelId;
-    return Regex.IsMatch(id,@"(^|[\\!/])"+Regex.Escape(name)+@"(\.exe)?$",RegexOptions.IgnoreCase)
-     ||(name.Equals("Spotify",StringComparison.OrdinalIgnoreCase)&&id.StartsWith("SpotifyAB.SpotifyMusic_"));
+    return AuraAudio.MediaProcess(id,name,package)||
+     (package==""&&name.Equals("Spotify",StringComparison.OrdinalIgnoreCase)&&id!=null&&id.StartsWith("SpotifyAB.SpotifyMusic_",StringComparison.OrdinalIgnoreCase));
    }).ToArray();
    if(sessions.Length!=1)return;
-   var media=sessions[0];var info=media.GetPlaybackInfo().Controls;
+   var media=sessions[0];var state=media.GetPlaybackInfo();var info=state.Controls;
    var tools=Child(panel,new UniformGrid{Rows=1});
    if(info.IsPreviousEnabled)Mini(tools,"\uE892","Предыдущий трек",()=>QuickPlay(media,"back"));
-   if(info.IsPlayPauseToggleEnabled)Mini(tools,"\uE768  \uE769","Воспроизведение или пауза",()=>QuickPlay(media,"toggle"));
+   if(PlayCommand(state)!="")Mini(tools,"\uE768  \uE769","Воспроизведение или пауза",()=>QuickPlay(media,"toggle"));
    if(info.IsNextEnabled)Mini(tools,"\uE893","Следующий трек",()=>QuickPlay(media,"next"));
    foreach(Button control in tools.Children)control.Margin=new Thickness(2,6,2,0);
   }catch{}
@@ -93,7 +94,7 @@ internal sealed partial class Aura {
  async void QuickPlay(Session media,string action){
   try{
    if(action=="back")await Await(media.TrySkipPreviousAsync());
-   if(action=="toggle")await Await(media.TryTogglePlayPauseAsync());
+   if(action=="toggle")await TogglePlayback(media);
    if(action=="next")await Await(media.TrySkipNextAsync());
   }catch(Exception e){Log(e);}
  }

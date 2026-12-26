@@ -48,6 +48,13 @@ internal sealed partial class Aura {
   name.Margin=new Thickness(0,0,8,0);name.Opacity=.86;
   return button;
  }
+ void SelectMeterSource(string name){
+  // Choosing in the mixer is an immediate action, independent of unsaved settings.
+  string selected=String.Equals(Profile.Get(C.studio,"App"),name,StringComparison.OrdinalIgnoreCase)?"":name;
+  p.studio["App"]=selected;p.options["AudioMeter"]=true;
+  if(draft!=null){draft.studio["App"]=selected;draft.options["AudioMeter"]=true;}
+  Save();
+ }
  void Sound(FrameworkElement target,AuraAudio.Row[] sample=null){
   var body=Card(target,"Звук",382,()=>{CloseCard();Open("ms-settings:sound");});
   if(body==null)return;
@@ -129,16 +136,19 @@ internal sealed partial class Aura {
      string key=r.Key;bool master=key=="master",system=key=="system";
      var row=Child(master?main:rows,new DockPanel{Height=master?50:46,Margin=new Thickness(1,0,4,0)});
      var mute=Mini(row,"\uE767","Звук",()=>{
-      try{AuraAudio.Mute(key,!r.Muted);r.Muted=!r.Muted;fields[key](r);}catch{load();}
+      try{
+       if(sample==null)AuraAudio.Mute(key,!r.Muted);
+       r.Muted=!r.Muted;
+       fields[key](sample==null?AuraAudio.ReadLevel(key):r);
+      }catch{load();}
      });
      DockPanel.SetDock(mute,Dock.Right);mute.Width=32;mute.Background=Brushes.Transparent;
      if(!master&&!system){
       var pick=Mini(row,"\uE9D9","Источник индикатора плеера",()=>{
-       C.studio["App"]=Profile.Get(C.studio,"App")==r.Name?"":r.Name;C.options["AudioMeter"]=true;
-       Save();RefreshSong();if(settings!=null&&page==3)RefreshPage();load();
+       SelectMeterSource(r.Name);RefreshSong();if(settings!=null&&page==3)RefreshPage();load();
       });
       pick.Width=31;DockPanel.SetDock(pick,Dock.Right);
-      bool selected=Profile.Get(C.studio,"App")==r.Name;
+      bool selected=String.Equals(Profile.Get(C.studio,"App"),r.Name,StringComparison.OrdinalIgnoreCase);
       pick.Background=selected?Paint(Accent,.23):Brushes.Transparent;
       pick.Foreground=selected?Paint(Accent):Paint("#A7ADBC");
       if(selected)HintButton(pick,"Вернуть весь звук в индикатор");
@@ -164,7 +174,8 @@ internal sealed partial class Aura {
      var percentColor=Paint(Accent);
      fields[key]=val=>{
       if(slider.IsMouseCaptureWithin||val==null)return;
-      r.Muted=val.Muted;sync=true;slider.Value=val.Percent;sync=false;
+      r.Muted=val.Muted;r.Percent=val.Percent;sync=true;
+      try{slider.Value=val.Percent;}finally{sync=false;}
       percentage.Text=val.Percent+"%";
       mute.Content=r.Muted?"\uE74F":val.Percent<35?"\uE993":"\uE767";
       mute.Foreground=r.Muted?Brushes.LightCoral:Brushes.White;
@@ -172,8 +183,10 @@ internal sealed partial class Aura {
       slider.Opacity=r.Muted?.5:1;percentage.Foreground=r.Muted?Brushes.LightCoral:percentColor;
      };
      fields[key](r);
-     slider.ValueChanged+=delegate{if(!sync&&sample==null)try{
-      AuraAudio.SetLevel(key,(int)slider.Value);percentage.Text=(int)slider.Value+"%";
+     slider.ValueChanged+=delegate{if(!sync)try{
+      int level=(int)Math.Round(slider.Value);
+      if(sample==null)AuraAudio.SetLevel(key,level);
+      r.Percent=level;percentage.Text=level+"%";
      }catch{message("Устройство недоступно");}};
     }
     divider.Visibility=V(list.Content==deviceRows||rows.Children.Count>0);

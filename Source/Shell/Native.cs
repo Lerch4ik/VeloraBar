@@ -237,7 +237,7 @@ public class AuraNative {
   }
   return id;
  }
- static string ProcessAppId(uint pid){
+ internal static string ProcessAppId(uint pid){
   IntPtr process=OpenProcess(0x1000,false,pid);
   if(process==IntPtr.Zero)return "";
   try{

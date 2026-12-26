@@ -129,18 +129,26 @@ internal sealed partial class Aura {
    bool ok=Valid();a.CloseCard();
    if(ok&&AuraNative.ProcessId(Handle)==pid)a.Focus(Handle,false,a.bars.FirstOrDefault(b=>b.w==Owner),IntPtr.Zero);
   }
+  // The audio API addresses one application, even when the preview grid
+  // has several windows. Query once and keep every cell in the same state.
+  internal void RenderSound(int result){
+   foreach(var cell in cells){
+    cell.audio=result;
+    var button=cell.mute;
+    button.Visibility=V(result>=0);button.IsEnabled=result>=0;
+    button.Content=result==1?"\uE74F":"\uE767";
+    button.Foreground=result==1?Brushes.LightCoral:Brushes.White;
+    button.ToolTip=result==1?"Включить звук приложения":"Отключить звук приложения";
+    System.Windows.Automation.AutomationProperties.SetName(button,(string)button.ToolTip);
+   }
+  }
   async void Sound(int desired){
    if(!Valid()||!Active)return;
-   mute.IsEnabled=false;
+   foreach(var cell in root.cells)cell.mute.IsEnabled=false;
    try{
     int result=await Task.Run(()=>AuraNative.ProcessId(Handle)==pid?AuraAudio.AppSound(item.path,desired):-1);
-    if(!Active||!Valid())return;
-    audio=result;mute.Visibility=V(audio>=0);mute.IsEnabled=audio>=0;
-    mute.Content=audio==1?"\uE74F":"\uE767";
-    mute.Foreground=audio==1?Brushes.LightCoral:Brushes.White;
-    mute.ToolTip=audio==1?"Включить звук приложения":"Отключить звук приложения";
-    System.Windows.Automation.AutomationProperties.SetName(mute,(string)mute.ToolTip);
-   }catch(Exception e){Log(e);}
+    if(Active)root.RenderSound(result);
+   }catch(Exception e){Log(e);if(Active)root.RenderSound(-1);}
   }
   StackPanel BuildCell(){
    string title=a.titles[Handle.ToInt64()];

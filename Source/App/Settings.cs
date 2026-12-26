@@ -17,15 +17,36 @@ internal sealed partial class Aura {
  ScrollViewer view;
  TextBlock pageTitle,scope;
  TextBox search;
- bool enableRun,pinsImported,separateSettings;
+ bool enableRun,separateSettings;
+ readonly List<Map> importedPins=new List<Map>();
+ void ImportTaskbarPins(){
+  int count=Profile.List(C.data,"pins").OfType<Map>().Count();
+  ImportPins(C);
+  importedPins.AddRange(Profile.List(C.data,"pins").OfType<Map>().Skip(count));
+ }
+ void MergeTaskbarPins(Profile live,Profile pending){
+  // The panel remains interactive during editing. Only append newly imported
+  // shortcuts to the current pins, never restore a stale copy of the layout.
+  foreach(string key in new[]{"pins","layoutOrder"}){
+   if(live.data.ContainsKey(key))pending.data[key]=live.data[key];
+   else pending.data.Remove(key);
+  }
+  if(importedPins.Count==0)return;
+  var pins=Profile.List(pending.data,"pins").OfType<Map>().ToList();
+  var keys=new HashSet<string>(pins.Select(x=>PinKey(Profile.Get(x,"path"))));
+  foreach(var pin in importedPins)if(keys.Add(PinKey(Profile.Get(pin,"path"))))pins.Add(pin);
+  pending.data["pins"]=pins.ToArray();
+ }
  void SelectBlock(Bar b,string id){
   if(settings==null)return;
-  screen=b.key;block=id;search.Clear();Navigate(0,1);
+  screen=b.key;block=id;search.Clear();Navigate(0,part==2?2:1);
  }
  bool SettingsVisible{get{return settings!=null&&settings.IsVisible&&settings.WindowState!=WindowState.Minimized;}}
  void OpenSettings(Bar origin){
   if(settings!=null&&settings.WindowState==WindowState.Minimized){
-   CloseLauncher();CloseCard();settings.WindowState=WindowState.Normal;settings.Activate();return;
+   CloseLauncher();CloseCard();settings.WindowState=WindowState.Normal;
+   if(origin!=null&&page==0&&screen!=origin.key){screen=origin.key;RefreshPage();}
+   settings.Activate();return;
   }
   Settings(0,origin);
  }
@@ -35,19 +56,19 @@ internal sealed partial class Aura {
   int initial=section==4?2:section==1&&origin!=null?3:0;
   if(settings!=null){if(origin!=null)screen=origin.key;search.Clear();settings.WindowState=WindowState.Normal;settings.Activate();Navigate(section,initial);return;}
   screen=origin==null?"main":origin.key;
-  draft=p.Copy();enableRun=Startup;pinsImported=false;
+  draft=p.Copy();enableRun=Startup;importedPins.Clear();
   var area=SystemParameters.WorkArea;
   var w=settings=Frame("Настройки VeloraBar",Math.Min(1090,area.Width-18));
   w.SizeToContent=SizeToContent.Manual;w.Height=Math.Min(770,area.Height-18);w.WindowStartupLocation=WindowStartupLocation.CenterScreen;w.ShowInTaskbar=true;
   Action commit=()=>{
    bool startupBefore=Startup;
    var old=p;
-   if(!pinsImported)foreach(string persistent in new[]{"pins","layoutOrder"})if(old.data.ContainsKey(persistent))draft.data[persistent]=old.data[persistent];
+   MergeTaskbarPins(old,draft);
    // Keep the controls bound to the draft, never to the saved snapshot.
    p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
-   pinsImported=false;
+   importedPins.Clear();
    if(!p.On("RecentApps"))ClearRecent();
    if(p.On("StartSync")&&!old.On("StartSync")&&p.On("AuraStart")){IndexLaunch(true);SyncWindowsStart(true);}
   };
@@ -60,12 +81,12 @@ internal sealed partial class Aura {
   };
   w.StateChanged+=delegate{
    if(ending||settings!=w)return;
-   editing=SettingsVisible&&page==0&&!emptySearch;
+   editing=SettingsVisible&&page==0&&part==2&&!emptySearch;
    foreach(var bar in bars){bar.Style();bar.Music();}
    Defer("Видимость настроек",1,UpdateActive,true);
   };
   w.Closed+=delegate{
-   wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
+   importedPins.Clear();wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
    ApplySettings();
   };
   Navigate(section,initial);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
@@ -143,7 +164,7 @@ internal sealed partial class Aura {
  void Page(int i){
   if(settings==null)return;
   if(i!=page)part=0;
-  wallInfo=null;emptySearch=false;page=i;editing=i==0&&settings.WindowState!=WindowState.Minimized;displayList=null;
+  wallInfo=null;emptySearch=false;page=i;editing=i==0&&part==2&&settings.WindowState!=WindowState.Minimized;displayList=null;
   pageTitle.Text=pages[i];groups.Children.Clear();view.ScrollToTop();BuildTabs();
   scope.Text=demo?"Демо · профиль не записывается":editing&&part==2?"Перетаскивай виджеты прямо на панели.":"«Готово» сохранит изменения   ·   Ctrl + S";
   foreach(var b in bars)b.Style();
@@ -155,6 +176,7 @@ internal sealed partial class Aura {
     var display=displayList=Child(target,new WrapPanel());
     foreach(var bar in bars){
      var btn=ActionButton(display,bar.primary?"Основной монитор":"Дополнительный · "+bar.key.Replace(@"\\.\DISPLAY","Экран "),()=>{screen=bar.key;Page(0);});
+     btn.Tag=bar.key;
      MarkChoice(btn,screen==bar.key);
     }
     var selectedBar=bars.Find(b=>b.key==screen);
@@ -287,7 +309,7 @@ internal sealed partial class Aura {
     Toggle("Показывать недавно открытые приложения","RecentApps");
     Hint("Список хранится только на этом компьютере. Отключение удалит историю после сохранения. Для работы нужен учёт запусков приложений в Windows.");
     Heading("Папки приложений",3);
-    ActionButton(content,"Добавить значки с панели задач Windows",()=>{ImportPins(C);pinsImported=true;Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
+    ActionButton(content,"Добавить значки с панели задач Windows",()=>{ImportTaskbarPins();Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
     Hint("Укажи названия через запятую. Выбери папку правой кнопкой на закреплённом значке.");
     var names=Child(content,new TextBox{Text=Profile.Get(s,"Folders"),MaxLength=160});names.TextChanged+=delegate{s["Folders"]=names.Text;};
     break;
@@ -359,12 +381,12 @@ internal sealed partial class Aura {
      C.data["theme"]=themes[n];o.Remove("AccentHex");o["BaseHex"]=new[]{"#171A25","#10232E","#271C29"}[n];ThemeChanged();
     });
     Heading("Файлы оформления");
-    Hint("Экспорт включает текущий черновик. Город, имена аудиопроцессов, закрепления и идентификаторы устройств остаются на компьютере.");
+    Hint("Экспорт включает оформление из черновика. Закрепления, личные папки, город, параметры истории и устройств останутся на компьютере.");
     ActionButton(content,"Экспортировать оформление…",Export);
     ActionButton(content,"Загрузить из файла…",Import);
     ActionButton(content,"Восстановить исходный вид",()=>{
      if(MessageBox.Show(settings,"Сбросить оформление и виджеты? Закрепления сохранятся.","VeloraBar",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-     var fresh=new Profile("{}");foreach(string name in new[]{"pins","location","layoutOrder","WindowsPanel","WeatherProvider"})if(C.data.ContainsKey(name))fresh.data[name]=C.data[name];draft=fresh;ThemeChanged();
+     C.ResetAppearance();ThemeChanged();
     });
     break;
    case 7:
@@ -420,8 +442,8 @@ internal sealed partial class Aura {
  void Import(){
   var picker=new Microsoft.Win32.OpenFileDialog{Filter="VeloraBar|*.json"};if(picker.ShowDialog(settings)!=true)return;
   var other=new Profile(File.ReadAllText(picker.FileName));
-  if(!other.options.Any()&&!other.studio.Any()&&!other.data.Keys.Any(k=>new[]{"theme","iconSize","motion","opacity","zones","icons","alpha"}.Contains(k)))throw new InvalidDataException("Нет параметров оформления.");
-  if(MessageBox.Show(settings,"Применить оформление из файла? Файл может изменить режимы виджетов и поиск обложек.","VeloraBar",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+  if(!other.options.Any()&&!other.studio.Any()&&!other.data.Keys.Any(k=>new[]{"theme","iconSize","motion","opacity","zones","icons","alpha","appearanceVersion"}.Contains(k)))throw new InvalidDataException("Нет параметров оформления.");
+  if(MessageBox.Show(settings,"Применить оформление и виджеты из файла? Личные папки и закрепления сохранятся.","VeloraBar",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
   C.ApplyAppearance(other);ThemeChanged();
  }
 }
