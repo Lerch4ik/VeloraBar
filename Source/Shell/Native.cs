@@ -199,17 +199,26 @@ public class AuraNative {
  }
  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr window,ref Guid iid,[MarshalAs(UnmanagedType.Interface)] out IWindowProperties store);
  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropValue value);
+ // Both ShellLink and window property stores support PKEY_AppUserModel_ID.
+ // Borrow the caller's COM object and free only the returned PROPVARIANT.
+ internal static string PropertyAppId(object source){
+  try{
+   var store=source as IWindowProperties;
+   if(store==null)return "";
+   var key=new PropKey{fmtid=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),pid=5};
+   PropValue value;
+   if(store.GetValue(ref key,out value)!=0)return "";
+   try{return value.vt==31?Marshal.PtrToStringUni(value.value)??"":"";}
+   finally{PropVariantClear(ref value);}
+  }catch(COMException){return "";}
+ }
  // The id stored on the window itself; present even while a packaged app is suspended.
  static string WindowAppId(IntPtr window){
   IWindowProperties store=null;
   try{
    Guid iid=typeof(IWindowProperties).GUID;
    if(SHGetPropertyStoreForWindow(window,ref iid,out store)!=0||store==null)return "";
-   var key=new PropKey{fmtid=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),pid=5};
-   PropValue value;
-   if(store.GetValue(ref key,out value)!=0)return "";
-   try{return value.vt==31?Marshal.PtrToStringUni(value.value)??"":"";}
-   finally{PropVariantClear(ref value);}
+   return PropertyAppId(store);
   }catch(COMException){return "";}
   finally{if(store!=null)Marshal.ReleaseComObject(store);}
  }

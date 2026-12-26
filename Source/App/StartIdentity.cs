@@ -15,16 +15,25 @@ internal sealed partial class Aura {
   return String.Equals(path,ExplorerExecutable,StringComparison.OrdinalIgnoreCase)||
    String.Equals(path,"explorer.exe",StringComparison.OrdinalIgnoreCase)||String.Equals(path,"explorer",StringComparison.OrdinalIgnoreCase);
  }
+ static string AppParsingPath(string path){
+  if(String.IsNullOrEmpty(path))return "";
+  const string apps=@"::{4234D49B-0245-4DF3-B780-3893943456E1}\";
+  if(path.StartsWith("shell:::",StringComparison.OrdinalIgnoreCase))path=path.Substring(6);
+  if(path.StartsWith(apps,StringComparison.OrdinalIgnoreCase))path=@"shell:AppsFolder\"+path.Substring(apps.Length);
+  return path.StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)&&Profile.SafePin(path)?path:"";
+ }
  static string StartTarget(string path,string args){
   if(String.IsNullOrWhiteSpace(path))return "";
   string dest=path.Trim().Trim('"').Replace('/','\\');
   if(dest.StartsWith(@"\\?\",StringComparison.Ordinal))dest=dest.Substring(4);
+  string shell=AppParsingPath(dest);
+  if(shell!="")dest=shell;
   args=(args??"").Trim();
   // Only an exact AppsFolder activation is a wrapper. Folder paths, /select
   // and command lines with extra switches must remain separate launches.
   if(ExplorerProgram(dest)&&args.Length!=0){
-   string package=Profile.LinkTarget(dest,args);
-   if(package.StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)){
+   string package=AppParsingPath(args.Length>=2&&args[0]=='"'&&args[args.Length-1]=='"'?args.Substring(1,args.Length-2):args);
+   if(package!=""){
     dest=package;args="";
    }
   }
