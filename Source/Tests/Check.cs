@@ -277,6 +277,7 @@ internal sealed partial class Aura {
   if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  host.CheckArtwork();
   host.CheckPanelProfile();
   host.CheckPortableLinks();
   host.CheckUpdatePackages();

@@ -265,7 +265,7 @@ public class AuraNative {
   lock(pendingIcons){
    if(stopIcons)return;
    launcherJobs.Enqueue(new IconJob{Key=key,Path=path});
-   if(launchWorkers<2&&System.Threading.ThreadPool.QueueUserWorkItem(LoadIcons,true))launchWorkers++;
+   if(launchWorkers<2){StartIconWorker(true);launchWorkers++;}
   }
  }
  public static Action IconsReady;
@@ -273,8 +273,16 @@ public class AuraNative {
   lock(pendingIcons){
    if(stopIcons)return;
    pendingIcons.Enqueue(new IconJob{Key=key,Path=path,Window=window,AudioPid=audioPid,Resource=resource,Owner=window==IntPtr.Zero ? 0 : ProcessId(window)});
-   if(!loadingIcons)loadingIcons=System.Threading.ThreadPool.QueueUserWorkItem(LoadIcons);
+   if(!loadingIcons){StartIconWorker(false);loadingIcons=true;}
   }
+ }
+ // Shell icon handlers can require a single-threaded COM apartment.
+ // Workers drain a batch and exit, leaving no permanent polling threads.
+ static void StartIconWorker(bool launch){
+  var thread=new System.Threading.Thread(new System.Threading.ParameterizedThreadStart(LoadIcons));
+  thread.IsBackground=true;
+  thread.SetApartmentState(System.Threading.ApartmentState.STA);
+  thread.Start(launch);
  }
  static void LoadIcons(object state){
   bool launch=state is bool&&(bool)state;
@@ -299,7 +307,7 @@ public class AuraNative {
      if(app.Contains("!"))result.Bitmap=FileBitmap(@"shell:AppsFolder\"+app,48);
     }catch{}
    }
-   if(!audio)try{result.Bitmap=FileBitmap(job.Path,launch?48:128);}catch{}
+   if(!audio)try{Aura.LoadArtwork(result,job.Path,launch?48:128);}catch{}
    if(result.Icon==IntPtr.Zero && result.Bitmap==IntPtr.Zero && job.Owner!=0){
     try{
      if(ProcessId(job.Window)==job.Owner){
@@ -508,9 +516,10 @@ public class AuraNative {
  }
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern uint ExtractIconEx(string file,int index,out IntPtr large,IntPtr small,uint count);
  [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
- public static IntPtr TrayIcon(string file){
+ public static IntPtr TrayIcon(string file){return ResourceIcon(file,0);}
+ internal static IntPtr ResourceIcon(string file,int index){
   IntPtr icon;
-  return ExtractIconEx(file,0,out icon,IntPtr.Zero,1)==1 ? icon : IntPtr.Zero;
+  return ExtractIconEx(file,index,out icon,IntPtr.Zero,1)==1 ? icon : IntPtr.Zero;
  }
  public static int[] InkBounds(byte[] pixels,int w,int h){
   if(w<=0 || h<=0 || w>512 || h>512 || pixels==null || pixels.Length!=w*h*4)return null;
