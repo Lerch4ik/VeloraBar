@@ -24,7 +24,7 @@ jobs:
       - name: Save UI previews on preview branch
         if: github.ref == 'refs/heads/previews/1.1.0'
         run: |
-          New-Item -ItemType Directory PreviewImages
+          New-Item -Force -ItemType Directory PreviewImages
           Get-ChildItem -Recurse -Filter *.png | Where-Object { $_.Directory.Name -eq 'shots' } | Copy-Item -Destination PreviewImages
           git add PreviewImages/*.png
           git -c user.name=VeloraBar -c user.email=163652303+Lerch4ik@users.noreply.github.com commit -m 'Demo screenshots of VeloraBar 1.1.0'
