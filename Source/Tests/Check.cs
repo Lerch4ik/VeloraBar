@@ -194,9 +194,21 @@ internal sealed partial class Aura {
    if(!new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение","Микшер"}.All(labels.Contains)||
       labels.Contains("Режим питания")!=mobile||Inspect<Slider>(card).Count()!=1||card.ActualHeight>475)
     throw new InvalidDataException("Быстрые настройки");
+   foreach(string listName in new[]{"Сети Wi-Fi","Устройства Bluetooth"}){
+    Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,listName)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    card.UpdateLayout();
+    string expected=listName=="Сети Wi-Fi"?"Studio 5G":"Sound Mini";
+    var choice=Inspect<Button>(card).Single(btn=>(btn.ToolTip as string??"").StartsWith(expected));
+    if(!choice.IsVisible)throw new InvalidDataException(listName);
+    choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));card.UpdateLayout();
+    if(listName=="Сети Wi-Fi"?!Inspect<PasswordBox>(card).Any():!Inspect<Button>(card).Any(btn=>Equals(btn.Content,"Сопрячь")))
+     throw new InvalidDataException("Выбор устройства или сети");
+    Inspect<Button>(card).Single(btn=>Equals(btn.ToolTip,"Назад")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    card.UpdateLayout();
+   }
    if(mobile){
-    var max=Inspect<Button>(card).Single(btn=>Equals(btn.Content,"Максимум"));
-    var normal=Inspect<Button>(card).Single(btn=>Equals(btn.Content,"Баланс"));
+    var max=Inspect<Button>(card).Single(btn=>Equals(btn.Tag,"Максимум"));
+    var normal=Inspect<Button>(card).Single(btn=>Equals(btn.Tag,"Баланс"));
     max.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     if(max.FontWeight!=FontWeights.SemiBold||normal.FontWeight==FontWeights.SemiBold)throw new InvalidDataException("Режим питания");
     normal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

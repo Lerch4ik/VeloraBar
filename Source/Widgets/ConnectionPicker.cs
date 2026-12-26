@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
+using Windows.Devices.WiFi;
+using Windows.Networking.Connectivity;
+using Windows.Security.Credentials;
+
+internal sealed partial class Aura {
+ sealed class ConnectionPicker {
+  readonly Aura app;
+  readonly Window host;
+  readonly StackPanel page;
+  readonly List<DeviceWatcher> watchers=new List<DeviceWatcher>();
+  readonly Dictionary<string,DeviceInformation> found=new Dictionary<string,DeviceInformation>();
+  SwitchTile tile;
+  StackPanel rows,expanded;
+  TextBlock status;
+  PasswordBox password;
+  bool wifi,busy;
+  int generation;
+  const string Address="System.Devices.Aep.DeviceAddress";
+  const string Connected="System.Devices.Aep.IsConnected";
+  internal ConnectionPicker(Aura owner,Window window,StackPanel content){app=owner;host=window;page=content;}
+  bool Current(int id){return id==generation&&app.card==host;}
+  internal void Stop(){
+   generation++;
+   foreach(var watcher in watchers)try{
+    if(watcher.Status==DeviceWatcherStatus.Started||watcher.Status==DeviceWatcherStatus.EnumerationCompleted)watcher.Stop();
+   }catch(InvalidOperationException){}
+   watchers.Clear();found.Clear();
+   if(password!=null)password.Clear();
+   password=null;expanded=null;busy=false;page.Children.Clear();
+  }
+  internal void Show(int index,SwitchTile source){wifi=index==0;tile=source;Refresh();}
+  void Settings(string section){
+   if(app.demo)return;
+   app.CloseCard();Open("ms-settings:"+section);
+  }
+  internal void Refresh(){
+   if(busy)return;
+   Stop();int id=generation;
+   status=Label(page,wifi?"Поиск доступных сетей…":"Поиск устройств рядом…",12);
+   status.Opacity=.8;
+   rows=new StackPanel();
+   Child(page,new ScrollViewer{Content=rows,Height=296,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+   var settings=ActionButton(page,wifi?"Параметры Wi-Fi  ›":"Параметры Bluetooth  ›",()=>Settings(tile.uri));
+   settings.Margin=new Thickness(3,10,3,2);settings.FontSize=13;
+   if(tile.state==false){
+    status.Text=tile.title+" выключен";
+    ActionButton(rows,"Включить "+tile.title,()=>{
+     tile.button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     app.Defer("Состояние радио",1200,()=>{if(Current(id))Refresh();},true);
+    });
+   }else if(app.demo)Samples();
+   else if(wifi)ScanWifi(id);
+   else StartDiscovery(id);
+  }
+  void Section(string title){
+   var text=Label(rows,title,12,true);text.Foreground=Paint(app.Accent);text.Margin=new Thickness(6,9,0,3);
+  }
+  void Row(string title,string detail,string glyph,bool active,Action<StackPanel> select){
+   var box=Child(rows,new StackPanel());
+   var extra=new StackPanel{Margin=new Thickness(8,0,8,7)};
+   var button=ActionButton(box,"",()=>{
+    if(busy)return;
+    if(password!=null)password.Clear();password=null;
+    var old=expanded;
+    if(old!=null)old.Children.Clear();
+    expanded=old==extra?null:extra;
+    if(expanded!=null){select(extra);extra.UpdateLayout();extra.BringIntoView();}
+   });
+   box.Children.Add(extra);
+   button.HorizontalContentAlignment=HorizontalAlignment.Stretch;button.Padding=new Thickness(11,8,11,8);
+   button.Background=Paint(active?app.Accent:"#FFFFFF",active?.18:.06);
+   HintButton(button,title+" · "+detail);
+   var line=new DockPanel();button.Content=line;
+   var symbol=Child(line,Glyph(glyph,17));symbol.Width=26;symbol.Margin=new Thickness(0,0,9,0);symbol.Foreground=Paint(app.Accent);
+   var mark=Child(line,Glyph(active?"\uE73E":"\uE70D",12));DockPanel.SetDock(mark,Dock.Right);
+   var labels=Child(line,new StackPanel());
+   Single(labels,title,14,true);
+   var sub=Single(labels,detail,12);sub.Opacity=.72;sub.Margin=new Thickness(0,2,0,0);
+  }
+  void Samples(){
+   status.Text=wifi?"Доступные сети":"Подключённые и доступные устройства";
+   if(wifi){
+    Row("Velora Home","Подключено · Защищено","\uE701",true,p=>ActionButton(p,"Отключиться",()=>{}));
+    Row("Studio 5G","Защищено · Сигнал 75%","\uE874",false,p=>Password(p,null,null));
+    Row("Coffee Room","Открытая сеть · Сигнал 50%","\uE873",false,p=>ActionButton(p,"Подключиться",()=>{}));
+   }else{
+    Section("Мои устройства");
+    Row("Studio Buds","Подключено","\uE702",true,p=>Label(p,"Подключено"));
+    Row("GameSir","Сопряжено","\uE702",false,p=>Label(p,"Сопряжено"));
+    Section("Рядом");
+    Row("Sound Mini","Готово к сопряжению","\uE702",false,p=>ActionButton(p,"Сопрячь",()=>{}));
+   }
+  }
+  async void ScanWifi(int id){
+   try{
+    var access=await Await(WiFiAdapter.RequestAccessAsync());
+    if(!Current(id))return;
+    if(access!=WiFiAccessStatus.Allowed){Location();return;}
+    var adapters=await Await(WiFiAdapter.FindAllAdaptersAsync());
+    if(!Current(id))return;
+    if(adapters.Count==0){status.Text="Не найден адаптер Wi-Fi.";return;}
+    var seen=new HashSet<string>(StringComparer.Ordinal);
+    foreach(var adapter in adapters){
+     if(!Current(id))return;
+     var scan=adapter.ScanAsync();
+     var done=new TaskCompletionSource<bool>();
+     scan.Completed=(op,result)=>{try{op.GetResults();done.TrySetResult(true);}catch(Exception e){done.TrySetException(e);}};
+     await done.Task;
+     if(!Current(id))return;
+     var profile=await Await(adapter.NetworkAdapter.GetConnectedProfileAsync());
+     if(!Current(id))return;
+     string ssid=profile!=null&&profile.IsWlanConnectionProfile?profile.WlanConnectionProfileDetails.GetConnectedSsid():null;
+     foreach(var network in adapter.NetworkReport.AvailableNetworks
+      .Where(n=>!String.IsNullOrWhiteSpace(n.Ssid)).OrderByDescending(n=>n.Ssid==ssid).ThenByDescending(n=>n.SignalBars)){
+      if(!seen.Add(network.Ssid+"|"+network.SecuritySettings.NetworkAuthenticationType))continue;
+      bool active=ssid==network.Ssid;
+      bool secured=network.SecuritySettings.NetworkEncryptionType!=NetworkEncryptionType.None;
+      string description=(active?"Подключено · ":"")+(secured?"Защищено":"Открытая сеть")+" · "+Math.Min(100,25*network.SignalBars)+"%";
+      Row(network.Ssid,description,new[]{"\uE871","\uE872","\uE873","\uE874","\uE701"}[Math.Min(4,(int)network.SignalBars)],active,p=>{
+       if(active)ActionButton(p,"Отключиться",()=>{adapter.Disconnect();status.Text="Отключение…";app.Defer("Отключение Wi-Fi",800,()=>{if(Current(id))Refresh();},true);});
+       else{
+        ActionButton(p,secured?"Подключиться по сохранённому профилю":"Подключиться",()=>Connect(adapter,network,null));
+        if(secured)Password(p,adapter,network);
+       }
+      });
+     }
+    }
+    status.Text=seen.Count==0?"Сети не найдены. Обнови список.":"Доступно сетей · "+seen.Count;
+   }catch(UnauthorizedAccessException){if(Current(id))Location();}
+   catch(Exception){if(Current(id))status.Text="Не удалось получить сети. Проверь Wi-Fi и доступ к геолокации.";}
+  }
+  void Location(){
+   status.Text="Windows ограничила поиск сетей. Проверь доступ к геолокации для классических приложений.";
+   ActionButton(rows,"Параметры геолокации",()=>Settings("privacy-location"));
+  }
+  void Password(StackPanel panel,WiFiAdapter adapter,WiFiAvailableNetwork network){
+   Label(panel,"Пароль сети",12);
+   var input=password=Child(panel,new PasswordBox{Background=Paint("#15FFFFFF"),Foreground=Brushes.White,BorderBrush=Paint(app.Accent,.55),Padding=new Thickness(8),Margin=new Thickness(3),MaxLength=64});
+   var join=ActionButton(panel,"Подключиться",()=>{if(!app.demo)Connect(adapter,network,input);});
+   join.IsEnabled=false;input.PasswordChanged+=delegate{join.IsEnabled=input.SecurePassword.Length>0;};
+   input.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&join.IsEnabled){e.Handled=true;join.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
+  }
+  async void Connect(WiFiAdapter adapter,WiFiAvailableNetwork network,PasswordBox input){
+   if(busy)return;
+   int id=generation;busy=true;status.Text="Подключение…";
+   try{
+    var op=input==null?adapter.ConnectAsync(network,WiFiReconnectionKind.Automatic):
+     adapter.ConnectAsync(network,WiFiReconnectionKind.Automatic,new PasswordCredential{Password=input.Password});
+    if(input!=null)input.Clear();
+    var result=await Await(op);
+    if(!Current(id))return;
+    busy=false;
+    if(result.ConnectionStatus==WiFiConnectionStatus.Success)Refresh();
+    else status.Text=input==null?"Не удалось подключиться. Проверь пароль или параметры сети.":"Проверь пароль и повтори попытку.";
+   }catch(Exception){if(Current(id))status.Text="Подключение недоступно. Проверь параметры Wi-Fi.";}
+   finally{if(Current(id))busy=false;}
+  }
+  void StartDiscovery(int id){
+   try{
+    foreach(bool paired in new[]{true,false})foreach(string filter in new[]{
+     BluetoothDevice.GetDeviceSelectorFromPairingState(paired),BluetoothLEDevice.GetDeviceSelectorFromPairingState(paired)}){
+     var watcher=DeviceInformation.CreateWatcher(filter,new[]{Connected,Address},DeviceInformationKind.AssociationEndpoint);
+     watchers.Add(watcher);
+     watcher.Added+=(s,d)=>app.Post(()=>{if(Current(id)){found[d.Id]=d;Schedule(id);}});
+     watcher.Updated+=(s,d)=>app.Post(()=>{
+      DeviceInformation item;
+      if(Current(id)&&found.TryGetValue(d.Id,out item)){item.Update(d);Schedule(id);}
+     });
+     watcher.Removed+=(s,d)=>app.Post(()=>{if(Current(id)&&found.Remove(d.Id))Schedule(id);});
+     watcher.Start();
+    }
+    app.Defer("Поиск Bluetooth",15000,()=>{
+     if(!Current(id))return;
+     foreach(var w in watchers)try{w.Stop();}catch(InvalidOperationException){}
+     if(!busy&&expanded==null)RenderDevices(true);
+    },true);
+   }catch(Exception){status.Text="Поиск недоступен. Проверь Bluetooth в Windows.";}
+  }
+  void Schedule(int id){
+   app.Defer("Список Bluetooth",240,()=>{if(Current(id)&&!busy&&expanded==null)RenderDevices(false);});
+  }
+  static bool Online(DeviceInformation item){
+   object value;return item.Properties.TryGetValue(Connected,out value)&&true.Equals(value);
+  }
+  void RenderDevices(bool complete){
+   rows.Children.Clear();
+   var devices=found.Values.Where(d=>!String.IsNullOrWhiteSpace(d.Name)&&(d.Pairing.IsPaired||d.Pairing.CanPair))
+    .OrderByDescending(Online).ThenBy(d=>d.Name).ToList();
+   status.Text=complete?(devices.Count==0?"Устройства не найдены. Включи режим сопряжения.":"Найдено устройств · "+devices.Count):"Поиск устройств рядом…";
+   foreach(bool paired in new[]{true,false}){
+    var group=devices.Where(d=>d.Pairing.IsPaired==paired).ToList();
+    if(group.Count==0)continue;
+    Section(paired?"Мои устройства":"Рядом");
+    foreach(var d in group){
+     bool online=Online(d);
+     Row(d.Name,online?"Подключено":paired?"Сопряжено":"Готово к сопряжению","\uE702",online,p=>{
+      if(!paired)ActionButton(p,"Сопрячь",()=>Pair(d));
+      else{
+       object value;
+       if(d.Properties.TryGetValue(Address,out value)&&value is string)
+        AudioOptions(p,((string)value).Replace(":","").Replace("-",""),online);
+       ActionButton(p,"Управление в Windows  ›",()=>Settings("bluetooth"));
+      }
+     });
+    }
+   }
+  }
+  async void AudioOptions(StackPanel panel,string address,bool online){
+   int id=generation;
+   try{
+    string endpoint=await Task.Run(()=>AuraAudio.BluetoothOutput(address,null));
+    if(endpoint==null||!Current(id)||expanded!=panel)return;
+    var button=ActionButton(null,online?"Отключить звук Bluetooth":"Подключить",async ()=>{
+     if(busy||!Current(id))return;
+     busy=true;
+     try{
+      status.Text=online?"Отключение…":"Подключение…";
+      var result=await Task.Run(()=>AuraAudio.BluetoothOutput(address,!online));
+      if(!Current(id))return;
+      if(result==null){status.Text="Драйвер не поддерживает команду. Открой параметры Bluetooth.";return;}
+      await Task.Delay(1500);
+      if(Current(id)){busy=false;Refresh();}
+     }catch(Exception){if(Current(id))status.Text="Не удалось переключить устройство.";}
+     finally{if(Current(id))busy=false;}
+    });
+    panel.Children.Insert(0,button);
+    if(online){
+     var output=AuraAudio.Devices(false).FirstOrDefault(o=>o.Id==endpoint);
+     if(output!=null){
+      var use=ActionButton(panel,output.Current?"Используется для звука":"Вывести звук на устройство",()=>{AuraAudio.ChooseDevice(endpoint);Refresh();});
+      use.IsEnabled=!output.Current;
+     }
+    }
+    panel.BringIntoView();
+   }catch(Exception){if(Current(id))status.Text="Управление звуком недоступно.";}
+  }
+  async void Pair(DeviceInformation device){
+   if(busy)return;
+   busy=true;int id=generation;status.Text="Подтверди сопряжение в Windows…";
+   try{
+    var result=await Await(device.Pairing.PairAsync());
+    if(!Current(id))return;
+    busy=false;
+    if(result.Status==DevicePairingResultStatus.Paired||result.Status==DevicePairingResultStatus.AlreadyPaired)Refresh();
+    else status.Text="Сопряжение не завершено. Проверь устройство и попробуй снова.";
+   }catch(Exception){if(Current(id))status.Text="Не удалось выполнить сопряжение. Открой параметры Bluetooth.";}
+   finally{if(Current(id))busy=false;}
+  }
+ }
+}

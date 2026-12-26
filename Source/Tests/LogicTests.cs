@@ -8,6 +8,10 @@ internal static class LogicTests {
  }
  public static void Run(){
   var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
+  Check(AuraAudio.MatchesBluetooth("BTHENUM#DEV_AABBCCDDEEFF#","aabbccddeeff")&&
+   !AuraAudio.MatchesBluetooth("BTHENUM#DEV_AABBCCDDEEFF#","AABBCCDDEE00")&&
+   !AuraAudio.MatchesBluetooth("USB#AABBCCDDEEFF","AABBCCDDEEFF")&&
+   !AuraAudio.MatchesBluetooth("BTH#000000000000","000000000000"),"Bluetooth adapter identity");
   int wheel=0;
   Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
   Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");

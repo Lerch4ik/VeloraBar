@@ -55,12 +55,30 @@ internal sealed partial class Aura {
   HintButton(tile.button,tile.title+" · "+tile.status.Text+" · ПКМ — параметры Windows");
  }
  void QuickControls(FrameworkElement target){
-  var body=Card(target,"Быстрые настройки",392,null,head=>{
+  Button back=null,reload=null;
+  TextBlock caption=null;
+  var root=Card(target,"Быстрые настройки",392,null,head=>{
+   back=Mini(head,"\uE72B","Назад",()=>{});back.Width=30;back.Visibility=Visibility.Collapsed;
    var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=29;DockPanel.SetDock(close,Dock.Right);
-   Label(head,"Быстрые настройки",17,true);
+   reload=Mini(head,"\uE72C","Обновить список",()=>{});reload.Width=30;reload.Visibility=Visibility.Collapsed;DockPanel.SetDock(reload,Dock.Right);
+   caption=Label(head,"Быстрые настройки",17,true);
   });
-  if(body==null)return;
+  if(root==null)return;
   var host=card;
+  var body=Child(root,new StackPanel());
+  var page=Child(root,new StackPanel{Visibility=Visibility.Collapsed});
+  var picker=new ConnectionPicker(this,host,page);
+  Action leave=()=>{
+   picker.Stop();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
+   caption.Text="Быстрые настройки";body.Visibility=Visibility.Visible;
+  };
+  back.Click+=delegate{leave();};
+  host.Closed+=delegate{picker.Stop();};
+  host.PreviewKeyDown+=(s,e)=>{
+   if(e.Key!=System.Windows.Input.Key.Escape)return;
+   e.Handled=true;if(page.IsVisible)leave();else CloseCard();
+  };
+  reload.Click+=delegate{picker.Refresh();};
   var grid=Child(body,new UniformGrid{Columns=2});
   var titles=new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение"};
   var codes=new[]{"\uE701","\uE702","\uE709"};
@@ -80,7 +98,19 @@ internal sealed partial class Aura {
   for(int n=0;n<4;n++){
    int index=n;
    var tile=tiles[n]=new SwitchTile{title=titles[n],uri=urls[n]};
-   var b=tile.button=Child(grid,new Button{Height=78,Padding=new Thickness(12,9,12,9),HorizontalContentAlignment=HorizontalAlignment.Stretch});
+   var cell=Child(grid,new Grid());
+   var b=tile.button=Child(cell,new Button{Height=78,Padding=new Thickness(12,9,n<2?49:12,9),HorizontalContentAlignment=HorizontalAlignment.Stretch});
+   if(n<2){
+    var arrow=Mini(cell,"\uE76C",n==0?"Сети Wi-Fi":"Устройства Bluetooth",()=>{
+     if(pending)return;
+     body.Visibility=Visibility.Collapsed;
+     page.Visibility=back.Visibility=reload.Visibility=Visibility.Visible;
+     caption.Text=index==0?"Сети Wi-Fi":"Bluetooth";
+     picker.Show(index,tile);back.Focus();
+    });
+    arrow.Width=36;arrow.Height=66;arrow.HorizontalAlignment=HorizontalAlignment.Right;
+    arrow.Margin=new Thickness(0,0,9,0);arrow.Background=Paint("#FFFFFF",.06);
+   }
    var layout=new StackPanel();b.Content=layout;
    var top=Child(layout,new DockPanel());
    tile.dot=Child(top,new Border{CornerRadius=new CornerRadius(4),Width=7,Height=7,Margin=new Thickness(0,0,2,0)});
@@ -155,18 +185,33 @@ internal sealed partial class Aura {
   Device laptop;
   Action refreshPower=()=>{};
   if(devices.TryGetValue("computer",out laptop)){
-   var box=Child(body,new Border{Margin=new Thickness(3,0,3,8),Padding=new Thickness(8,9,8,7),CornerRadius=new CornerRadius(12),Background=Paint("#FFFFFF",.045)});
+   var tint=((SolidColorBrush)Paint(Accent)).Color;
+   var box=Child(body,new Border{Margin=new Thickness(3,0,3,8),Padding=new Thickness(8,10,8,8),CornerRadius=new CornerRadius(14),
+    BorderBrush=Paint(Accent,.14),BorderThickness=new Thickness(1),
+    Background=new LinearGradientBrush(Color.FromArgb(33,tint.R,tint.G,tint.B),Color.FromArgb(8,tint.R,tint.G,tint.B),28)});
    var power=new StackPanel();box.Child=power;
    var line=Child(power,new DockPanel{Margin=new Thickness(5,1,5,7)});
    var percent=Single(line,"",12,true);percent.Foreground=Paint(Accent);DockPanel.SetDock(percent,Dock.Right);
    Single(line,"Режим питания",13,true);
+   var rail=Child(power,new Border{Height=4,Background=Paint("#FFFFFF",.1),CornerRadius=new CornerRadius(2),Margin=new Thickness(5,2,5,8)});
+   var charge=new Border{Background=Paint(Accent),CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left};
+   rail.Child=charge;
+   int remaining=0;
+   rail.SizeChanged+=delegate{charge.Width=rail.ActualWidth*remaining/100d;};
    var modes=Child(power,new UniformGrid{Columns=3});
    int selected=1;
    refreshPower=()=>{
     if(!demo)selected=AuraSystemBattery.PowerMode();
     Device current;
     percent.Text=devices.TryGetValue("computer",out current)?current.Value+"%  ·  "+(current.Charging?"От сети":"От батареи"):"";
-    for(int i=0;i<3;i++)MarkChoice((Button)modes.Children[i],selected==i);
+    remaining=current==null?0:current.Value;
+    charge.Width=rail.ActualWidth*remaining/100d;
+    for(int i=0;i<3;i++){
+     var chip=(Button)modes.Children[i];
+     chip.Background=i==selected?Paint(Accent):Paint("#FFFFFF",.055);
+     chip.Foreground=i==selected?Brushes.Black:Paint("#E7E8F4");
+     chip.FontWeight=i==selected?FontWeights.SemiBold:FontWeights.Normal;
+    }
    };
    foreach(var title in new[]{"Экономия","Баланс","Максимум"}){
     int i=modes.Children.Count;
@@ -174,7 +219,13 @@ internal sealed partial class Aura {
      if(!demo&&!AuraSystemBattery.SelectMode(i)){system("powersleep");return;}
      selected=i;refreshPower();
     });
-    button.Padding=new Thickness(2);button.FontSize=12;
+    var face=new StackPanel();
+    button.Content=face;button.Tag=title;
+    string[] paths={"M 4,14 C -1,5 8,5 16,1 C 17,11 14,17 4,14 M 1,17 L 11,8","M 1,6 H 17 M 1,13 H 17 M 6,3 V 9 M 12,10 V 16","M 11,1 L 3,10 H 9 L 7,17 L 16,7 H 10 Z"};
+    var icon=Child(face,new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Width=18,Height=18,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+    icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=button});
+    Child(face,new TextBlock{Text=title,FontSize=12,Margin=new Thickness(0,4,0,0),TextAlignment=TextAlignment.Center});
+    button.Padding=new Thickness(2,7,2,7);button.HorizontalContentAlignment=HorizontalAlignment.Center;
     HintButton(button,new[]{"Экономия энергии","Сбалансированная работа","Максимальная производительность"}[i]);
    }
    refreshPower();

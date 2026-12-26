@@ -12,8 +12,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class UpdatePackage {
  // Internal build IDs keep portable restart and profile migration independent of public tags.
- internal const int Build=181;
- internal const string CurrentVersion="1.1.1";
+ internal const int Build=182;
+ internal const string CurrentVersion="1.1.2";
  internal const string Repo="Lerch4ik/VeloraBar";
  const int Limit=16*1024*1024;
  internal System.Version Version;
