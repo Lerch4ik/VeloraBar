@@ -131,6 +131,13 @@ internal sealed partial class Aura {
      Math.Abs(bar.Find<Border>("BatteryFill").Width-34.32)>.01)throw new InvalidDataException("Батарея ноутбука");
   devices.Remove("computer");bar.Battery();bar.w.UpdateLayout();
   if(bar.Find<Grid>("PowerBox").Visibility!=Visibility.Collapsed)throw new InvalidDataException("Батарея ПК");
+  foreach(int level in new[]{0,25,73,75,80,90,99,100,75}){
+   bar.ShowVolumeLevel(level);bar.w.UpdateLayout();
+   double trackWidth=bar.E("LevelTrack").ActualWidth;
+   if(trackWidth<=0||Math.Abs(bar.E("LevelFill").ActualWidth-trackWidth*level/100d)>0.51||bar.Txt("LevelText").Text!=level+"%")
+    throw new InvalidDataException("Шкала громкости "+level+"%");
+  }
+  bar.Show("VolumeHud",false);
   double? dateX=null;
   for(int second=0;second<60;second++){
    bar.ShowTime("12:34:"+second.ToString("00"),"28.12.2026");bar.w.UpdateLayout();

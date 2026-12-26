@@ -157,6 +157,12 @@ internal sealed partial class Aura {
   Defer("Значки",170,()=>{foreach(var bar in bars)bar.Time();});
  }
  sealed partial class Bar {
+  internal void ShowVolumeLevel(int percent){
+   percent=Math.Max(0,Math.Min(100,percent));
+   Txt("LevelText").Text=percent+"%";
+   E("LevelFill").Width=E("LevelTrack").Width*percent/100d;
+   Show("VolumeHud",true);
+  }
   void Click(string name,Action action){Btn(name).Click+=delegate{try{action();}catch(Exception e){Log(e);Error(e.Message);}};}
   ContextMenu PanelMenu(Point point){
    var menu=new ContextMenu{MinWidth=266};
@@ -251,7 +257,7 @@ internal sealed partial class Aura {
       int now=a.PlayerVolume(-1);if(now<0)return;
       v=a.PlayerVolume(Math.Max(0,Math.Min(100,now+steps)));if(v<0)return;
      }else v=AuraAudio.Adjust(steps);
-     Txt("LevelText").Text=v+"%";E("LevelFill").Width=1.1*v;Show("VolumeHud",true);
+     ShowVolumeLevel(v);
      a.Defer("Громкость "+key,850,()=>Show("VolumeHud",false),true);}catch{}
    };
    E("ScreenDrop").Drop+=(s,e)=>{

@@ -388,7 +388,7 @@
     <Border x:Name="VolumeHud" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource Surface}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="12,6" Margin="14,0" CornerRadius="13" IsHitTestVisible="False" BorderBrush="#45FFFFFF" BorderThickness="1">
       <StackPanel Orientation="Horizontal">
         <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Text="&#xE767;"/>
-        <Grid Width="80" Height="5" Margin="9,0">
+        <Grid x:Name="LevelTrack" Width="80" Height="5" Margin="9,0">
           <Border Background="#42FFFFFF" CornerRadius="3"/>
           <Border x:Name="LevelFill" Background="{DynamicResource Accent}" HorizontalAlignment="Left" CornerRadius="3"/>
         </Grid>
