@@ -26,10 +26,21 @@ internal sealed partial class Aura {
   }
  }
  void BatteryCard(FrameworkElement target){
+  var origin=bars.FirstOrDefault(b=>!b.closed&&b.w==Window.GetWindow(target));
   var box=Card(target,"Заряд устройств",384,null,head=>{
    var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=28;DockPanel.SetDock(close,Dock.Right);
    var settingsButton=Mini(head,"\uE713","Пороги уведомлений",()=>{CloseCard();Settings(5);});
    settingsButton.Width=28;DockPanel.SetDock(settingsButton,Dock.Right);
+   if(origin!=null&&!C.Widget(origin.primary,"Devices")){
+    var pin=Mini(head,"\uE718","Показывать заряд на панели",()=>{
+     C.options[Profile.WidgetKey(origin.primary,"Devices")]=true;
+     CloseCard();
+     if(draft!=null){Changed();RefreshPage();}else Save();
+     foreach(var bar in bars.Where(x=>!x.closed))bar.Style();
+     SetBadges();ScanDevices();
+    });
+    pin.Width=28;DockPanel.SetDock(pin,Dock.Right);
+   }
    Label(head,"Заряд устройств",17,true);
   });
   if(box==null)return;

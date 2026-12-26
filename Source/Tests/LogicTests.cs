@@ -24,12 +24,15 @@ internal static class LogicTests {
     for(int channel=0;channel<3;channel++)landscape[(row*120+col)*4+channel]=220;
   var contour=AuraRidge.Find(landscape,120,80,30,60);
   Check(contour!=null&&contour[60]==30&&Math.Abs(contour[15]-45)<=1,"mountain outline");
+  var ridgeAnchor=AuraRidge.Find(landscape,120,80,34,60);
+  Check(ridgeAnchor!=null&&ridgeAnchor[60]==34,"manual contour anchor");
   foreach(int pixels in new[]{1366,1920,2256,2560}){
    double ratio=pixels/1200.0;
    var box=AuraClockLayout.Pixels(-pixels,0,pixels,1080,120.4,245.9,360,200,ratio);
    Check(Math.Abs(box[1]-245.9*ratio)<=.5&&Math.Abs(box[0]+pixels-120.4*ratio)<=.5,"clock position");
   }
   Check(Aura.RecentWifi(TimeSpan.FromSeconds(10))&&!Aura.RecentWifi(TimeSpan.FromSeconds(31))&&!Aura.RecentWifi(TimeSpan.FromSeconds(-1)),"wifi report age");
+  Check(AuraDepth.Position(15.237)==15.24&&AuraDepth.Position(-1)==0&&AuraDepth.Position(110)==100,"clock precision");
   int wheel=0;
   Check(Profile.WheelSteps(ref wheel,60)==0&&Profile.WheelSteps(ref wheel,60)==1&&Profile.WheelSteps(ref wheel,-240)==-2&&wheel==0,"wheel notches");
   Check(Profile.SafeZones(Profile.Normal.Replace("Network","Network,Sound,PowerBox"))==Profile.Normal,"legacy quick group");
@@ -184,6 +187,7 @@ internal static class LogicTests {
   var cfg=new Profile("{}");
   foreach(int skin in Enumerable.Range(0,6)){
    cfg.options["Skin"]=skin;
+   Check(cfg.Widget(true,"Devices")&&cfg.Widget(false,"Devices"),"battery visible by default");
    foreach(bool main in new[]{true,false})foreach(var name in names.Concat(new[]{"Start","Apps"})){
     string key=Profile.WidgetKey(main,name);
     foreach(bool value in new[]{false,true}){

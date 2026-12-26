@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.8.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -178,6 +178,9 @@ internal sealed partial class Aura {
   try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged+=NetworkUpdated;}catch(Exception e){Log(e);}
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=NetworkForWeather;}catch(Exception e){Log(e);}
   WatchBatteries();StartMedia();ScanDevices();Weather();Report();
+  Defer("Проверка заряда после запуска",5500,()=>{
+   if(!devices.Keys.Any(k=>k!="computer")&&bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices")))ScanDevices();
+  },true);
   if(!demo&&!checking){
    try{CompleteUpdate();}catch(Exception e){Log(e);Error("VeloraBar обновлена. Проверь ярлык и автозапуск в настройках.");}
    Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});

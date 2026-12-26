@@ -14,7 +14,8 @@ using System.Windows.Markup;
 using System.Windows.Shapes;
 
 public class AuraDepthOptions {
-    public int Font=6, Color, Size=174, X=50, Y=16, Alpha=96, Softness=36, Fade=52;
+    public int Font=6, Color, Size=174, Alpha=96, Softness=36, Fade=52;
+    public double X=50,Y=16;
     public bool Hidden, Date=true, Heavy=true, Short;
     public int[] Ridge=new int[0]; // alternating x, y in thousandths
 }
@@ -29,6 +30,9 @@ public class AuraDepth {
     static readonly XmlSerializer Codec=new XmlSerializer(typeof(AuraDepthOptions));
     static int Limit(int x,int a,int b){return Math.Max(a,Math.Min(b,x));}
 
+    internal static double Position(double value){
+        return double.IsNaN(value)?0:Math.Round(Math.Max(0,Math.Min(100,value)),2);
+    }
     static AuraDepthOptions Load(string path){
         if(String.IsNullOrEmpty(path)) return active??new AuraDepthOptions();
         if(!File.Exists(path))return new AuraDepthOptions();
@@ -36,7 +40,7 @@ public class AuraDepth {
             if(file.Length>65536)throw new InvalidDataException();
             var o=(AuraDepthOptions)Codec.Deserialize(file);
             o.Font=Limit(o.Font,0,Fonts.Length-1); o.Color=Limit(o.Color,0,Colors.Length-1);
-            o.X=Limit(o.X,0,100); o.Y=Limit(o.Y,0,100);
+            o.X=Position(o.X); o.Y=Position(o.Y);
             o.Size=Limit(o.Size,35,300); o.Alpha=Limit(o.Alpha,15,100); o.Softness=Limit(o.Softness,0,100); o.Fade=Limit(o.Fade,0,100);
             if(o.Ridge==null || o.Ridge.Length>2002)o.Ridge=new int[0];
             return o;
@@ -328,7 +332,7 @@ public class AuraDepth {
         var values=new List<int>();
         foreach(var p in points){values.Add(p.Key);values.Add(p.Value);}
         return new AuraDepthOptions{Font=Get<ListBox>("Face").SelectedIndex,Color=Get<ListBox>("Tint").SelectedIndex,
-            X=Dial("Across"),Y=Dial("Down"),Size=Dial("SizeDial"),Alpha=Dial("Alpha"),Softness=Dial("Softness"),Fade=Dial("Fade"),
+            X=Position(Get<Slider>("Across").Value),Y=Position(Get<Slider>("Down").Value),Size=Dial("SizeDial"),Alpha=Dial("Alpha"),Softness=Dial("Softness"),Fade=Dial("Fade"),
             Heavy=On("Heavy"),Date=On("DateLine"),Short=On("ShortTime"),Ridge=values.ToArray()};
     }
     Rect digitArea;
@@ -336,7 +340,7 @@ public class AuraDepth {
     void Preview(){
         if(moving)return;
         foreach(var name in new[]{"Fade","Softness","SizeDial","Alpha","Across","Down"})
-            Get<TextBlock>(name+"Value").Text=Dial(name).ToString()+(name=="SizeDial"?"":" %");
+            Get<TextBlock>(name+"Value").Text=Get<Slider>(name).Value.ToString("0.##")+(name=="SizeDial"?"":" %");
 
         var o=Read(); Rect b;
         var text=Draw(o,out b);digitArea=b;
@@ -390,6 +394,11 @@ public class AuraDepth {
         for(int i=0;i<=w;i++){
             int a=ridge[Math.Max(0,i-1)],z=ridge[Math.Min(w-1,i)];
             points[i]=(int)Math.Round((a+z)*500.0/h);
+        }
+        // Preserve the exact user anchor after sampling between pixel centres.
+        if(seed.HasValue){
+            int x=Limit((int)Math.Round(seed.Value.X*1000/W),0,1000);
+            points[x]=Limit((int)Math.Round(seed.Value.Y*1000/H),0,1000);
         }
         Get<CheckBox>("Guide").IsChecked=true; Preview();
         Get<TextBlock>("Hint").Text="Другая граница? В режиме «Контур» зажми Shift и щёлкни по нужному краю для повторного поиска.";
@@ -625,8 +634,8 @@ public class AuraDepth {
             if(mode.SelectedIndex==1){Trace(pos,false);return;}
             moving=true;
             try{
-                if(W>origin.Width)Get<Slider>("Across").Value=Math.Round(100*(origin.X+pos.X-start.X)/(W-origin.Width));
-                if(H>origin.Height)Get<Slider>("Down").Value=Math.Round(100*(origin.Y+pos.Y-start.Y)/(H-origin.Height));
+                if(W>origin.Width)Get<Slider>("Across").Value=Position(100*(origin.X+pos.X-start.X)/(W-origin.Width));
+                if(H>origin.Height)Get<Slider>("Down").Value=Position(100*(origin.Y+pos.Y-start.Y)/(H-origin.Height));
             }finally{moving=false;}
             Preview();
         };
@@ -700,7 +709,14 @@ public static class AuraRidge {
             end=parent[i*h+end];
         }
         if(supported<w*.24)return null;
-        return path;
+        // Suppress isolated jumps over texture without flattening continuous slopes.
+        var clean=(int[])path.Clone();
+        for(int i=1;i<w-1;i++){
+            if(i==anchor)continue;
+            int lo=Math.Min(path[i-1],path[i+1]),hi=Math.Max(path[i-1],path[i+1]);
+            if(path[i]<lo-1||path[i]>hi+1)clean[i]=(lo+hi)/2;
+        }
+        return clean;
     }
 }
 

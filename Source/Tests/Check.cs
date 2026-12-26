@@ -191,6 +191,9 @@ internal sealed partial class Aura {
   devices["mouse"]=new Device{Key="mouse",Name="VXE R1 · приёмник",Source="USB",Value=9,Updated=lastScan};
   devices["gamepad"]=new Device{Key="gamepad",Name="GameSir",Source="2,4 ГГц",Value=62,Updated=lastScan};
   devices["buds"]=new Device{Key="buds",Name="Studio Buds",Source="Bluetooth LE",Value=87,Updated=lastScan};
+  SetBadges();bar.w.UpdateLayout();
+  if(bar.Btn("Devices").Visibility!=Visibility.Visible||bar.Txt("DeviceChargeText").Visibility!=Visibility.Visible||bar.Txt("DeviceChargeText").Text!="9%")
+   throw new InvalidDataException("Заряд до открытия окна устройств");
   BatteryCard(bar.Btn("Devices"));card.Show();card.UpdateLayout();
   if(deviceList.Children.Count!=4||card.ActualHeight>475||!Inspect<TextBlock>(card).Any(t=>t.Text.Contains("Низкий заряд")))
    throw new InvalidDataException("Список устройств");

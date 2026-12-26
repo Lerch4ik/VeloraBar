@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class Aura {
  static readonly string[] widgetNames={"Hub","Stats","PlayerCapsule","Weather","Start","Apps","Add","TrayArrow","Language","Network","Sound","PowerBox","Devices","Recycle","DesktopIcons","CalendarButton","Settings"};
- static readonly string[] widgetLabels={"Управление","Нагрузка","Музыка","Погода","Пуск","Приложения","Добавление","Трей","Раскладка","Сеть","Звук","Батарея ноутбука","Устройства","Корзина","Ярлыки","Часы","Настройки"};
+ static readonly string[] widgetLabels={"Управление","Нагрузка","Музыка","Погода","Пуск","Приложения","Добавление","Трей","Раскладка","Сеть","Звук","Батарея ноутбука","Заряд устройств","Корзина","Ярлыки","Часы","Настройки"};
  int page;string screen="main",block="Center";
  StackPanel content,nav;
  WrapPanel displayList;

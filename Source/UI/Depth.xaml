@@ -233,12 +233,12 @@
               <TextBlock Name="AcrossValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
               <TextBlock Text="По горизонтали"/>
             </DockPanel>
-            <Slider Name="Across" AutomationProperties.Name="По горизонтали" Minimum="0" Maximum="100"/>
+            <Slider Name="Across" TickFrequency="0.01" SmallChange="0.05" AutomationProperties.Name="По горизонтали" Minimum="0" Maximum="100"/>
             <DockPanel>
               <TextBlock Name="DownValue" DockPanel.Dock="Right" Foreground="#C0BBFF"/>
               <TextBlock Text="По вертикали"/>
             </DockPanel>
-            <Slider Name="Down" AutomationProperties.Name="По вертикали" Minimum="0" Maximum="100"/>
+            <Slider Name="Down" TickFrequency="0.01" SmallChange="0.05" AutomationProperties.Name="По вертикали" Minimum="0" Maximum="100"/>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>

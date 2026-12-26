@@ -310,7 +310,8 @@ internal sealed partial class Aura {
   }
   if(toast!=null&&(game||!p.On("LowAlerts")))toast.Close();
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
-  if(deviceList!=null||deviceEvent||(!game&&(C.On("LowAlerts")||C.On("SeeDevices")||C.On("ExtDevices")||C.Rule("Info")))){
+  bool badgeVisible=bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices"));
+  if(deviceList!=null||deviceEvent||badgeVisible||(!game&&(C.On("LowAlerts")||C.Rule("Info")))){
    deviceEvent=false;scanning=true;scanFailed=false;ScanStatus();
    Defer("Ожидание устройств",8000,()=>{
     if(!scanning)return;
@@ -357,6 +358,7 @@ internal sealed partial class Aura {
   var badge=devices.Values.OrderBy(x=>x.Key=="computer"?1:0).ThenBy(x=>x.Value).FirstOrDefault();
   charge=badge==null?"—":badge.Value+"%";
   foreach(var b in bars){
+   if(b.closed)continue;
    b.Txt("Temperature").Text=temperature;
    b.Btn("Weather").ToolTip=WeatherLabel()+(temperature=="—"?"":"   ·   "+temperature)+(weatherStatus==""?"":"\r\n"+weatherStatus);
    bool duplicate=badge!=null&&badge.Key=="computer"&&(b.Find<Grid>("PowerBox").Visibility==Visibility.Visible||windowsPanel);
