@@ -17,6 +17,7 @@ internal sealed partial class Aura {
  ScrollViewer view;
  TextBlock pageTitle,scope;
  TextBox search;
+ Action refreshLoginStatus;
  bool enableRun,separateSettings;
  readonly List<Map> importedPins=new List<Map>();
  void ImportTaskbarPins(){
@@ -68,6 +69,7 @@ internal sealed partial class Aura {
    p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
+   if(refreshLoginStatus!=null)refreshLoginStatus();
    if(importedPins.Count>0&&!checking&&!demo)StartChanged(false);
    importedPins.Clear();
    if(!p.On("RecentApps"))ClearRecent();
@@ -87,7 +89,7 @@ internal sealed partial class Aura {
    Defer("Видимость настроек",1,UpdateActive,true);
   };
   w.Closed+=delegate{
-   importedPins.Clear();wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
+   refreshLoginStatus=null;importedPins.Clear();wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
    ApplySettings();
   };
   Navigate(section,initial);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
@@ -165,7 +167,7 @@ internal sealed partial class Aura {
  void Page(int i){
   if(settings==null)return;
   if(i!=page)part=0;
-  wallInfo=null;emptySearch=false;page=i;editing=i==0&&part==2&&settings.WindowState!=WindowState.Minimized;displayList=null;
+  refreshLoginStatus=null;wallInfo=null;emptySearch=false;page=i;editing=i==0&&part==2&&settings.WindowState!=WindowState.Minimized;displayList=null;
   pageTitle.Text=pages[i];groups.Children.Clear();view.ScrollToTop();BuildTabs();
   scope.Text=demo?"Демо · профиль не записывается":editing&&part==2?"Перетаскивай виджеты прямо на панели.":"«Готово» сохранит изменения   ·   Ctrl + S";
   foreach(var b in bars)b.Style();
@@ -401,6 +403,7 @@ internal sealed partial class Aura {
        enableRun!=Startup?"Нажми «Готово», чтобы применить изменение.":enableRun?"Автозапуск включён для этой копии.":"Автозапуск этой копии выключен.";
      };
      refreshLogin();login.Click+=delegate{refreshLogin();};
+     refreshLoginStatus=refreshLogin;
      Hint((Installed?"Установленная":"Переносная")+" версия "+UpdatePackage.CurrentVersion+"  ·  "+Exe);
      ActionButton(content,"Открыть папку этой версии",()=>Open("explorer.exe","/select,\""+Exe+"\""));
      if(!Installed)Hint("После обновления запускай VeloraBar из меню «Пуск». Исходная папка ZIP сохраняет прежнюю версию.");
@@ -410,6 +413,7 @@ internal sealed partial class Aura {
     Toggle("Учитывать панель при перемещении окон","WindowSnap");
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");
     Heading("Диагностика",1);
+    if(!demo)Hint("Последний автозапуск · "+LastLogin());
     Hint("Клавиша Win · "+(winTap==null?"управляет Windows":winTap.Status));
     Label(content,"Панели и переключение окон · "+UpdatePackage.CurrentVersion,15,true);
     Hint("Здесь видны последние действия с окнами за этот запуск. Можно выделить и скопировать текст.");

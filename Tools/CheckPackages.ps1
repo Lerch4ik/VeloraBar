@@ -54,9 +54,9 @@ function Test-Runtime([string] $folder) {
     Write-Host "PASS: $($hashes.Count) matching runtime files and self-check in $folder"
 }
 
-function Invoke-SilentSetup([string] $file) {
+function Invoke-SilentSetup([string] $file, [string] $arguments = '/S') {
     # -Wait includes the temporary process launched by the NSIS uninstaller.
-    $process = Start-Process -FilePath $file -ArgumentList '/S' -WorkingDirectory $root -Wait -PassThru
+    $process = Start-Process -FilePath $file -ArgumentList $arguments -WorkingDirectory $root -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "Setup failed: $file ($($process.ExitCode))" }
 }
 
@@ -80,9 +80,16 @@ function Assert-OriginalShortcut([string] $expectedHash) {
     }
 }
 
-function Test-Installation([string] $expectedShortcut, [string] $originalHash = '') {
+function Test-Installation([string] $expectedShortcut, [string] $originalHash = '', [bool] $custom = $false) {
     try {
-        Invoke-SilentSetup $setup
+        if ($custom) {
+            Invoke-SilentSetup $setup "/S /D=$install"
+            if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Custom path ignored.' }
+            Invoke-SilentSetup $setup
+            if (Test-Path -LiteralPath $defaultInstall) { throw 'Setup forgot custom path.' }
+        } else {
+            Invoke-SilentSetup $setup
+        }
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'Missing uninstaller.' }
         if ($originalHash) { Assert-OriginalShortcut $originalHash }
         if (-not (Test-Path -LiteralPath $expectedShortcut -PathType Leaf)) { throw "Missing $expectedShortcut" }
@@ -105,6 +112,8 @@ function Test-Installation([string] $expectedShortcut, [string] $originalHash = 
 
 Assert-CleanMachine
 $shell = New-Object -ComObject WScript.Shell
+python "$PSScriptRoot\CheckWizard.py" $setup $install
+if ($LASTEXITCODE -ne 0) { throw 'Installer GUI check failed.' }
 Test-Installation $shortcut
 Assert-CleanMachine
 Write-Host 'PASS: silent uninstall removed application files, Start shortcut and uninstall registration'
@@ -125,4 +134,11 @@ try {
 }
 Assert-CleanMachine
 Write-Host 'PASS: an unrelated shortcut survived installation and removal of the alternate shortcut'
+$defaultInstall = $install
+$install = Join-Path $env:RUNNER_TEMP ("Панель задач " + [guid]::NewGuid().ToString("N"))
+$uninstaller = Join-Path $install 'Uninstall.exe'
+Assert-CleanMachine
+Test-Installation $shortcut '' $true
+Assert-CleanMachine
+Write-Host 'PASS: custom Unicode path, reinstall to remembered location, runtime and uninstall'
 exit 0

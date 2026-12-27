@@ -1,12 +1,12 @@
-Unicode true
+﻿Unicode true
 RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "Win\COM.nsh"
-!define VERSION "1.1.13"
-VIProductVersion "1.1.13.0"
+!define VERSION "1.1.14"
+VIProductVersion "1.1.14.0"
 VIAddVersionKey "ProductName" "VeloraBar"
 VIAddVersionKey "FileDescription" "VeloraBar Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -19,6 +19,7 @@ VIAddVersionKey "LegalCopyright" "VeloraBar"
 Name "VeloraBar"
 OutFile "..\dist\VeloraBar-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VeloraBar\Installed"
+InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
 BrandingText "VeloraBar  ${VERSION}"
 Var ParentPID
@@ -26,6 +27,10 @@ Var ParentPID
 !define MUI_WELCOMEPAGE_TEXT "Панель задач для Windows 11 x64.$\r$\n$\r$\nПриложение установится для текущего пользователя. В меню «Пуск» появится ярлык VeloraBar.$\r$\n$\r$\nПеред установкой закрой предыдущую версию. Если используешь переносную копию, отключи её автозапуск."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateDirectory
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Выбери пустую папку с правом записи. Следующие обновления установятся в неё автоматически. Для переноса уже установленной версии сначала удали её через параметры Windows."
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\VeloraBar.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустить VeloraBar"
@@ -61,12 +66,47 @@ Function SkipOnUpdate
   Abort
 FunctionEnd
 
+Function ValidateDirectory
+  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} ${FileExists} "$0\Uninstall.exe"
+  ${AndIf} $0 != $INSTDIR
+    MessageBox MB_ICONSTOP "VeloraBar уже установлена в $0. Чтобы сменить папку, сначала удали программу через параметры Windows. Настройки сохранятся." /SD IDOK
+    Abort
+  ${EndIf}
+  StrLen $1 $INSTDIR
+  ${If} $1 > 225
+    MessageBox MB_ICONSTOP "Выбери более короткий путь к папке." /SD IDOK
+    Abort
+  ${EndIf}
+  ${If} $0 != $INSTDIR
+    FindFirst $1 $2 "$INSTDIR\*.*"
+    ${DoWhile} $2 != ""
+      ${If} $2 != "."
+      ${AndIf} $2 != ".."
+        FindClose $1
+        MessageBox MB_ICONSTOP "Выбери пустую папку для VeloraBar, чтобы сохранить существующие файлы." /SD IDOK
+        Abort
+      ${EndIf}
+      FindNext $1 $2
+    ${Loop}
+    FindClose $1
+  ${EndIf}
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  GetTempFileName $1 "$INSTDIR"
+  ${If} ${Errors}
+    MessageBox MB_ICONSTOP "Нет доступа для записи. Выбери другую папку." /SD IDOK
+    Abort
+  ${EndIf}
+  Delete "$1"
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Нужна Windows 11 x64." /SD IDOK
     Abort
   ${EndIf}
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\VeloraBar\Installed"
   ${GetParameters} $0
   ${GetOptions} $0 "/UPDATE=" $ParentPID
   ${If} ${Errors}
@@ -104,6 +144,7 @@ FunctionEnd
 
 Section
   SetShellVarContext current
+  Call ValidateDirectory
   !insertmacro CheckClosed "$INSTDIR\VeloraBar.exe"
   !insertmacro CheckClosed "$INSTDIR\System\VeloraGuard.exe"
   SetOutPath "$INSTDIR"

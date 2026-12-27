@@ -277,6 +277,9 @@ internal sealed partial class Aura {
   if(!File.Exists(ResourceFile("VeloraGuard.exe")))throw new FileNotFoundException("VeloraGuard.exe");
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var host=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  CheckLogin();
+  if(File.Exists(Path.Combine(Dir,"Uninstall.exe"))&&!Installed&&Environment.GetEnvironmentVariable("VELORA_PACKAGE_RUNNER")=="github-hosted")
+   throw new InvalidDataException("Custom installed path treated as portable");
   host.CheckArtwork();
   host.CheckPanelProfile();
   host.CheckPortableLinks();

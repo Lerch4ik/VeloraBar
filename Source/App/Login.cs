@@ -50,17 +50,67 @@ internal sealed partial class Aura {
   if(command.Length>260)throw new IOException("Слишком длинный путь для автозапуска.");
   key.SetValue(name,command);
  }
- async Task WaitForDesktop(){
-  IntPtr previous=IntPtr.Zero;
-  for(int n=0;n<360&&!ending;n++){
-   var bar=AuraShell.Taskbar();
-   if(bar!=IntPtr.Zero&&(!loginLaunch||bar==previous)){
-    foreach(var display in AuraDesk.Displays())
-     if((display.Flags&1)!=0&&display.Right>display.Left&&display.Bottom>display.Top)return;
+ static readonly string LoginRecord=Path.Combine(Profile.Home,"last-login.txt");
+ static void RecordLogin(string status){
+  try{
+   Directory.CreateDirectory(Profile.Home);
+   File.WriteAllText(LoginRecord,DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss")+" · "+UpdatePackage.CurrentVersion+
+    (Installed?" · установка":" · ZIP")+" · "+status);
+  }catch(Exception e){Log(e);}
+ }
+ static string LastLogin(){
+  try{if(File.Exists(LoginRecord))return File.ReadAllText(LoginRecord);}
+  catch(IOException){}catch(UnauthorizedAccessException){}
+  return "Запуск при входе пока не зарегистрирован в журнале.";
+ }
+ sealed class DesktopProbe {
+  IntPtr bar;
+  AuraDesk.Display prior;
+  int consecutive;
+  internal bool Accept(IntPtr current,AuraDesk.Display display,bool login){
+   if(current==IntPtr.Zero||(display.Flags&1)==0||display.Right<=display.Left||display.Bottom<=display.Top||
+      display.WorkRight<=display.WorkLeft||display.WorkBottom<=display.WorkTop){
+    consecutive=0;return false;
    }
-   previous=bar;
+   if(current!=bar||!display.Equals(prior))consecutive=0;
+   bar=current;prior=display;
+   return ++consecutive>=(login?4:1);
+  }
+ }
+ void ConfirmLogin(){
+  if(ending)return;
+  if(bars.Exists(b=>b.primary&&!b.closed&&b.Positioned)){
+   RecordLogin("Запуск выполнен");return;
+  }
+  if(life.ElapsedMilliseconds<180000)Defer("Состояние автозапуска",700,ConfirmLogin);
+  else RecordLogin("Панель не получила место на экране");
+ }
+ static bool PlacementRetry(bool login,long elapsed){
+  return login&&elapsed>=0&&elapsed<15000;
+ }
+ async Task<AuraDesk.Display> WaitForDesktop(){
+  var probe=new DesktopProbe();
+  var timer=System.Diagnostics.Stopwatch.StartNew();
+  bool restored=false;
+  while(!ending&&timer.ElapsedMilliseconds<90000){
+   var bar=AuraShell.Taskbar();
+   var display=System.Linq.Enumerable.FirstOrDefault(AuraDesk.Displays(),x=>(x.Flags&1)!=0);
+   if(probe.Accept(bar,display,loginLaunch)){
+    // Restoration can restart Explorer or change the work area. Sample again
+    // afterwards, and use the exact validated screen when creating the bar.
+    if(restored)return display;
+    try{
+     if(RestorePrevious()){
+      restored=true;
+      if(!loginLaunch&&bar==AuraShell.Taskbar())return display;
+     }
+    }catch(IOException ex){
+     if(!loginLaunch||(ex.HResult&65535)!=32&&(ex.HResult&65535)!=33)throw;
+    }
+   }
    await Task.Delay(250);
   }
-  if(!ending)throw new IOException("Проводник Windows не подготовил панель задач или основной экран за 90 секунд.");
+  if(ending)return new AuraDesk.Display();
+  throw new IOException("Проводник Windows не подготовил панель задач или основной экран за 90 секунд.");
  }
 }

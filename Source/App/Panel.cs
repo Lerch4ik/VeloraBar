@@ -346,14 +346,29 @@ internal sealed partial class Aura {
    if(AuraDesk.RepairEdge(h,d.Left,d.Right,d.Bottom,placedHeight)&&a.peek!=null&&a.peek.Owner==w)
     a.peek.Reposition();
   }
+  internal bool RegisterArea(){
+   if(!registered)registered=AuraShell.Taskbar()!=IntPtr.Zero&&AuraShell.Register(h,AppBar);
+   return registered;
+  }
+  internal bool Positioned{get{return registered&&reserved>0&&placementFailure<0;}}
+  long placementFailure=-1;
   internal void Position(){
+   if(closed)return;
+   try{PlacePanel();placementFailure=-1;}
+   catch(IOException){
+    if(placementFailure<0)placementFailure=a.life.ElapsedMilliseconds;
+    if(!PlacementRetry(a.loginLaunch,a.life.ElapsedMilliseconds-placementFailure))throw;
+    ReleaseArea();
+    a.Defer("Повтор размещения "+key,500,()=>{if(!closed&&placementFailure>=0)a.Displays();});
+   }
+  }
+  void PlacePanel(){
    if(closed)return;
    double dpi=scale;
    int size=(int)Math.Round((height+gap)*dpi),cap=(int)Math.Round(20*dpi);
    int top=d.Bottom-size,left=d.Left,width=d.Right-left;
    if(a.armed){
-    if(!registered)registered=AuraShell.Register(h,AppBar);
-    if(!registered)throw new IOException("Windows не зарезервировала место для панели.");
+    if(!RegisterArea())throw new IOException("Windows не зарезервировала место для панели.");
     if(!primary&&a.Replacing)AuraShell.Secondary(h,c.On("ExtHideNative"));
     int reserve=c.On("AutoHide",false)?2:size;
     bool atEdge=placedAtEdge=OwnEdge;
