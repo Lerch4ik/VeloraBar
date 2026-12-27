@@ -161,6 +161,8 @@ internal sealed partial class Aura {
     }
     Quit();
    }catch(Exception e){
+    // A withdrawn or replaced asset must be checked again before retry.
+    if(stage=="загрузка")available=null;
     Log(new Exception("Обновление VeloraBar · "+stage,e));
     if(!ending&&settings==owner){
      status.Text=UpdateError(e,stage);

@@ -116,6 +116,22 @@ Assert-CleanMachine
 $shell = New-Object -ComObject WScript.Shell
 python "$PSScriptRoot\CheckWizard.py" $setup $install
 if ($LASTEXITCODE -ne 0) { throw 'Installer GUI check failed.' }
+# Simulate a previous default installation with no registry entry.
+# Check the path selected by the interactive wizard without running that copy.
+$legacy = Join-Path $install 'Installed'
+New-Item -ItemType Directory -Path $install | Out-Null
+try {
+    New-Item -ItemType Directory -Path "$legacy\System" -Force | Out-Null
+    Copy-Item "$bin\VeloraBar.exe" $legacy
+    Copy-Item "$bin\System\VeloraGuard.exe" "$legacy\System"
+    New-Item -ItemType File -Path "$legacy\Uninstall.exe" | Out-Null
+    python "$PSScriptRoot\CheckWizard.py" $setup $legacy existing
+    if ($LASTEXITCODE -ne 0) { throw 'Legacy installation was not detected.' }
+    Write-Host 'PASS: existing legacy installation found without a registry entry'
+} finally {
+    Remove-Item -LiteralPath $install -Recurse -Force
+}
+Assert-CleanMachine
 Test-Installation $shortcut
 Assert-CleanMachine
 Write-Host 'PASS: silent uninstall removed application files, Start shortcut and uninstall registration'

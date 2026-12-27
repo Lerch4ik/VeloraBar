@@ -22,6 +22,8 @@ internal sealed partial class Aura {
    throw new InvalidDataException("Duplicate lookup or wrong interval");
   probe.p.options["AutoUpdates"]=false;probe.ScheduleUpdates();
   if(probe.jobs.ContainsKey(UpdateJob))throw new InvalidDataException("Update timer still scheduled");
+  pendingLookup.SetResult(release);
+  if(probe.available!=null)throw new InvalidDataException("Disabled check changed update state");
   probe.p.ResetAppearance();
   if(probe.p.On("AutoUpdates"))throw new InvalidDataException("Appearance changed update policy");
   probe.p.options["AutoUpdates"]=true;

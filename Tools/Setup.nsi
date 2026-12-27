@@ -19,7 +19,6 @@ VIAddVersionKey "LegalCopyright" "VeloraBar"
 Name "VeloraBar"
 OutFile "..\dist\VeloraBar-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VeloraBar"
-InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
 BrandingText "VeloraBar  ${VERSION}"
 Var ParentPID
@@ -82,7 +81,10 @@ Function DetectInstallation
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   ${If} $0 != ""
   ${AndIf} ${FileExists} "$0\Uninstall.exe"
-    StrCpy $ExistingDir $0
+    ${If} ${FileExists} "$0\VeloraBar.exe"
+    ${OrIf} ${FileExists} "$0\System\VeloraGuard.exe"
+      StrCpy $ExistingDir $0
+    ${EndIf}
   ${EndIf}
   !insertmacro DetectInstallation "$LOCALAPPDATA\Programs\VeloraBar"
   !insertmacro DetectInstallation "$LOCALAPPDATA\Programs\VeloraBar\Installed"
