@@ -115,7 +115,7 @@ public static class AuraBatteryHid {
   return result;
  }
  public static bool IsVxe(string id){
-  return System.Text.RegularExpressions.Regex.IsMatch(id,@"^hid\\vid_(3554&pid_f58[acf]|373b&pid_1085)(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  return System.Text.RegularExpressions.Regex.IsMatch(id,@"^(?:hid|usb)\\vid_(3554&pid_f58[acf]|373b&pid_1085)(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
  }
  static Reading Vxe(string path,string id) {
   var result=new Reading{Name=(id.Contains("pid_f58a") || id.Contains("pid_1085"))?"VXE R1 · приёмник":"VXE R1 · кабель",Id=id,Source="VXE USB HID (experimental)"};

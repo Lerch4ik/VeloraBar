@@ -19,6 +19,10 @@ internal sealed partial class Aura {
   check(RemoteAddress(null,"BluetoothLE#BluetoothLE01:23:45:67:89:00-aa:bb:cc:dd:ee:01")==mac,"адрес наушников");
   model.ApplyWindowsReadings(stored);
   check(model.devices.Count==0,"запомненное сопряжение до подключения");
+  int initial=model.batteryRevision;
+  model.EndpointChanged(classic.Id,null);
+  check(!model.ApplyConnections(initial,false,new List<Accessory>{classic})&&model.accessories.Count==0,
+   "отключение раньше первого результата сканирования");
   model.EndpointChanged(classic.Id,classic);model.EndpointChanged(le.Id,le);
   model.ApplyWindowsReadings(stored);model.DrawDevices();model.SetBadges();
   check(rows()==1&&panel.Txt("DeviceChargeText").Text=="7%","заряд подключённой гарнитуры");

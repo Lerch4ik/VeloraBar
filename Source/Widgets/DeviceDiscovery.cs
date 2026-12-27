@@ -62,14 +62,26 @@ internal sealed partial class Aura {
   return true;
  }
  void EndpointChanged(string id,Accessory next){
-  if(!UpdateEndpoint(id,next))return;
-  DrawDevices();SetBadges();DeviceChanged();
+  if(UpdateEndpoint(id,next)){
+   DrawDevices();SetBadges();DeviceChanged();
+  }else if(next==null){
+   // A removal can arrive while the first enumeration is still in flight.
+   // Invalidate that snapshot even if no Added callback has run yet.
+   batteryRevision++;DeviceChanged();
+  }
  }
  void WatchBatteries(){
   if(demo||ending||checking)return;
   StopWatchingBatteries();
-  foreach(bool ble in new[]{true,false})try{
-   var watch=DeviceInformation.CreateWatcher(ConnectedSelector(ble),endpointProperties,DeviceInformationKind.AssociationEndpoint);
+  int generation=++watcherGeneration;
+  foreach(bool ble in new[]{true,false})StartBatteryWatcher(ble,generation);
+ }
+ int watcherGeneration;
+ void StartBatteryWatcher(bool ble,int generation){
+  if(ending)return;
+  DeviceWatcher watch=null;
+  try{
+   watch=DeviceInformation.CreateWatcher(ConnectedSelector(ble),endpointProperties,DeviceInformationKind.AssociationEndpoint);
    batteryWatchers.Add(watch);
    watch.Added+=(s,d)=>Post(()=>{
     if(ending||!batteryWatchers.Contains(watch))return;
@@ -94,11 +106,15 @@ internal sealed partial class Aura {
     if(!ending&&batteryWatchers.Contains(watch))EndpointChanged(d.Id,null);
    });
    watch.Stopped+=(s,e)=>Post(()=>{
-    if(!ending&&batteryWatchers.Contains(watch)&&watch.Status==DeviceWatcherStatus.Aborted)
-     Defer("Перезапуск Bluetooth",3000,WatchBatteries,true);
+    if(ending||watch.Status!=DeviceWatcherStatus.Aborted||!batteryWatchers.Remove(watch))return;
+    // Do not tear down the other transport while its watcher is healthy.
+    DeviceChanged();
+    Defer(ble?"Перезапуск BLE":"Перезапуск Bluetooth",30000,()=>{
+     if(!ending&&generation==watcherGeneration)StartBatteryWatcher(ble,generation);
+    },true);
    });
    watch.Start();
-  }catch(Exception e){Log(e);}
+  }catch(Exception e){batteryWatchers.Remove(watch);Log(e);}
  }
  void StopWatchingBatteries(){
   foreach(var watcher in batteryWatchers)try{

@@ -245,7 +245,7 @@ internal sealed partial class Aura {
     if(!r.Percent.HasValue||String.IsNullOrEmpty(r.Id))continue;
     if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100||r.Id.IndexOf("vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase)>=0)continue;
     // A plugged-in receiver can outlive the wireless mouse.
-    if(AuraBatteryHid.IsVxe(r.Id)||r.Id.StartsWith(@"USB\",StringComparison.OrdinalIgnoreCase)&&AuraBatteryHid.IsVxe(@"hid\"+r.Id.Substring(4)))continue;
+    if(AuraBatteryHid.IsVxe(r.Id))continue;
     Reading(r.Id,r.Name,r.Percent,r.Charging,"Windows",r.Kind,r.Link,BatteryProvider.Windows);
    }
   });
@@ -299,13 +299,14 @@ internal sealed partial class Aura {
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
   bool badgeVisible=bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices"));
   if(deviceList!=null||deviceEvent||badgeVisible||(!game&&(C.On("LowAlerts")||C.Rule("Info")))){
+   bool verifyConnections=deviceEvent||deviceList!=null||accessories.Count>0||batteryWatchers.Count<2;
    deviceEvent=false;scanning=true;scanFailed=false;ScanStatus();
    Defer("Ожидание устройств",8000,()=>{
     if(!scanning)return;
     scanning=false;scanFailed=true;ScanStatus();DrawDevices();
     if(pendingScan){pendingScan=false;Defer("Отложенный поиск",150,ScanDevices,true);}
    },true);
-   if(!demo&&(deviceList!=null||accessories.Count>0))Sensor("Bluetooth",RefreshConnections);
+   if(!demo&&verifyConnections)Sensor("Bluetooth",RefreshConnections);
    int revision=batteryRevision;
    Sensor("Gamepad",async ()=>{
     var pads=await Task.Run(()=>ControllerBattery.Scan());
