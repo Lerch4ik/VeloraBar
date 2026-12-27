@@ -69,6 +69,7 @@ internal sealed partial class Aura {
    p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
+   if(!demo&&!checking&&old.On("AutoUpdates")!=p.On("AutoUpdates"))ScheduleUpdates();
    if(refreshLoginStatus!=null)refreshLoginStatus();
    if(importedPins.Count>0&&!checking&&!demo)StartChanged(false);
    importedPins.Clear();
@@ -409,6 +410,8 @@ internal sealed partial class Aura {
      if(!Installed)Hint("После обновления запускай VeloraBar из меню «Пуск». Исходная папка ZIP сохраняет прежнюю версию.");
      ActionButton(content,"Автозагрузка в Windows",()=>Open("ms-settings:startupapps"));
     }
+    Toggle("Проверять обновления каждые 10 минут","AutoUpdates");
+    Hint("При выходе новой версии появится уведомление. Установка начнётся только после нажатия «Обновиться».");
     Toggle("Экономия ресурсов · без анимаций и индикатора","Economy",false);
     Toggle("Учитывать панель при перемещении окон","WindowSnap");
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");

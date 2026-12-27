@@ -83,7 +83,7 @@ internal sealed class Profile {
  static bool LocalOption(string key){
   switch(key){
    case "City":case "RecentApps":case "StartSync":case "AutoArt":
-   case "AuraStart":case "WinLauncher":case "LowAlerts":return true;
+   case "AuraStart":case "WinLauncher":case "LowAlerts":case "AutoUpdates":return true;
   }
   return false;
  }

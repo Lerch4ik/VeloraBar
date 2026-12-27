@@ -284,6 +284,7 @@ internal sealed partial class Aura {
   host.CheckPanelProfile();
   host.CheckPortableLinks();
   host.CheckUpdatePackages();
+  host.CheckNotices();
   host.CheckStartSync();
   host.CheckShell();
   host.CheckMediaControls();

@@ -47,6 +47,7 @@ def controls(root):
 
 process = subprocess.Popen([sys.argv[1]])
 try:
+    expected = "Найдена установленная VeloraBar" if len(sys.argv) > 3 else "Выбери пустую папку"
     advanced = False
     last = ""
     for _ in range(120):
@@ -56,7 +57,7 @@ try:
             if not advanced and "Установка VeloraBar" in last and "Панель задач для Windows 11" in last:
                 ui.PostMessageW(root, 0x111, 1, 0)
                 advanced = True
-            elif advanced and "Выбери пустую папку" in last and sys.argv[2] in last:
+            elif advanced and expected in last and sys.argv[2] in last:
                 print("PASS: Russian welcome page and directory picker in the built installer")
                 sys.exit(0)
     raise RuntimeError("Unexpected NSIS pages " + ascii(last))

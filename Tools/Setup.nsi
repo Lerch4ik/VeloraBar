@@ -5,8 +5,8 @@ RequestExecutionLevel user
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "Win\COM.nsh"
-!define VERSION "1.1.14"
-VIProductVersion "1.1.14.0"
+!define VERSION "1.1.15"
+VIProductVersion "1.1.15.0"
 VIAddVersionKey "ProductName" "VeloraBar"
 VIAddVersionKey "FileDescription" "VeloraBar Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -18,18 +18,20 @@ VIAddVersionKey "LegalCopyright" "VeloraBar"
 !define MUI_UNICON "..\Source\Assets\VeloraBar.ico"
 Name "VeloraBar"
 OutFile "..\dist\VeloraBar-Setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\VeloraBar\Installed"
+InstallDir "$LOCALAPPDATA\Programs\VeloraBar"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
 BrandingText "VeloraBar  ${VERSION}"
 Var ParentPID
+Var ExistingDir
+Var DirectoryHelp
 !define MUI_WELCOMEPAGE_TITLE "Установка VeloraBar"
 !define MUI_WELCOMEPAGE_TEXT "Панель задач для Windows 11 x64.$\r$\n$\r$\nПриложение установится для текущего пользователя. В меню «Пуск» появится ярлык VeloraBar.$\r$\n$\r$\nПеред установкой закрой предыдущую версию. Если используешь переносную копию, отключи её автозапуск."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateDirectory
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Выбери пустую папку с правом записи. Следующие обновления установятся в неё автоматически. Для переноса уже установленной версии сначала удали её через параметры Windows."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "$DirectoryHelp"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\VeloraBar.exe"
@@ -66,8 +68,41 @@ Function SkipOnUpdate
   Abort
 FunctionEnd
 
-Function ValidateDirectory
+!macro DetectInstallation path
+  ${If} $ExistingDir == ""
+  ${AndIf} ${FileExists} "${path}\VeloraBar.exe"
+  ${AndIf} ${FileExists} "${path}\System\VeloraGuard.exe"
+  ${AndIf} ${FileExists} "${path}\Uninstall.exe"
+    StrCpy $ExistingDir "${path}"
+  ${EndIf}
+!macroend
+
+Function DetectInstallation
+  StrCpy $ExistingDir ""
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} ${FileExists} "$0\Uninstall.exe"
+    StrCpy $ExistingDir $0
+  ${EndIf}
+  !insertmacro DetectInstallation "$LOCALAPPDATA\Programs\VeloraBar"
+  !insertmacro DetectInstallation "$LOCALAPPDATA\Programs\VeloraBar\Installed"
+  !insertmacro DetectInstallation "$LOCALAPPDATA\VeloraBar"
+  !insertmacro DetectInstallation "$INSTDIR"
+  ${If} $ExistingDir != ""
+    StrCpy $INSTDIR $ExistingDir
+    StrCpy $DirectoryHelp "Найдена установленная VeloraBar. Файлы обновятся в текущей папке. Настройки сохранятся. Для переноса сначала удали приложение через параметры Windows."
+  ${Else}
+    ; Old portable updates may already occupy the default directory.
+    ${If} $INSTDIR == "$LOCALAPPDATA\Programs\VeloraBar"
+    ${AndIf} ${FileExists} "$INSTDIR\*.*"
+      StrCpy $INSTDIR "$LOCALAPPDATA\VeloraBar"
+    ${EndIf}
+    StrCpy $DirectoryHelp "Выбери пустую папку с правом записи. Следующие обновления установятся в неё автоматически."
+  ${EndIf}
+FunctionEnd
+
+Function ValidateDirectory
+  StrCpy $0 $ExistingDir
   ${If} $0 != ""
   ${AndIf} ${FileExists} "$0\Uninstall.exe"
   ${AndIf} $0 != $INSTDIR
@@ -107,6 +142,7 @@ Function .onInit
     MessageBox MB_ICONSTOP "Нужна Windows 11 x64." /SD IDOK
     Abort
   ${EndIf}
+  Call DetectInstallation
   ${GetParameters} $0
   ${GetOptions} $0 "/UPDATE=" $ParentPID
   ${If} ${Errors}

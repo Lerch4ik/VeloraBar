@@ -238,65 +238,9 @@ internal sealed partial class Aura {
   if(AuraSystemBattery.Rearm(value.Value,limit,charging))alerts.Remove(id);
   if(toast!=null&&toastKey==id&&!AuraSystemBattery.Low(value.Value,limit,charging))toast.Close();
   if(AuraSystemBattery.Low(value.Value,limit,charging)&&!alerts.Contains(id))
-   Defer("Предупреждение о заряде",250,ShowLowBattery);
+   Defer("Предупреждение о заряде",250,DispatchNotices);
  }
  string toastKey;
- void ShowLowBattery(){
-  if(ending||demo||checking||game||!p.On("LowAlerts")||toast!=null)return;
-  var item=devices.Values.Where(x=>!alerts.Contains(x.Key)&&
-   AuraSystemBattery.Low(x.Value,Profile.Threshold(p.studio,x.Key),x.Charging)&&
-   (DateTime.UtcNow-x.Updated).TotalMinutes<3).OrderBy(x=>x.Value).FirstOrDefault();
-  if(item==null||AuraDesk.QuietMode())return;
-  var bar=bars.FirstOrDefault(x=>x.primary&&!x.closed&&x.w.IsLoaded);
-  if(bar==null)return;
-  var d=bar.d;
-  double dpi=PresentationSource.FromVisual(bar.w).CompositionTarget.TransformToDevice.M11;
-  int bottom=Math.Min(d.Bottom,d.WorkBottom);
-  if(!bar.hidden)bottom=Math.Min(bottom,(int)bar.w.PointToScreen(new Point(0,20)).Y);
-  double width=Math.Min(344,(d.WorkRight-d.WorkLeft)/dpi-32);
-  const int height=102;
-  if(width<252||bottom-d.WorkTop<(height+20)*dpi)return;
-  var w=Frame("Низкий заряд",width);
-  w.SizeToContent=SizeToContent.Manual;w.Height=height;
-  w.ShowActivated=false;w.AllowsTransparency=true;w.Background=Brushes.Transparent;
-  w.SourceInitialized+=delegate{AuraDesk.PanelStyle(new WindowInteropHelper(w).Handle);};
-  var ink=Paint(item.Value<=5?"#FF8893":"#FFC477");
-  var shell=new Border{Background=Paint(Surface),CornerRadius=new CornerRadius(18),BorderThickness=new Thickness(1),BorderBrush=Paint("#FFFFFF",.15)};
-  w.Content=shell;
-  var layout=new DockPanel{Margin=new Thickness(15,12,12,12)};shell.Child=layout;
-  var close=Mini(layout,"\uE711","Закрыть уведомление",()=>w.Close());
-  close.Width=27;close.VerticalAlignment=VerticalAlignment.Top;close.Background=Brushes.Transparent;close.Focusable=false;DockPanel.SetDock(close,Dock.Right);
-  var badge=Child(layout,new Border{Width=40,Height=40,Margin=new Thickness(0,3,12,0),VerticalAlignment=VerticalAlignment.Top,CornerRadius=new CornerRadius(13),Background=Paint(item.Value<=5?"#FF8893":"#FFC477",.13)});
-  DockPanel.SetDock(badge,Dock.Left);
-  badge.Child=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 1,3 L 18,3 Q 20,3 20,5 L 20,13 Q 20,15 18,15 L 2,15 Q 0,15 0,13 L 0,5 Q 0,3 1,3 Z M 23,7 L 23,11 M 4,7 L 4,11"),Stroke=ink,StrokeThickness=1.8,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-  var body=Child(layout,new StackPanel{Margin=new Thickness(0,2,7,0)});
-  Child(body,new TextBlock{Text="Низкий заряд",Foreground=ink,FontSize=13,FontWeight=FontWeights.SemiBold});
-  var line=Child(body,new DockPanel{Margin=new Thickness(0,5,0,10)});
-  var level=Child(line,new TextBlock{Text=item.Value+"%",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(8,0,0,0)});DockPanel.SetDock(level,Dock.Right);
-  Child(line,new TextBlock{Text=item.Name,ToolTip=item.Name,FontSize=15,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center});
-  var track=Child(body,new Border{Height=5,CornerRadius=new CornerRadius(3),Background=Paint("#FFFFFF",.14)});
-  var fill=new Border{Background=ink,CornerRadius=new CornerRadius(3),HorizontalAlignment=HorizontalAlignment.Left};
-  track.Child=fill;track.SizeChanged+=delegate{fill.Width=track.ActualWidth*item.Value/100d;};
-  double right=Math.Min(d.Right,d.WorkRight);
-  w.Left=right/dpi-width-16;w.Top=bottom/dpi-height-14;
-  bool animate=Effects&&SystemParameters.ClientAreaAnimation;
-  shell.Opacity=0;
-  w.ContentRendered+=delegate{
-   if(toast!=w)return;
-   int ww=(int)Math.Ceiling(width*dpi),hh=(int)Math.Ceiling(height*dpi);
-   AuraDesk.Place(new WindowInteropHelper(w).Handle,(int)(right-16*dpi)-ww,bottom-(int)(14*dpi)-hh,ww,hh);
-   if(animate)RevealStart(shell,9,195);else shell.Opacity=1;
-  };
-  w.Closed+=delegate{
-   if(toast!=w)return;
-   toast=null;toastKey=null;
-   Defer("Следующее уведомление",320,ShowLowBattery,true);
-  };
-  toast=w;toastKey=item.Key;
-  try{w.Show();alerts.Add(item.Key);}
-  catch(Exception ex){Log(ex);toast=null;toastKey=null;return;}
-  Defer("Уведомление",6000,()=>{if(toast==w)w.Close();},true);
- }
  async void Sensor(string key,Func<Task> read){
   if(!workers.Add(key))return;
   try{await read();}catch(Exception e){scanFailed=true;Log(e);}finally{
@@ -316,7 +260,7 @@ internal sealed partial class Aura {
    devices.Remove("computer");
    if(toast!=null&&toastKey=="computer")toast.Close();
   }
-  if(toast!=null&&(game||!p.On("LowAlerts")))toast.Close();
+  if(toast!=null&&(game||toastKey!=null&&!p.On("LowAlerts")))toast.Close();
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
   bool badgeVisible=bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices"));
   if(deviceList!=null||deviceEvent||badgeVisible||(!game&&(C.On("LowAlerts")||C.Rule("Info")))){

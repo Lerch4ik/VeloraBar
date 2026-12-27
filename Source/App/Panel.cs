@@ -236,7 +236,7 @@ internal sealed partial class Aura {
   if(gaming!=game){
    game=gaming;if(game&&toast!=null)toast.Close();Motion();
    foreach(var b in bars){b.Style();b.Music();}
-   Progress();if(!game){ScanDevices();Weather();}
+   Progress();if(!game){ScanDevices();Weather();Defer("После игры",900,DispatchNotices,true);}
   }else if(visibilityChanged)Progress();
   if(peek!=null)peek.Reposition();
   Meter();

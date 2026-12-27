@@ -114,33 +114,40 @@ internal sealed partial class Aura {
  }
  bool updating;
  void BindUpdate(Window owner,Button button,TextBlock status,Action commit){
-  // A checked package belongs only to the settings window that requested it.
-  UpdatePackage release=null;
   Action readyForClick=delegate{
+   var release=available;
    button.Content=release==null?"Проверить":"Обновиться";
    button.ToolTip=release==null?"Проверить наличие обновлений":"Установить "+release.Version+", сохранить настройки и перезапустить VeloraBar";
-   button.IsEnabled=!demo&&!checking;
+   button.IsEnabled=!demo&&!checking&&!updating;
   };
-  readyForClick();
+  refreshUpdate=delegate{
+   readyForClick();
+   status.ToolTip=null;
+   status.Text=available==null?"Установлена последняя версия "+UpdatePackage.CurrentVersion:"Доступна версия "+available.Version;
+  };
+  owner.Closed+=delegate{refreshUpdate=null;};
+  if(available==null)readyForClick();else refreshUpdate();
   button.Click+=async delegate{
    if(updating||ending||checking||demo||settings!=owner)return;
    updating=true;button.IsEnabled=false;button.ToolTip=null;status.ToolTip=null;
    string stage="проверка";
    try{
+    var release=available;
     if(release==null){
      button.Content="Проверяю…";status.Text="Ищу обновления на GitHub…";
-     release=await Task.Run(()=>UpdatePackage.Latest(Installed));
-     if(ending||settings!=owner)return;
-     status.Text=release==null?"Установлена последняя версия "+UpdatePackage.CurrentVersion:"Доступна версия "+release.Version;
+     var result=await LatestRelease();
+     if(!ending)SetAvailable(result,settings==owner);
      return;
     }
+    announced=release.Version;
+    if(toast!=null&&toastKey==null)toast.Close();
     stage="загрузка";button.Content="Загрузка…";status.Text="Скачиваю версию "+release.Version;
     var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
     if(Installed){
-     var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(root,"Updates")));
+     var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(Profile.Home,"Updates")));
      if(ending||settings!=owner){File.Delete(setup);return;}
      stage="сохранение настроек";commit();stage="запуск обновления";
-     using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=root})){
+     using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(setup)})){
       if(installer==null)throw new IOException("Не удалось запустить установщик.");
      }
      Quit();return;
@@ -162,6 +169,7 @@ internal sealed partial class Aura {
    }finally{
     updating=false;
     if(!ending&&settings==owner)readyForClick();
+    else if(!ending&&refreshUpdate!=null)refreshUpdate();
    }
   };
  }

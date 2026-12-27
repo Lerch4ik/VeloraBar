@@ -12,7 +12,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root 'bin'
 $archive = Join-Path $root 'dist\VeloraBar-Portable.zip'
 $setup = Join-Path $root 'dist\VeloraBar-Setup.exe'
-$install = Join-Path $env:LOCALAPPDATA 'Programs\VeloraBar\Installed'
+$install = Join-Path $env:LOCALAPPDATA 'Programs\VeloraBar'
 $uninstaller = Join-Path $install 'Uninstall.exe'
 $programs = [Environment]::GetFolderPath('Programs')
 $shortcut = Join-Path $programs 'VeloraBar.lnk'
@@ -85,6 +85,8 @@ function Test-Installation([string] $expectedShortcut, [string] $originalHash = 
         if ($custom) {
             Invoke-SilentSetup $setup "/S /D=$install"
             if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Custom path ignored.' }
+            python "$PSScriptRoot\CheckWizard.py" $setup $install existing
+            if ($LASTEXITCODE -ne 0) { throw 'Existing installation was not detected.' }
             Invoke-SilentSetup $setup
             if (Test-Path -LiteralPath $defaultInstall) { throw 'Setup forgot custom path.' }
         } else {

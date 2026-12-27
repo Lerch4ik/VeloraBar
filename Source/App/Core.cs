@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.14.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.14.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.15.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.15.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -207,6 +207,7 @@ internal sealed partial class Aura {
   Defer("Проверка заряда после запуска",5500,()=>{
    if(!devices.Keys.Any(k=>k!="computer")&&bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices")))ScanDevices();
   },true);
+  ScheduleUpdates();
   if(loginLaunch)ConfirmLogin();
   if(!demo&&!checking){
    Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});
