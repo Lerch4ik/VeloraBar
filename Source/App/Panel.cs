@@ -29,7 +29,7 @@ internal sealed partial class Aura {
  }
  static string ColorKey(string s,string fallback){return System.Text.RegularExpressions.Regex.IsMatch(s,@"^#[\da-fA-F]{6}$")?s:fallback;}
  string Accent{get{return ColorKey(Profile.Get(C.options,"AccentHex"),Profile.Get(C.data,"theme")=="Ocean"?"#70E3DF":Profile.Get(C.data,"theme")=="Rose"?"#FFACC9":"#BCACFF");}}
- string Surface{get{return ColorKey(Profile.Get(C.options,"BaseHex"),"#171A25");}}
+ string Surface{get{return ColorKey(Profile.Get(C.options,"BaseHex"),Profile.ThemeSurface(Profile.Get(C.data,"theme")));}}
  bool UiMotion{get{return Profile.Flag(C.data,"motion",true)&&!C.On("Economy",false);}}
  bool Effects{get{return UiMotion&&!game;}}
  // WinEvent runs on the dispatcher. Only target Explorer taskbar windows.
@@ -227,7 +227,7 @@ internal sealed partial class Aura {
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
    if(hide!=b.hidden){visibilityChanged=true;b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();}
    if(active!=previousActive)b.Mark();b.Lang();
-   if(prev!=scene||C.N("Skin",1,0,5)==5)b.Style();
+   if(prev!=scene||C.Skin==5)b.Style();
    b.Align();
   }
   if(gaming&&SettingsVisible&&!settings.IsActive&&settings.IsEnabled&&settings.OwnedWindows.Count==0)
@@ -242,7 +242,7 @@ internal sealed partial class Aura {
   Meter();
  }
  void Motion(){
-  AuraIconMotion.Configure(Effects&&SystemParameters.ClientAreaAnimation,C.N("Skin",1,0,5)==4,C.N("IconEffect",0,0,5),C.N("Duration",155,60,400),C.N("Lift",4,0,5),C.N("ZoomPct",15,0,24));
+  AuraIconMotion.Configure(Effects&&SystemParameters.ClientAreaAnimation,C.Skin==4,C.N("IconEffect",0,0,5),C.N("Duration",155,60,400),C.N("Lift",4,0,5),C.N("ZoomPct",15,0,24));
  }
  sealed partial class Bar {
   internal Window w;internal IntPtr h,cover;
@@ -257,8 +257,8 @@ internal sealed partial class Aura {
   int reserved;
   AuraShell.Rect rect;
   string placement;
-  int height{get{return c.N("BarHeight",64,48,76);}}
-  int skin{get{return c.N("Skin",1,0,5);}}
+  int height{get{return c.BarHeight;}}
+  int skin{get{return c.Skin;}}
   int gap{get{return skin==0||skin==3?0:c.N("BottomGap",8,0,32);}}
   double scale{get{return Math.Max(1,HwndSource.FromHwnd(h).CompositionTarget.TransformToDevice.M11);}}
   internal T Find<T>(string id)where T:class{return w.FindName(id) as T;}
@@ -474,7 +474,8 @@ internal sealed partial class Aura {
    Show("RevealEdge",c.On("AutoHide",false));
    foreach(string id in new[]{"QuickWrap","TrayWrap"})E(id).Opacity=rest&&c.Rule("Minimal")?0:1;
   }
-  internal bool Separate{get{return Profile.SeparateBlocks(skin,merged,skin==5&&AuraDesk.Maximized(a.active));}}
+  internal bool Separate{get{return Profile.SeparateBlocks(skin,merged,skin==5&&AuraDesk.Maximized(a.active)&&AuraShell.SameScreen(h,a.active));}}
+  readonly PanelFinish finish=new PanelFinish();
   internal void PaintBackground(){
    if(closed)return;
    string[] hues={a.Surface,"#252147","#103341","#422239","#123929","#282A32"};
@@ -488,26 +489,25 @@ internal sealed partial class Aura {
     bg=Color.FromRgb((byte)(original.R*.62+rgb.R*.23),(byte)(original.G*.62+rgb.G*.23),(byte)(original.B*.62+rgb.B*.23)).ToString();
    }
    var shell=Find<Border>("Shell");
-   shell.Background=Paint(bg,floating?1d/255:Math.Max(1d/255,c.Density(key,"Shell",a.scene,bright)));
-   shell.BorderThickness=new Thickness(0);
+   var baseColor=((SolidColorBrush)Paint(bg)).Color;
+   var accent=sample==null?((SolidColorBrush)Paint(a.Accent)).Color:Color.FromRgb(sample.color.R,sample.color.G,sample.color.B);
+   finish.Select(skin,baseColor,accent);
+   // Keep the gaps hit-testable without adding a visible full-width background.
+   if(floating){
+    shell.Background=Paint(bg,1d/255);shell.BorderThickness=new Thickness(0);
+   }else finish.Apply(shell,Math.Max(1d/255,c.Density(key,"Shell",a.scene,bright)),true);
    Grid.SetRowSpan(shell,floating?1:2);
    Find<RowDefinition>("BottomSpace").Height=new GridLength(gap);
    E("Strip").Opacity=c.Rule("Night")&&Profile.IsNight(DateTime.Now.Hour)?.8:1;
-    var baseColor=((SolidColorBrush)Paint(bg)).Color;var accent=sample==null?((SolidColorBrush)Paint(a.Accent)).Color:Color.FromRgb(sample.color.R,sample.color.G,sample.color.B);
-    var tint=skin==2?.27:.1;
-    var top=Color.FromRgb((byte)(baseColor.R*(1-tint)+accent.R*tint),(byte)(baseColor.G*(1-tint)+accent.G*tint),(byte)(baseColor.B*(1-tint)+accent.B*tint));
    foreach(string id in new[]{"Quick","Center","Tray"}){
     string prefix=key+":"+id+":";
     var plate=Find<Border>(id+"Plate");plate.Visibility=V(floating);
     double amount=c.Density(key,id,a.scene,bright);
     plate.VerticalAlignment=VerticalAlignment.Center;
-    plate.Height=Profile.Number(c.studio,prefix+"height",Math.Max(46,height-6),46,height);
-    plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",c.N("PanelRadius",17,0,24),0,32));
-    plate.BorderThickness=new Thickness(a.editing?1:0);plate.BorderBrush=Paint(a.Accent);
-    var old=plate.Background as LinearGradientBrush;
-    if(old!=null&&old.Opacity==amount&&old.GradientStops.Count==2&&old.GradientStops[0].Color==top&&old.GradientStops[1].Color==baseColor)continue;
-    var background=new LinearGradientBrush(top,baseColor,90){Opacity=amount};
-    background.Freeze();plate.Background=background;
+    plate.Height=Profile.Number(c.studio,prefix+"height",c.BlockHeight,46,height);
+    plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",c.BlockRadius,0,32));
+    finish.Apply(plate,amount,false);
+    if(a.editing){plate.BorderThickness=new Thickness(1);plate.BorderBrush=Paint(a.Accent);}
    }
   }
   internal void Style(){
@@ -559,6 +559,7 @@ internal sealed partial class Aura {
    // A crowded rail uses the free side space instead of staying centred and clipping Start.
    var rail=Find<Border>("AppRail");
    rail.LayoutTransform=Transform.Identity;rail.Padding=new Thickness(14,20,14,0);
+   Show("StartDivider",E("Apps").Visibility==Visibility.Visible&&E("Start").Visibility==Visibility.Visible&&Find<Panel>("Apps").Children.Count>0);
    rail.InvalidateMeasure();rail.Measure(new Size(double.PositiveInfinity,height+20));
    double wanted=rail.DesiredSize.Width;
    if(wanted>available-2*reserve)reserve=0;
@@ -572,7 +573,6 @@ internal sealed partial class Aura {
    rail.InvalidateMeasure();
    Find<ColumnDefinition>("LeftSpace").MinWidth=reserve;
    Find<ColumnDefinition>("RightSpace").MinWidth=reserve;
-   Show("StartDivider",E("Apps").Visibility==Visibility.Visible&&E("Start").Visibility==Visibility.Visible&&Find<Panel>("Apps").Children.Count>0);
   }
   internal void ShowTime(string clock,string date){
    var text=Txt("Clock");if(text.Text!=clock)text.Text=clock;

@@ -81,6 +81,13 @@ public static class AuraIconMotion {
         if(buttons.Count>=128)buttons.RemoveAll(delegate(WeakReference wr){return !wr.IsAlive;});
         buttons.Add(new WeakReference(b));
     }
+    public static void Launch(Button button,int ms) {
+        // Fade the accent layer behind the icon. Keep the image, badge and mark legible.
+        button.ApplyTemplate();
+        var light=button.Template==null?null:button.Template.FindName("ActiveLight",button) as Border;
+        if(light!=null)light.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(ms)){FillBehavior=FillBehavior.Stop});
+    }
     static void Enter(object sender,MouseEventArgs e) {
         FrameworkElement b=(FrameworkElement)sender;
         // The middle strip can be horizontally scrolled to a fraction of a tile.
@@ -132,7 +139,8 @@ public static class AuraIconMotion {
         if(grid!=null && grid.Name=="PowerBox")return grid.Children[0] as FrameworkElement;
         var button=b as Button;
         if(button==null || button.Template==null)return null;
-        if(apply&&VisualTreeHelper.GetChildrenCount(button)==0)button.ApplyTemplate();
+        // An unloaded folder can already have lost the template's visual tree.
+        if(VisualTreeHelper.GetChildrenCount(button)==0&&(!apply||!button.ApplyTemplate()))return null;
         return button.Template.FindName("MotionContent",button) as FrameworkElement;
     }
     static void Play(FrameworkElement b,bool hover,bool adjacent) {
@@ -211,7 +219,7 @@ public static class AuraIconMotion {
             // Reserve room for zoom on tall content, especially the clock and battery.
             if(mode==0 || mode==4)y=-Math.Min(rise,scale>0?room*.7:room);
             if(mode==3)angle=-9;
-            if(adjacent){y=-Math.Min(1,room);scale=9;angle=0;}
+            if(adjacent){y=-Math.Min(Math.Min(1,rise),room);scale=Math.Min(9,scale);angle=0;}
             double maxScale=1+2*(room-Math.Abs(y))/Math.Max(1,h);
             factor=Math.Min(maxScale,1+scale/100.0);
             if(mode==3 && !adjacent)factor=Math.Min(factor,1.04);

@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    branches: ['release/v1.1.15']
+    branches: ['release/v1.1.16']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: notifications
-          path: bin/notifications.png
+          path: |
+            bin/notifications.png
+            bin/styles.png
           retention-days: 7
           if-no-files-found: error
       - run: python Tools/package.py

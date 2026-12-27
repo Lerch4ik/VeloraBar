@@ -139,7 +139,7 @@ internal sealed partial class Aura {
    ApplySettings();
   });
   save.ToolTip="Сохранить без закрытия окна (Ctrl + S)";
-  save.Background=Paint(Accent);save.Foreground=Paint("#17162A");save.FontWeight=FontWeights.SemiBold;save.MinWidth=106;DockPanel.SetDock(save,Dock.Right);
+  save.SetResourceReference(Control.BackgroundProperty,"Accent");save.Foreground=Paint("#17162A");save.FontWeight=FontWeights.SemiBold;save.MinWidth=106;DockPanel.SetDock(save,Dock.Right);
   var cancel=ActionButton(foot,"Отмена",w.Close);cancel.ToolTip="Закрыть и отменить несохранённые правки";cancel.MinWidth=88;DockPanel.SetDock(cancel,Dock.Right);
   scope=Label(foot,"",13);scope.Opacity=.73;
   groups=new StackPanel{Margin=new Thickness(26,0,21,6)};
@@ -187,18 +187,22 @@ internal sealed partial class Aura {
    var canvas=Child(face,new Canvas{Width=112,Height=34,Margin=new Thickness(0,1,0,6),ClipToBounds=true,HorizontalAlignment=HorizontalAlignment.Center});
    var gradient=new LinearGradientBrush(Color.FromRgb(51,58,98),((SolidColorBrush)Paint(Accent)).Color,15);
    Child(canvas,new Border{Width=112,Height=34,CornerRadius=new CornerRadius(6),Background=gradient});
-   bool flat=index==0||index==3;
-   double y=flat?index==0?18:22:15;
+   var finish=new PanelFinish();
+   finish.Select(index,((SolidColorBrush)Paint(Surface)).Color,((SolidColorBrush)Paint(Accent)).Color);
+   bool flat=index==0||index==3||index==5;
+   if(index==5){
+    var window=Child(canvas,new Border{Width=106,Height=12,CornerRadius=new CornerRadius(3,3,0,0),Background=Paint("#F1F2FF",.78)});
+    Canvas.SetLeft(window,3);Canvas.SetTop(window,5);
+   }
+   double y=flat?index==3?22:18:15;
    Action<double,double> plate=(x,width)=>{
-    var bg=Child(canvas,new Border{Width=width,Height=flat?34-y:15,Background=index==2?Paint("#FFFFFF",.36):Paint("#10132B",.86),CornerRadius=new CornerRadius(flat?0:index==4?8:4)});
+    var bg=Child(canvas,new Border{Width=width,Height=flat?34-y:15,CornerRadius=new CornerRadius(flat?0:index==4?8:4)});
+    finish.Apply(bg,Profile.StyleDensity(index)/100d,flat);
     Canvas.SetLeft(bg,x);Canvas.SetTop(bg,y);
    };
    if(flat)plate(0,112);
-   else if(index==4)plate(24,64);
-   else if(index==5)plate(4,104);
    else{plate(4,20);plate(30,52);plate(88,20);}
    foreach(int x in new[]{10,16,38,46,54,62,70,92,98}){
-    if(index==4&&(x<24||x>88))continue;
     var dot=Child(canvas,new Border{Width=4,Height=4,CornerRadius=new CornerRadius(1),Background=x==54?Paint("#7FEFE1"):Paint("#FFFFFF",.9)});
     Canvas.SetLeft(dot,x);Canvas.SetTop(dot,y+(flat?(34-y)/2:7)-2);
    }

@@ -34,13 +34,21 @@ internal sealed partial class Aura {
   };
   return done.Task;
  }
+ bool NeedsMedia{get{return C.Rule("Info")||bars.Any(b=>!b.closed&&C.Widget(b.primary,"PlayerCapsule"));}}
+ void PreviewMedia(){
+  // Changes to visibility (including the compact style) can re-enable a player
+  // with no session manager. Other sliders must not reload the same track.
+  if(ending||checking||starting||NeedsMedia==(player!=null))return;
+  if(player==null&&jobs.ContainsKey("Сеанс"))return;
+  StartMedia();
+ }
  async void StartMedia(){
   if(ending||starting)return;
-  if(!bars.Any(b=>C.Widget(b.primary,"PlayerCapsule"))&&!C.Rule("Info")){StopMedia();RefreshSong();return;}
+  if(!NeedsMedia){StopMedia();RefreshSong();return;}
   if(player!=null){Connect();return;}
   starting=true;
   try{
-   var result=await Await(Manager.RequestAsync());if(ending)return;
+   var result=await Await(Manager.RequestAsync());if(ending||!NeedsMedia)return;
    player=result;player.CurrentSessionChanged+=SessionChanged;Connect();
   }catch(Exception e){Log(e);Defer("Сеанс",60000,StartMedia);}
   finally{starting=false;}
@@ -366,7 +374,9 @@ internal sealed partial class Aura {
    pic.Source=a.art;Show("BarPicture",a.art!=null);Show("BarNote",a.art==null);
    Find<Border>("PlayerCapsule").Background=c.On("CoverColor")&&a.gradient!=null?a.gradient:Paint("#24FFFFFF");
    Txt("BarTitle").Text=a.track;Txt("BarArtist").Text=a.artist;
-   int size=mode==1?92:w.ActualWidth<1150?99:128;
+   // Position sets Width synchronously. ActualWidth may still be 1 DIP on startup
+   // or represent the previous monitor until WPF completes its next layout pass.
+   int size=mode==1?92:w.Width<1150?99:128;
    E("BarDetails").Width=size;E("Media").Width=song&&mode!=2?size+44:34;
    HintButton(Btn("BarVolume"),"Громкость плеера");
    Show("BarDetails",song&&mode!=2);Show("BarArtist",mode==0&&!String.IsNullOrWhiteSpace(a.artist));

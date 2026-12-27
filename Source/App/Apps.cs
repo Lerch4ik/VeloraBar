@@ -268,9 +268,10 @@ internal sealed partial class Aura {
  sealed partial class Bar {
   readonly Dictionary<string,Button> tiles=new Dictionary<string,Button>();
   readonly Dictionary<string,List<IntPtr>> handles=new Dictionary<string,List<IntPtr>>();
+  int IconSize{get{return Profile.Number(c.data,"iconSize",25,20,30);}}
   internal void Icon(string id,BitmapSource bmp){
    Button button;if(!tiles.TryGetValue(id,out button))return;
-   var size=Profile.Number(c.data,"iconSize",25,20,30);
+   var size=IconSize;
    var image=button.Content as Image;
    if(image==null){image=new Image{Stretch=Stretch.Uniform};button.Content=image;}
    if(image.Source!=bmp)image.Source=bmp;
@@ -300,7 +301,7 @@ internal sealed partial class Aura {
    if(it==null||!handles.TryGetValue(it.id,out list))return;
    if(list.Count==0&&Profile.SafePin(it.launch)){
     if(a.Effects&&SystemParameters.ClientAreaAnimation&&c.N("LaunchEffect",0,0,5)!=5){
-     btn.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.32,1,TimeSpan.FromMilliseconds(c.N("LaunchTime",200,100,800))){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+     AuraIconMotion.Launch(btn,c.N("LaunchTime",200,100,800));
     }
     OpenTaskPin(it.launch);return;
    }
@@ -359,7 +360,7 @@ internal sealed partial class Aura {
    ShowMenu(menu,btn);
   }
   Button Tile(Item item){
-   var b=new Button{Width=40,Height=40,FontSize=17,Content=(item.name+"?").Substring(0,1),Focusable=false};
+   var b=new Button{Width=40,Height=40,Content=(item.name+"?").Substring(0,1),Focusable=false};
    b.Resources["MotionKey"]=item.id;
    AuraIconMotion.Attach(b);
    b.Click+=delegate{a.hoverToken++;if(a.preview)a.CloseCard();Activate(b);};
@@ -448,6 +449,11 @@ internal sealed partial class Aura {
    }
    return true;
   }
+  static void ApplyTileRadius(Button button,CornerRadius radius){
+   button.ApplyTemplate();
+   var face=button.Template==null?null:button.Template.FindName("Tile",button) as Border;
+   if(face!=null)face.CornerRadius=radius;
+  }
   internal void Apps(){
    if(closed)return;
    var row=Find<StackPanel>("Apps");int index=0;
@@ -464,7 +470,7 @@ internal sealed partial class Aura {
     }
     if(it.group){
      if(!primary&&!c.On("ExtPins"))continue;
-     var folder=new Button{Tag=it,Width=40,Height=40,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=21,Content="\uE8B7",Foreground=Paint(a.Accent),ToolTip=it.name};
+     var folder=new Button{Tag=it,Width=40,Height=40,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=IconSize-4,Content="\uE8B7",Foreground=Paint(a.Accent),ToolTip=it.name};
      folder.Click+=delegate{Folder(it.name,folder);};
      folder.MouseRightButtonUp+=(s,e)=>{
       e.Handled=true;var menu=new ContextMenu();
@@ -472,7 +478,10 @@ internal sealed partial class Aura {
       Menu(menu,"Добавить разделитель слева",()=>a.Divider(it,false),"\uE8A7");ShowMenu(menu,folder);
      };
      int space=c.N("Gap",2,0,10);folder.Margin=new Thickness(space,0,space,0);
-     DragSource(folder);AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);continue;
+     folder.Resources["MotionKey"]=it.id;
+     DragSource(folder);AuraIconMotion.Attach(folder);row.Children.Insert(index++,folder);
+     ApplyTileRadius(folder,new CornerRadius(c.N("TileRadius",10,0,20)));
+     continue;
     }
     var list=it.windows.Where(x=>primary||c.On("ExtAll")||System.Windows.Forms.Screen.FromHandle(x).DeviceName==d.Name).ToList();
     if(list.Count==0&&(it.pin==null||!String.IsNullOrWhiteSpace(it.folder)||!primary&&!c.On("ExtPins")))continue;
@@ -480,7 +489,7 @@ internal sealed partial class Aura {
     if(!tiles.TryGetValue(it.id,out b))tiles[it.id]=b=Tile(it);
     b.Tag=it;ToolTipService.SetIsEnabled(b,!c.On("Hover")||list.Count==0);b.ToolTip=(it.folder==""?"":it.folder+"   ·   ")+(list.Count==1?a.titles[list[0].ToInt64()]:it.name);
     var margin=c.N("Gap",2,0,10);
-    b.Margin=new Thickness(margin,0,margin,0);
+    b.Margin=new Thickness(margin,0,margin,0);b.FontSize=IconSize-8;
     BitmapSource bmp;
     if(a.icons.TryGetValue(it.id,out bmp))Icon(it.id,bmp);
     else if(a.pending.Add(it.id))AuraNative.QueueIcon(it.id,it.path,list.FirstOrDefault());
@@ -503,9 +512,8 @@ internal sealed partial class Aura {
     var btn=pair.Value;var list=handles[pair.Key];bool on=list.Contains(a.active);
     btn.Background=on?highlight:Brushes.Transparent;btn.BorderBrush=accent;
     btn.BorderThickness=new Thickness(on&&c.On("TileOutline",false)?1:0);
-    btn.ApplyTemplate();if(btn.Template==null)continue;
+    ApplyTileRadius(btn,radius);if(btn.Template==null)continue;
     var mark=btn.Template.FindName("RunningMark",btn) as Border;if(mark==null)continue;
-    var tile=(Border)btn.Template.FindName("Tile",btn);tile.CornerRadius=radius;
     mark.Visibility=V(list.Count>0&&mode!=3&&(mode!=2||on));mark.Width=mode==1?4:on?c.N("MarkWidth",20,4,36):c.N("InactiveMarkWidth",6,4,36);
     mark.Height=mode==1?4:c.N("MarkHeight",2,1,5);
     mark.CornerRadius=new CornerRadius(mark.Height/2);

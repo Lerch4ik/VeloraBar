@@ -101,6 +101,7 @@ internal sealed partial class Aura {
   Settings(0);
   CheckSettings();
   CheckSettingsCommit();
+  CheckPanelStyles(bar);
 
   C.studio["Merge"]=false;screen="check";Page(0);
   TestChoice("Справа",()=>block=="Tray");
@@ -282,6 +283,7 @@ internal sealed partial class Aura {
    throw new InvalidDataException("Custom installed path treated as portable");
   host.CheckArtwork();
   host.CheckPanelProfile();
+  host.CheckProfileRoundTrip();
   host.CheckPortableLinks();
   host.CheckUpdatePackages();
   host.CheckNotices();
@@ -310,6 +312,7 @@ internal sealed partial class Aura {
   }
   panel.Music();host.Progress();
   host.CheckWidgets(panel);
+  host.CheckTileStyles(panel);
   string report=host.TestUI(panel);
   var meter=host.memory.NewInterval();
   if(!meter.Sample()||meter.Count!=1||meter.DisplayTotal<=0||meter.DisplayMain!=meter.DisplayTotal||

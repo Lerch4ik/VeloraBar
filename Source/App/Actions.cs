@@ -243,7 +243,7 @@ internal sealed partial class Aura {
     if(a.SettingsVisible&&a.page==0&&a.part==1&&!a.emptySearch&&Separate){
      string part=E("QuickWrap").IsMouseOver?"Quick":E("TrayWrap").IsMouseOver?"Tray":"Center";
      string prop=key+":"+part+":height";
-     c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,height-6,46,height)+Math.Sign(e.Delta)));
+     c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,c.BlockHeight,46,height)+Math.Sign(e.Delta)));
      Style();a.SelectBlock(this,part);e.Handled=true;return;
     }
     bool player=E("PlayerCapsule").IsMouseOver;

@@ -103,7 +103,7 @@ internal sealed partial class Aura {
   if(settings==null||checking)return;
   Defer("Предпросмотр",65,()=>{
    if(settings==null)return;
-   Motion();Displays();Clock();Progress();Meter();SetBadges();
+   Motion();Displays();PreviewMedia();Clock();Progress();Meter();SetBadges();
   },true);
  }
  void Hint(string text){var t=Label(content,text,13);t.Opacity=.72;t.LineHeight=20;}
@@ -130,11 +130,18 @@ internal sealed partial class Aura {
  void Transparency(string prefix,bool all){
   var studio=C.studio;
   string display=screen;
-  int opacity=Profile.Number(studio,prefix+"alpha",C.DefaultDensity,0,100);
+  int opacity=Profile.Number(studio,prefix+"alpha",C.ScreenDensity(display),0,100);
   var slider=SliderRow(all?"Прозрачность панели":"Прозрачность фона",new Map(),"Transparency",0,100,100-opacity,"%");
   System.Windows.Automation.AutomationProperties.SetName(slider,all?"Прозрачность панели":"Прозрачность фона");
+  if(all){
+   var restore=ActionButton(content,"Вернуть прозрачность стиля",()=>{
+    C.RestoreDensity(display);RefreshPage();
+   });
+   restore.HorizontalAlignment=HorizontalAlignment.Right;
+   restore.Padding=new Thickness(9,5,9,5);restore.FontSize=13;
+  }
   TextBlock mixed=null;
-  if(all&&separateSettings&&new[]{"Quick","Center","Tray"}.Any(k=>Profile.Number(studio,display+":"+k+":alpha",C.DefaultDensity,0,100)!=opacity))
+  if(all&&separateSettings&&new[]{"Quick","Center","Tray"}.Any(k=>Profile.Number(studio,display+":"+k+":alpha",C.ScreenDensity(display),0,100)!=opacity))
    mixed=Label(content,"У блоков разная прозрачность. Показано значение выбранного блока.",12);
   slider.ValueChanged+=delegate{
    if(mixed!=null)mixed.Visibility=Visibility.Collapsed;
@@ -184,16 +191,15 @@ internal sealed partial class Aura {
      MarkChoice(btn,screen==bar.key);
     }
     var selectedBar=bars.Find(b=>b.key==screen);
-    separateSettings=selectedBar!=null?selectedBar.Separate:Profile.SeparateBlocks(C.N("Skin",1,0,5),false,false);
-    int h=C.N("BarHeight",64,48,76);
+    separateSettings=selectedBar!=null?selectedBar.Separate:Profile.SeparateBlocks(C.Skin,false,false);
+    int h=C.BarHeight;
     string prefix=screen+":"+(separateSettings?block:"Shell")+":";
-    Slider blockHeight=null;
     if(separateSettings){
      Heading("Фон блока",1);
      var keys=new[]{"Quick","Center","Tray"};
      Choice(new[]{"Слева","По центру","Справа"},Array.IndexOf(keys,block),n=>{block=keys[n];Page(0);});
-     blockHeight=SliderRow("Высота блока",s,prefix+"height",46,h,Math.Max(46,h-6)," пкс");
-     SliderRow("Скругление",s,prefix+"radius",0,32,C.N("PanelRadius",17,0,24)," пкс");
+     SliderRow("Высота блока",s,prefix+"height",46,h,C.BlockHeight," пкс");
+     SliderRow("Скругление",s,prefix+"radius",0,32,C.BlockRadius," пкс");
     }else{
      Heading("Фон панели",1);
      Hint("У этого стиля единый фон. Настройки отдельных блоков сохраняются.");
@@ -210,7 +216,7 @@ internal sealed partial class Aura {
     WallStatus();
     Hint("Для всех мониторов · учитывает живые обои Wallpaper Engine. Если кадр недоступен, открой рабочий стол.");
     Heading("Оттенок панели",1);
-    Choice(new[]{"Из темы","Индиго","Океан","Роза","Лес","Графит"},Profile.Number(s,screen+":hue",0,0,5),n=>s[screen+":hue"]=n);
+    Choice(new[]{"Из темы","Индиго","Океан","Роза","Лес","Графит"},Profile.Number(s,screen+":hue",0,0,5),n=>{s[screen+":hue"]=n;RefreshPage();});
     bool main=screen=="main";
     Heading(main?"На основной панели":"На всех дополнительных панелях",2);
     var widgets=Child(content,new UniformGrid{Columns=2});
@@ -223,21 +229,25 @@ internal sealed partial class Aura {
     Toggle("Скрывать в полноэкранных приложениях",main?"FullHide":"ExtFullHide");
     if(!main&&!C.WindowsPanel){Toggle("Закреплённые приложения","ExtPins");Toggle("Окна со всех мониторов","ExtAll");Toggle("Скрывать штатную панель второго экрана","ExtHideNative");}
     ActionButton(content,"Вернуть исходный порядок элементов",()=>{C.Zones=Profile.Normal;Changed();});
-    Heading("Стиль панели");
-    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.N("Skin",1,0,5),n=>{o["Skin"]=n;RefreshPage();});
+    Heading("Стиль панели · все мониторы");
+    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.Skin,n=>{o["Skin"]=n;RefreshPage();});
+    Hint(new[]{
+     "Единый фон до края экрана.",
+     "Отдельные блоки со скруглёнными углами.",
+     "Полупрозрачная заливка со светлой кромкой. Ручная прозрачность сохраняется до сброса.",
+     "Низкая панель с отдельной настройкой высоты. Скрытые элементы можно включить во вкладке «Виджеты».",
+     "Скруглённые блоки с акцентным контуром. При наведении двигаются и соседние значки, если включена анимация.",
+     "Панель становится сплошной на мониторе с активным развёрнутым окном."
+    }[C.Skin]);
+    Heading("Прозрачность · выбранный монитор");
     Transparency(prefix,true);
-    Hint("0 % — сплошной фон, 100 % — прозрачный. Меняет все блоки выбранного монитора. Для отдельных блоков открой «Фон и блоки».");
-    Heading("Размеры и внешний вид");
-    var barHeight=SliderRow("Высота панели",o,"BarHeight",48,76,64," пкс");
-    barHeight.ValueChanged+=delegate{
-     if(blockHeight==null)return;
-     bool automatic=!s.ContainsKey(prefix+"height");
-     blockHeight.Maximum=barHeight.Value;
-     if(automatic){blockHeight.Value=Math.Max(46,barHeight.Value-6);s.Remove(prefix+"height");}
-    };
-    if(C.N("Skin",1,0,5)==0||C.N("Skin",1,0,5)==3)Hint("У этого стиля единый фон без отступа снизу.");
-    else SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
-    Toggle("Объединять блоки, если мало места","Merge",true,s);
+    Hint("0 % — сплошной фон, 100 % — прозрачный. Для отдельных блоков открой «Фон и блоки».");
+    Heading("Размеры · все мониторы");
+    SliderRow("Высота панели",o,C.HeightKey,48,76,C.BarHeight," пкс");
+    if(C.Skin!=0&&C.Skin!=3){
+     SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
+     Toggle("Объединять блоки, если мало места","Merge",true,s);
+    }
 
     Heading("Видимость панели",3);
     Toggle("Автоматически скрывать панель","AutoHide",false);
@@ -382,8 +392,15 @@ internal sealed partial class Aura {
     Heading("Быстрые стили");
     string[] themes={"Night","Ocean","Rose"};
     Choice(new[]{"Сирень","Лагуна","Роза"},Array.IndexOf(themes,Profile.Get(C.data,"theme","Night")),n=>{
-     C.data["theme"]=themes[n];o.Remove("AccentHex");o["BaseHex"]=new[]{"#171A25","#10232E","#271C29"}[n];ThemeChanged();
+     C.data["theme"]=themes[n];o.Remove("AccentHex");o.Remove("BaseHex");ThemeChanged();
     });
+    if(s.Keys.Any(k=>k.EndsWith(":hue",StringComparison.Ordinal)&&Profile.Number(s,k,0,0,5)!=0)){
+     Hint("На экранах с ручным оттенком тема меняет акцент и цвета окон. Цвет панели можно вернуть к теме.");
+     ActionButton(content,"Взять цвет панели из темы на всех экранах",()=>{
+      foreach(string k in s.Keys.Where(k=>k.EndsWith(":hue",StringComparison.Ordinal)&&!k.StartsWith("alert:",StringComparison.Ordinal)).ToArray())s.Remove(k);
+      RefreshPage();
+     });
+    }
     Heading("Файлы оформления");
     Hint("Экспорт включает оформление из черновика. Закрепления, личные папки, город, параметры истории и устройств останутся на компьютере.");
     ActionButton(content,"Экспортировать оформление…",Export);

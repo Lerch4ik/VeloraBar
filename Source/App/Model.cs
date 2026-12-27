@@ -30,19 +30,41 @@ internal sealed class Profile {
  internal bool On(string key,bool def=true){return Flag(options,key,def);}
  internal bool Rule(string key,bool def=false){return Flag(studio,key,def);}
  internal int N(string key,int def,int min,int max){return Number(options,key,def,min,max);}
+ internal int Skin{get{return N("Skin",1,0,5);}}
+ internal string HeightKey{get{return Skin==3?"CompactHeight":"BarHeight";}}
+ internal int BarHeight{get{return N(HeightKey,Skin==3?48:64,48,76);}}
+ internal int BlockHeight{get{return Math.Max(46,BarHeight-6);}}
+ internal int BlockRadius{get{return N("PanelRadius",Skin==4?32:17,0,32);}}
+ internal static int StyleDensity(int skin){
+  switch(skin){
+   case 0:return 94;
+   case 2:return 60;
+   case 3:return 96;
+   case 4:return 90;
+   default:return 82;
+  }
+ }
  internal int DefaultDensity{
   get{
    object v;
-   if(!data.TryGetValue("opacity",out v)||!(v is double||v is decimal||v is int||v is long))return 82;
+   if(!data.TryGetValue("opacity",out v)||!(v is double||v is decimal||v is int||v is long))return StyleDensity(Skin);
    double value=Convert.ToDouble(v);
    return (int)Math.Round(Math.Min(100,Math.Max(0,value<=1?value*100:value)));
   }
+ }
+ internal int ScreenDensity(string screen){
+  return Rule(screen+":styleOpacity")?StyleDensity(Skin):DefaultDensity;
+ }
+ internal void RestoreDensity(string screen){
+  foreach(string id in new[]{"Shell","Quick","Center","Tray"})studio.Remove(screen+":"+id+":alpha");
+  // A legacy global opacity may still be in use on the other screens.
+  if(data.ContainsKey("opacity"))studio[screen+":styleOpacity"]=true;
  }
  internal static bool SeparateBlocks(int skin,bool merged,bool maximized){
   return skin!=0&&skin!=3&&!merged&&!(skin==5&&maximized);
  }
  internal double Density(string screen,string part,string scene,bool bright){
-  double value=Number(studio,screen+":"+part+":alpha",DefaultDensity,0,100)/100d;
+  double value=Number(studio,screen+":"+part+":alpha",ScreenDensity(screen),0,100)/100d;
   // Keep the entire slider range usable in every scene, including 0 and 100.
   if(Rule("Desktop")&&scene=="Desktop")value-=.32*value*(1-value);
   if(Rule("Browser")&&scene=="Browser")value+=.55*value*(1-value);
@@ -61,7 +83,7 @@ internal sealed class Profile {
   return (primary?"See":"Ext")+(id=="PlayerCapsule"?"Media":id);
  }
  internal bool WidgetDefault(bool primary,string id){
-  if(N("Skin",1,0,5)==3&&(id=="Stats"||id=="Add"||id=="Recycle"||id=="PlayerCapsule"))return false;
+  if(Skin==3&&(id=="Stats"||id=="Add"||id=="Recycle"||id=="PlayerCapsule"))return false;
   return primary?id!="Add"&&id!="Stats"&&id!="Recycle":
    id=="Weather"||id=="Start"||id=="Apps"||id=="Language"||id=="CalendarButton"||id=="Devices"||id=="Settings";
  }
@@ -77,18 +99,25 @@ internal sealed class Profile {
  internal bool PlayerVisible(bool primary,bool song){
   return Widget(primary,"PlayerCapsule")&&(song||!On("SmartMedia")||!Widget(primary,"Weather"));
  }
+ internal static string ThemeSurface(string theme){
+  return theme=="Ocean"?"#10232E":theme=="Rose"?"#271C29":"#171A25";
+ }
  // Presentation can travel between computers. Launch history, data sources,
  // local folders and hardware-specific choices must stay with this profile.
  static readonly string[] appearanceKeys={"theme","iconSize","motion","opacity","zones"};
  static bool LocalOption(string key){
   switch(key){
    case "City":case "RecentApps":case "StartSync":case "AutoArt":
-   case "AuraStart":case "WinLauncher":case "LowAlerts":case "AutoUpdates":return true;
+   case "AuraStart":case "WinLauncher":case "LowAlerts":case "AutoUpdates":
+   case "Economy":case "WindowSnap":case "CenterTrim":case "GameMode":
+   case "ExtraScreens":case "ExtHideNative":case "MirrorClock":
+   case "WheelVolume":case "PlayerWheel":case "DiscordButtons":return true;
   }
   return false;
  }
  static bool LocalStudio(string key){
-  return key=="App"||key=="Folders"||key=="AutoIcons"||key=="Idle"||key.StartsWith("alert:",StringComparison.Ordinal);
+  return key=="App"||key=="Folders"||key=="AutoIcons"||key=="Idle"||key=="QuietGame"||
+         key=="Info"||key.StartsWith("alert:",StringComparison.Ordinal);
  }
  internal void ResetAppearance(){
   foreach(string key in appearanceKeys)data.Remove(key);
@@ -105,9 +134,26 @@ internal sealed class Profile {
   return copy;
  }
  internal void ApplyAppearance(Profile other){
-  if(Number(other.data,"appearanceVersion",0,0,2)==1)ResetAppearance();
-  foreach(string k in appearanceKeys)if(other.data.ContainsKey(k))data[k]=other.data[k];
+  object version;
+  bool full=other.data.TryGetValue("appearanceVersion",out version);
+  if(full&&!Equals(version,1))throw new InvalidDataException("Неподдерживаемая версия оформления.");
+  foreach(string key in appearanceKeys.Concat(new[]{"alpha","icons"})){
+   object v;
+   if(!other.data.TryGetValue(key,out v))continue;
+   bool valid=key=="theme"||key=="zones"?v is string:key=="motion"?v is bool:
+              v is int||v is long||v is double||v is decimal;
+   if(!valid)throw new InvalidDataException("Некорректное значение в оформлении — "+key);
+  }
+  if(full)ResetAppearance();
+  else{
+   // Global values in legacy presets replace stale overrides. Explicit block
+   // values and custom colours from the same file take precedence below.
+   if(other.data.ContainsKey("opacity")||other.data.ContainsKey("alpha"))
+    foreach(string k in studio.Keys.Where(k=>!LocalStudio(k)&&(k.EndsWith(":alpha",StringComparison.Ordinal)||k.EndsWith(":styleOpacity",StringComparison.Ordinal))).ToArray())studio.Remove(k);
+   if(other.data.ContainsKey("theme")){options.Remove("AccentHex");options.Remove("BaseHex");}
+  }
   foreach(string k in new[]{"icons","alpha"})if(other.data.ContainsKey(k))data[k=="icons"?"iconSize":"opacity"]=other.data[k];
+  foreach(string k in appearanceKeys)if(other.data.ContainsKey(k))data[k]=other.data[k];
   foreach(var pair in other.options)if(!LocalOption(pair.Key)&&(pair.Value is int||pair.Value is bool||pair.Key.EndsWith("Hex")&&pair.Value is string))options[pair.Key]=pair.Value;
   foreach(var pair in other.studio)if(!LocalStudio(pair.Key)&&(pair.Value is int||pair.Value is bool))studio[pair.Key]=pair.Value;
  }
@@ -213,7 +259,8 @@ internal sealed class Profile {
  }
  internal Profile(string text){
   data=Json.DeserializeObject(text) as Map;
-  if(data==null)throw new InvalidDataException("Профиль повреждён");
+  if(data==null||data.ContainsKey("options")&&!(data["options"] is Map)||data.ContainsKey("studio")&&!(data["studio"] is Map))
+   throw new InvalidDataException("Профиль повреждён");
   options=Sub(data,"options");studio=Sub(data,"studio");
  }
  internal Profile Copy(){return new Profile(Json.Serialize(data));}
