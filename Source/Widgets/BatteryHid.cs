@@ -6,7 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 public static class AuraBatteryHid {
- public class Reading { public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
+ public class Reading { internal AuraSystemBattery.BluetoothLink Link; public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
  [StructLayout(LayoutKind.Sequential)] struct InterfaceData { public int Size; public Guid Guid; public uint Flags; public IntPtr Reserved; }
  [StructLayout(LayoutKind.Sequential)] struct Caps {
   public ushort Usage,Page,Input,Output,Feature;
@@ -210,6 +210,9 @@ public static class AuraBatteryHid {
     }
    } catch(Exception ex){if(vxe)result.Add(new Reading{Name="VXE",Id=id,Source="USB HID",Status=ex.Message});}
    finally {if(pp!=IntPtr.Zero)HidD_FreePreparsedData(pp);CloseHandle(h);}
-  }return result.ToArray();
+  }
+  foreach(var row in result)if(row.Percent.HasValue&&!includeVxe&&row.Source!="GameSir")
+   row.Link=AuraSystemBattery.BluetoothParent(row.Id);
+  return result.ToArray();
  }
 }

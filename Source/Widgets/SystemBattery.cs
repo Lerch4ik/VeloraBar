@@ -54,6 +54,7 @@ public static class AuraSystemBattery {
  }
  public sealed class Reading {
   public string Name,Id,Source,Status,Kind;
+  internal BluetoothLink Link;
   public int? Percent;
   public bool Charging;
  }
@@ -105,9 +106,39 @@ public static class AuraSystemBattery {
   else return null;
   return value<=100?(int?)value:null;
  }
- internal static bool Removed(string id){
+ [DllImport("cfgmgr32.dll",ExactSpelling=true)]
+ static extern int CM_Get_Parent(out uint parent,uint node,uint flags);
+ [DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern int CM_Get_Device_IDW(uint node,StringBuilder id,uint length,uint flags);
+ internal sealed class BluetoothLink {
+  internal string Path;
+  internal Guid Container;
+ }
+ // Windows retains battery properties on paired devices. A HID child may
+ // identify the Bluetooth transport only through its parent device.
+ internal static BluetoothLink BluetoothParent(string id){
   uint node;
-  return CM_Locate_DevNodeW(out node,id,0)==13; // CR_NO_SUCH_DEVNODE
+  if(CM_Locate_DevNodeW(out node,id,0)!=0)return null;
+  return BluetoothParent(id,node);
+ }
+ static BluetoothLink BluetoothParent(string id,uint node){
+  uint original=node;
+  for(int i=0;i<6;i++){
+   if(id.StartsWith("BTH",StringComparison.OrdinalIgnoreCase)){
+    var link=new BluetoothLink{Path=id};
+    var key=new Key("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c",2); // DEVPKEY_Device_ContainerId
+    uint type,size=16;var bytes=new byte[16];
+    if(CM_Get_DevNode_PropertyW(original,ref key,out type,bytes,ref size,0)==0&&type==13&&size==16)
+     link.Container=new Guid(bytes);
+    return link;
+   }
+   if(id.StartsWith(@"USB\",StringComparison.OrdinalIgnoreCase)||id.StartsWith(@"PCI\",StringComparison.OrdinalIgnoreCase))break;
+   uint parent;if(CM_Get_Parent(out parent,node,0)!=0)break;
+   var path=new StringBuilder(256);
+   if(CM_Get_Device_IDW(parent,path,256,0)!=0)break;
+   node=parent;id=path.ToString();
+  }
+  return null;
  }
  static Reading[] Devices(){
   const uint present=0x100;
@@ -128,7 +159,7 @@ public static class AuraSystemBattery {
    if(!n.HasValue && cls!="mouse" && cls!="keyboard" && id.IndexOf("VID_3554",StringComparison.OrdinalIgnoreCase)<0 && id.IndexOf("VID_373B",StringComparison.OrdinalIgnoreCase)<0)continue;
    string name=Text(node,Friendly,buffer);
    if(name=="")name=Text(node,Description,buffer);
-   rows.Add(new Reading{Name=name==""?"USB-устройство":name,Id=id,Percent=n,Source="Windows PnP",
+   rows.Add(new Reading{Name=name==""?"USB-устройство":name,Id=id,Percent=n,Source="Windows PnP",Link=n.HasValue?BluetoothParent(id,node):null,
     Status=n.HasValue?"Заряд устройства":"Windows не сообщает заряд.",
     Kind=cls=="audioendpoint"?"audio":cls=="keyboard"||cls=="mouse"?cls:"unknown"});
   }

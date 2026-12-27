@@ -171,7 +171,8 @@ internal sealed partial class Aura {
   query.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&search.IsEnabled){e.Handled=true;search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
   parent.Children.Add(results);
  }
- sealed class Device {public string Name,Key,Source,Kind;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
+ enum BatteryProvider { Direct,Windows,Hid,Vxe }
+ sealed class Device {public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
  readonly Dictionary<string,Device> devices=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
  readonly HashSet<string> alerts=new HashSet<string>(),workers=new HashSet<string>();
  StackPanel deviceList;
@@ -197,7 +198,7 @@ internal sealed partial class Aura {
   if(toast!=null&&toastKey==id)toast.Close();
  }
  bool HasHidReading(ControllerBattery.Pad pad){
-  if(hidPads.Any(x=>x.Source=="GameSir"&&pad.Matches(x.Id)))return true;
+  if(String.Equals(pad.Hardware,"vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase))return true;
   return hidPads.Count(x=>pad.Matches(x.Id))==1&&controllers.Count(x=>x.Hardware==pad.Hardware)==1&&
    hidPads.Any(x=>pad.Matches(x.Id)&&x.Percent.HasValue);
  }
@@ -208,20 +209,55 @@ internal sealed partial class Aura {
   foreach(var pad in measured)Reading(pad.Key,pad.Name,pad.Percent,pad.Charging,"Геймпад","pad");
  }
  void ApplyHidPads(List<AuraBatteryHid.Reading> found){
-  if(found.Any(x=>x.Source=="GameSir"))
-   found.RemoveAll(x=>x.Source!="GameSir"&&x.Id.StartsWith(@"hid\vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase));
+  // Only the vendor interface reports the state of this receiver's remote.
+  found.RemoveAll(x=>x.Source!="GameSir"&&x.Id.StartsWith(@"hid\vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase));
   // Remove previously displayed generic HID rows after discarding duplicate
   // interfaces, including when a receiver starts answering on the next scan.
   foreach(var old in hidPads)if(!found.Any(x=>x.Id==old.Id&&x.Percent.HasValue))ForgetBattery(old.Id);
   hidPads=found;
-  foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source=="GameSir"?"2,4 ГГц":"USB","pad");
+  foreach(var r in found)Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source=="GameSir"?"2,4 ГГц":"USB","pad",r.Link);
   ApplyControllers(controllers);
  }
 
+ // Each provider owns only its own previous results. A successful empty scan
+ // removes them. Exceptions skip this step and leave other providers alone.
+ void ReplaceReadings(BatteryProvider provider,Action publish){
+  var previous=devices.Values.Where(x=>x.Provider==provider).ToArray();
+  publish();
+  foreach(var old in previous){
+   Device current;
+   if(devices.TryGetValue(old.Key,out current)&&ReferenceEquals(current,old))ForgetBattery(old.Key);
+  }
+ }
+ void ApplyHidReadings(bool special,AuraBatteryHid.Reading[] results){
+  if(!special)ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID"||r.Source=="GameSir").ToList());
+  var provider=special?BatteryProvider.Vxe:BatteryProvider.Hid;
+  ReplaceReadings(provider,()=>{
+   foreach(var r in results){
+    if(r.Source=="Gamepad HID"||r.Source=="GameSir")continue;
+    Reading(r.Id,r.Name,r.Percent,r.Charging,special?"USB":"HID",r.Kind,r.Link,provider);
+   }
+  });
+ }
+ void ApplyWindowsReadings(AuraSystemBattery.Reading[] results){
+  ReplaceReadings(BatteryProvider.Windows,()=>{
+   foreach(var r in results){
+    if(!r.Percent.HasValue||String.IsNullOrEmpty(r.Id))continue;
+    if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100||r.Id.IndexOf("vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase)>=0)continue;
+    // A plugged-in receiver can outlive the wireless mouse.
+    if(AuraBatteryHid.IsVxe(r.Id)||r.Id.StartsWith(@"USB\",StringComparison.OrdinalIgnoreCase)&&AuraBatteryHid.IsVxe(@"hid\"+r.Id.Substring(4)))continue;
+    Reading(r.Id,r.Name,r.Percent,r.Charging,"Windows",r.Kind,r.Link,BatteryProvider.Windows);
+   }
+  });
+ }
  Window toast;
- void Reading(string id,string name,int? value,bool charging,string source=null,string kind=null){
+ void Reading(string id,string name,int? value,bool charging,string source=null,string kind=null,AuraSystemBattery.BluetoothLink link=null,BatteryProvider provider=BatteryProvider.Direct){
   if(ending||string.IsNullOrEmpty(id)||!value.HasValue||value<0||value>100)return;
-  var bt=Wireless(id);
+  bool wireless=link!=null||id.StartsWith("BTH",StringComparison.OrdinalIgnoreCase)||id.StartsWith("bt:",StringComparison.OrdinalIgnoreCase);
+  var bt=wireless?Wireless(id,link):null;
+  // Check again on the UI thread. The endpoint may have disconnected after
+  // Windows returned the cached reading but before the task completed.
+  if(wireless&&bt==null)return;
   if(bt!=null){
    string native=NativeBatteryKey(bt);
    if(id.StartsWith("bt:",StringComparison.OrdinalIgnoreCase)){
@@ -233,7 +269,7 @@ internal sealed partial class Aura {
    if(!String.IsNullOrWhiteSpace(bt.Name))name=bt.Name;
    source=bt.Ble?"Bluetooth LE":"Bluetooth";
   }
-  devices[id]=new Device{Key=id,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging,Updated=DateTime.UtcNow};
+  devices[id]=new Device{Key=id,Provider=provider,Endpoint=bt==null?null:bt.Key,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging,Updated=DateTime.UtcNow};
   int limit=Profile.Threshold(p.studio,id);
   if(AuraSystemBattery.Rearm(value.Value,limit,charging))alerts.Remove(id);
   if(toast!=null&&toastKey==id&&!AuraSystemBattery.Low(value.Value,limit,charging))toast.Close();
@@ -257,8 +293,7 @@ internal sealed partial class Aura {
    devices["computer"].ChargingNow=charging;
   }
   else{
-   devices.Remove("computer");
-   if(toast!=null&&toastKey=="computer")toast.Close();
+   ForgetBattery("computer");
   }
   if(toast!=null&&(game||toastKey!=null&&!p.On("LowAlerts")))toast.Close();
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
@@ -270,33 +305,21 @@ internal sealed partial class Aura {
     scanning=false;scanFailed=true;ScanStatus();DrawDevices();
     if(pendingScan){pendingScan=false;Defer("Отложенный поиск",150,ScanDevices,true);}
    },true);
+   if(!demo&&(deviceList!=null||accessories.Count>0))Sensor("Bluetooth",RefreshConnections);
+   int revision=batteryRevision;
    Sensor("Gamepad",async ()=>{
     var pads=await Task.Run(()=>ControllerBattery.Scan());
-    if(!ending)ApplyControllers(pads);
+    if(!ending&&revision==batteryRevision)ApplyControllers(pads);
    });
    foreach(bool special in new[]{true,false}){
     Sensor(special?"VXE":"HID",async ()=>{
      var results=await AuraBatteryHid.ScanAsync(special);
-     if(!special){
-      ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID"||r.Source=="GameSir").ToList());
-     }
-     foreach(var r in results){
-      if(r.Source=="Gamepad HID"||r.Source=="GameSir")continue;
-      Reading(r.Id,r.Name,r.Percent,r.Charging,r.Source!=null&&r.Source.StartsWith("VXE")?"USB":"HID",r.Kind);
-     }
+     if(!ending&&revision==batteryRevision)ApplyHidReadings(special,results);
     });
    }
-   var tracked=devices.Keys.Where(k=>k.Contains("\\")).ToArray();
    Sensor("Windows",async ()=>{
     var readings=await AuraSystemBattery.ScanAsync(true);
-    var removed=await Task.Run(()=>tracked.Where(AuraSystemBattery.Removed).ToArray());
-    if(ending)return;
-    foreach(var id in removed)ForgetBattery(id);
-    foreach(var r in readings){
-     if(removed.Contains(r.Id,StringComparer.OrdinalIgnoreCase))continue;
-     if(ControllerBattery.Is360(r.Name,r.Id)&&r.Percent==100||r.Id.IndexOf("vid_3537&pid_1098",StringComparison.OrdinalIgnoreCase)>=0)continue;
-     Reading(r.Id,r.Name,r.Percent,r.Charging,"Windows",r.Kind);
-    }
+    if(!ending&&revision==batteryRevision)ApplyWindowsReadings(readings);
    });
    foreach(var bt in accessories.Values.Where(x=>x.Ble&&x.ReadAfter<=DateTime.UtcNow).ToArray())
     if(NativeBatteryKey(bt)==null)Sensor(bt.Key,()=>ReadBluetooth(bt));

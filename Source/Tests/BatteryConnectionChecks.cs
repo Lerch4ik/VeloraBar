@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+
+internal sealed partial class Aura {
+ void CheckBatteryConnections(Bar panel){
+  var model=new Aura{demo=true,checking=true,p=new Profile("{}"),deviceList=new StackPanel()};
+  model.bars.Add(panel);
+  Action<bool,string> check=(ok,message)=>{if(!ok)throw new InvalidDataException("Заряд · "+message);};
+  Func<int> rows=()=>model.deviceList.Children.OfType<Border>().Count();
+  const string mac="aabbccddee01";
+  var classic=new Accessory{Id="classic",Address=mac,Name="Headset",Container=Guid.NewGuid()};
+  var le=new Accessory{Id="ble",Address=mac,Name="Headset",Ble=true};
+  var audio=new AuraSystemBattery.Reading{Id=@"BTHENUM\DEV_AABBCCDDEE01\7&123",Name="Headset",Percent=7};
+  var stored=new[]{audio};
+  check(RemoteAddress(null,"BluetoothLE#BluetoothLE01:23:45:67:89:00-aa:bb:cc:dd:ee:01")==mac,"адрес наушников");
+  model.ApplyWindowsReadings(stored);
+  check(model.devices.Count==0,"запомненное сопряжение до подключения");
+  model.EndpointChanged(classic.Id,classic);model.EndpointChanged(le.Id,le);
+  model.ApplyWindowsReadings(stored);model.DrawDevices();model.SetBadges();
+  check(rows()==1&&panel.Txt("DeviceChargeText").Text=="7%","заряд подключённой гарнитуры");
+  model.alerts.Add(audio.Id);
+  model.EndpointChanged(le.Id,null);
+  check(rows()==1&&model.devices.ContainsKey(audio.Id),"второй интерфейс ещё подключён");
+  int revision=model.batteryRevision;
+  model.EndpointChanged(classic.Id,null);
+  check(rows()==0&&model.alerts.Count==0&&panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed,"удаление из списка, с панели и из предупреждений");
+  model.ApplyWindowsReadings(stored);model.Reading(le.Key,le.Name,7,false);
+  check(!model.ApplyConnections(revision,false,new List<Accessory>{classic})&&model.devices.Count==0&&model.accessories.Count==0,
+   "ответы PnP, BLE и поиска после отключения");
+  model.EndpointChanged(classic.Id,classic);audio.Percent=81;model.ApplyWindowsReadings(stored);
+  check(model.devices.Values.Single().Value==81,"повторное подключение");
+  var child=new AuraSystemBattery.Reading{Id=@"HID\VID_0001&PID_1234\1",Percent=73,
+   Link=new AuraSystemBattery.BluetoothLink{Path=@"BTHLEDEVICE\service",Container=classic.Container}};
+  model.ApplyWindowsReadings(new[]{child});
+  check(model.devices.Values.Single().Value==73,"дочернее HID-устройство по контейнеру");
+  check(model.ApplyConnections(model.batteryRevision,false,new List<Accessory>()),"пропущенное отключение");
+  model.ApplyWindowsReadings(new[]{child});
+  check(model.devices.Count==0,"дочернее устройство после отключения");
+  var usb=new AuraSystemBattery.Reading{Id=@"USB\VID_1000\AABBCCDDEE01",Name="USB",Percent=56};
+  model.EndpointChanged(classic.Id,classic);model.ApplyWindowsReadings(new[]{usb,audio});
+  model.EndpointChanged(classic.Id,null);
+  check(model.devices.Count==1&&model.devices.ContainsKey(usb.Id),"серийный номер USB совпадает с адресом Bluetooth");
+  var mouse=new AuraBatteryHid.Reading{Id=@"hid\vid_3554&pid_f58a\1",Name="VXE",Percent=0};
+  model.ApplyHidReadings(true,new[]{mouse});
+  check(model.devices[mouse.Id].Value==0,"нулевой заряд");
+  mouse.Percent=null;model.ApplyHidReadings(true,new[]{mouse});
+  check(!model.devices.ContainsKey(mouse.Id)&&model.devices.ContainsKey(usb.Id),"приёмник без ответа");
+  model.ApplyWindowsReadings(new AuraSystemBattery.Reading[0]);
+  var receiver=new AuraBatteryHid.Reading{Source="GameSir",Id=@"hid\vid_3537&pid_1098\1",Name="GameSir",Percent=62};
+  model.ApplyHidReadings(false,new[]{receiver});
+  check(model.devices.Values.Single().Value==62,"геймпад подключён");
+  receiver.Percent=null;model.ApplyHidReadings(false,new[]{receiver});model.DrawDevices();
+  check(rows()==0&&model.devices.Count==0,"приёмник без геймпада");
+  receiver.Charging=true;model.ApplyHidReadings(false,new[]{receiver});model.DrawDevices();
+  check(rows()==1,"подтверждённая зарядка без процентов");
+  model.ApplyHidReadings(false,new AuraBatteryHid.Reading[0]);model.DrawDevices();
+  check(rows()==0,"приёмник отключён");
+  SetBadges();
+  Console.WriteLine("PASS: live Bluetooth presence, late results, reconnection, battery rows, badge, alerts and USB receivers");
+ }
+}

@@ -312,6 +312,7 @@ internal sealed partial class Aura {
   }
   panel.Music();host.Progress();
   host.CheckWidgets(panel);
+  host.CheckBatteryConnections(panel);
   host.CheckTileStyles(panel);
   string report=host.TestUI(panel);
   var meter=host.memory.NewInterval();

@@ -99,15 +99,15 @@ internal sealed partial class Aura {
    DeviceRow(device.Name,kind,detail,device.Value+"%",stale?"#BDC1D4":low?"#FF929D":device.Charging?"#70DFBC":Accent,device.Value);
    names.Add(device.Name);
   }
-  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&!x.Percent.HasValue))
-   if(names.Add(receiver.Name))DeviceRow(receiver.Name,"pad",receiver.Charging?"Питание подключено":"Разбуди геймпад и обнови список",receiver.Charging?"Заряжается":"Нет ответа",Accent,null);
+  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&x.Charging&&!x.Percent.HasValue))
+   if(names.Add(receiver.Name))DeviceRow(receiver.Name,"pad","Питание подключено","Заряжается",Accent,null);
   foreach(var pad in controllers){
    if(pad.Percent.HasValue||HasHidReading(pad)||(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level)))continue;
    if(names.Add(pad.Name))DeviceRow(pad.Name,"pad","Геймпад",pad.Charging?"Заряжается":pad.Level,Accent,null);
   }
   foreach(var bt in accessories.Values.Where(x=>!String.IsNullOrWhiteSpace(x.Name))
    .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.OrderByDescending(x=>x.Ble).First()).OrderBy(x=>x.Name)){
-   if(devices.Keys.Any(k=>WirelessKey(k,bt))||bt.Address==null&&!names.Add(bt.Name))continue;
+   if(devices.Values.Any(x=>x.Endpoint==bt.Key)||bt.Address==null&&!names.Add(bt.Name))continue;
    DeviceRow(bt.Name,BatteryKind(null,bt.Name),"Bluetooth · Подключено",workers.Contains(bt.Key)?"Проверяю…":"Нет данных","#B3BACE",null);
   }
   if(deviceList.Children.Count==0){
