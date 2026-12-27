@@ -70,7 +70,7 @@ internal sealed partial class Aura {
   const int width=812;
   var display=bar.d;
   var focus=active;
-  var window=new Window{ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStyle=WindowStyle.None,WindowState=WindowState.Maximized};
+  var window=new Window{ShowInTaskbar=false,Opacity=0,AllowsTransparency=true,WindowStyle=WindowStyle.None,WindowState=WindowState.Maximized};
   var samples=new StackPanel{Width=width,Background=Paint("#10131E")};
   var apps=new[]{ExplorerExecutable,Exe,Path.Combine(Environment.SystemDirectory,"notepad.exe")};
   try{
