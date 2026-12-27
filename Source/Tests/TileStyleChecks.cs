@@ -11,7 +11,7 @@ internal sealed partial class Aura {
   Action<bool,string> check=(ok,name)=>{if(!ok)throw new InvalidDataException("Панель · "+name);};
   var previous=draft;
   var focus=active;
-  var width=bar.w.Width;
+  var display=bar.d;
   var app=new Item{id="check:app",name="Проверка",folder=""};
   var folder=new Item{id="check:folder",name="Папка",folder="",group=true};
   try{
@@ -60,12 +60,12 @@ internal sealed partial class Aura {
    check(!NeedsMedia&&bar.E("PlayerCapsule").Visibility==Visibility.Collapsed,"плеер отключён");
    C.options["SeeMedia"]=true;C.options["SmartMedia"]=false;
    foreach(int target in new[]{1350,980}){
-    bar.w.Width=target;bar.Music();
+    bar.d.Right=display.Left+(int)Math.Round(target*PresentationSource.FromVisual(bar.w).CompositionTarget.TransformToDevice.M11);bar.Music();
     check(NeedsMedia&&bar.E("PlayerCapsule").Visibility==Visibility.Visible&&
-     bar.E("BarDetails").Width==(target<1150?99:128),"включение плеера и ширина после смены экрана");
+     bar.E("BarDetails").Width==(target<1150?99:128),"включение плеера и ширина после смены экрана "+target+" / "+bar.E("BarDetails").Width+" / "+NeedsMedia+" / "+bar.E("PlayerCapsule").Visibility);
    }
   }finally{
-   active=focus;draft=previous;bar.w.Width=width;
+   active=focus;draft=previous;bar.d=display;
    items.Remove(app);items.Remove(folder);icons.Remove(app.id);
    bar.Style();bar.Apps();bar.Music();
   }

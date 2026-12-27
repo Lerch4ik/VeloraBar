@@ -539,9 +539,10 @@ internal sealed partial class Aura {
    Btn("Settings").Background=a.settings!=null?Paint(a.Accent,.32):Brushes.Transparent;
    Battery();Fit();Wings();
   }
+  double DisplayWidth{get{return (d.Right-d.Left)/scale;}}
   internal void Fit(){
    var l=E("QuickWrap");var r=E("TrayWrap");
-   double available=Math.Max(200,(d.Right-d.Left)/scale-30);
+   double available=Math.Max(200,DisplayWidth-30);
    foreach(var side in new[]{l,r}){
     var inner=(Panel)((Panel)side).Children[1];
     side.Visibility=V(inner.Children.Cast<UIElement>().Any(x=>x.Visibility==Visibility.Visible));

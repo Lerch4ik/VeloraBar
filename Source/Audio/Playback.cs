@@ -374,9 +374,9 @@ internal sealed partial class Aura {
    pic.Source=a.art;Show("BarPicture",a.art!=null);Show("BarNote",a.art==null);
    Find<Border>("PlayerCapsule").Background=c.On("CoverColor")&&a.gradient!=null?a.gradient:Paint("#24FFFFFF");
    Txt("BarTitle").Text=a.track;Txt("BarArtist").Text=a.artist;
-   // Position sets Width synchronously. ActualWidth may still be 1 DIP on startup
-   // or represent the previous monitor until WPF completes its next layout pass.
-   int size=mode==1?92:w.Width<1150?99:128;
+   // Use the same logical display bounds as Fit, including during the first
+   // layout when the window may be one pixel wide or carry its old size.
+   int size=mode==1?92:DisplayWidth<1150?99:128;
    E("BarDetails").Width=size;E("Media").Width=song&&mode!=2?size+44:34;
    HintButton(Btn("BarVolume"),"Громкость плеера");
    Show("BarDetails",song&&mode!=2);Show("BarArtist",mode==0&&!String.IsNullOrWhiteSpace(a.artist));
