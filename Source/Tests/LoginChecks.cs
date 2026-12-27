@@ -4,6 +4,13 @@ using Microsoft.Win32;
 
 internal sealed partial class Aura {
  static void CheckLogin(){
+  var testLink=Environment.GetEnvironmentVariable("VELORA_TEST_LINK");
+  if(Environment.GetEnvironmentVariable("VELORA_PACKAGE_RUNNER")=="github-hosted"&&testLink!=null){
+   string arguments;
+   var target=ReadLinkTarget(testLink,out arguments);
+   if(!Installed||!MatchesShortcut(target,Exe)||!String.IsNullOrEmpty(arguments))
+    throw new InvalidDataException("Installed "+Installed+" / shortcut "+target+" / expected "+Exe);
+  }
   var probe=new DesktopProbe();
   var display=new AuraDesk.Display{Flags=1,Right=1920,Bottom=1080,WorkRight=1920,WorkBottom=1020};
   var first=new IntPtr(21);var second=new IntPtr(22);

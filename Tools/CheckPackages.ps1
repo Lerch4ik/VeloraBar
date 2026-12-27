@@ -93,16 +93,16 @@ function Test-Installation([string] $expectedShortcut, [string] $originalHash = 
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'Missing uninstaller.' }
         if ($originalHash) { Assert-OriginalShortcut $originalHash }
         if (-not (Test-Path -LiteralPath $expectedShortcut -PathType Leaf)) { throw "Missing $expectedShortcut" }
-        $link = $shell.CreateShortcut($expectedShortcut)
-        if ($link.TargetPath -ne "$install\VeloraBar.exe" -or $link.Arguments) { throw 'Incorrect Start shortcut.' }
         $record = Get-ItemProperty -LiteralPath $registration
         if ($record.DisplayName -ne 'VeloraBar' -or $record.DisplayVersion -ne $version -or
             $record.InstallLocation -ne $install -or $record.DisplayIcon -ne "$install\VeloraBar.exe" -or
             $record.UninstallString -ne ('"' + $uninstaller + '"') -or $record.NoModify -ne 1 -or $record.NoRepair -ne 1) {
             throw 'Incorrect uninstall registration.'
         }
-        Write-Host "PASS: VeloraBar $version Start shortcut and uninstall registration"
-        Test-Runtime $install
+        # IShellLinkW in the installed app avoids WScript.Shell's ANSI conversion.
+        $env:VELORA_TEST_LINK = $expectedShortcut
+        try { Test-Runtime $install } finally { Remove-Item Env:VELORA_TEST_LINK }
+        Write-Host "PASS: VeloraBar $version Unicode Start shortcut and uninstall registration"
     } finally {
         if (Test-Path -LiteralPath $uninstaller -PathType Leaf) { Invoke-SilentSetup $uninstaller }
     }
