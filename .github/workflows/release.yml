@@ -30,6 +30,7 @@ jobs:
           path: |
             bin/notifications.png
             bin/styles.png
+            bin/appearance.png
           retention-days: 7
           if-no-files-found: error
       - run: python Tools/package.py

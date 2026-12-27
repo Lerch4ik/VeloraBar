@@ -37,6 +37,12 @@ internal sealed partial class Aura {
      cfg.options.ContainsKey("BaseHex")||cfg.options.ContainsKey("AccentHex")||
      Profile.ThemeSurface(Profile.Get(cfg.data,"theme"))!="#10232E")
    throw new InvalidDataException("Прозрачность и цвета старого оформления перекрыты прежними настройками");
+  cfg.RestoreDensity("main");
+  cfg=cfg.Copy();
+  if(cfg.Density("main","Quick","",false)!=.6||cfg.Density(second,"Tray","",false)!=.72)
+   throw new InvalidDataException("Сброс прозрачности выбранного монитора");
+  cfg.ApplyAppearance(new Profile(@"{""opacity"":0.67}"));
+  if(cfg.Density("main","Center","",false)!=.67)throw new InvalidDataException("Повторный импорт прозрачности");
   string style=Profile.Json.Serialize(cfg.data);
   foreach(string invalid in new[]{@"{""appearanceVersion"":2}",@"{""appearanceVersion"":1,""opacity"":""?""}",@"{""appearanceVersion"":1,""studio"":[]}"}){
    bool rejected=false;

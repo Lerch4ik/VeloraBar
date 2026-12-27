@@ -20,6 +20,15 @@ internal sealed partial class Aura {
    TestChoice("Стекло",()=>C.Skin==2);
    check(center.IsVisible&&center.Background!=floating&&center.Background.Opacity==.6&&center.BorderThickness.Top>0,"стекло в отдельных блоках");
    settings.UpdateLayout();
+   if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
+    var area=(FrameworkElement)settings.Content;
+    var render=new RenderTargetBitmap((int)area.ActualWidth,(int)area.ActualHeight,96,96,PixelFormats.Pbgra32);
+    var back=new DrawingVisual();
+    using(var dc=back.RenderOpen())dc.DrawRectangle(settings.Background,null,new Rect(area.RenderSize));
+    render.Render(back);render.Render(area);
+    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(render));
+    using(var output=File.Create(Path.Combine(Dir,"appearance.png")))png.Save(output);
+   }
    var slider=Inspect<Slider>(settings).Single(s=>s.IsVisible&&System.Windows.Automation.AutomationProperties.GetName(s)=="Прозрачность панели");
    check(slider.Value==40,"прозрачность стиля в настройках");
    slider.Value=27;
@@ -59,6 +68,9 @@ internal sealed partial class Aura {
 
  void RenderPanelStyles(Bar bar){
   const int width=812;
+  var display=bar.d;
+  var focus=active;
+  var window=new Window{ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStyle=WindowStyle.None,WindowState=WindowState.Maximized};
   var samples=new StackPanel{Width=width,Background=Paint("#10131E")};
   var apps=new[]{ExplorerExecutable,Exe,Path.Combine(Environment.SystemDirectory,"notepad.exe")};
   try{
@@ -72,13 +84,23 @@ internal sealed partial class Aura {
      items.Add(app);icons[app.id]=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(32,32));
     }
    }
-   bar.Apps();bar.Txt("Temperature").Text="5°C";bar.ShowTime("14:28","27.12.2026");
-   foreach(int skin in new[]{1,2,4,0,3}){
-    C.options["Skin"]=skin;bar.Position();bar.w.Width=width;bar.Style();bar.Music();bar.w.UpdateLayout();
+   bar.d.Right=display.Left+(int)Math.Round(width*PresentationSource.FromVisual(bar.w).CompositionTarget.TransformToDevice.M11);
+   bar.Position();bar.Style();bar.Apps();bar.Txt("Temperature").Text="5°C";bar.ShowTime("14:28","27.12.2026");
+   foreach(int skin in new[]{1,2,4,0,3,5}){
+    if(skin==5){
+     window.Show();active=new WindowInteropHelper(window).Handle;
+    }
+    C.options["Skin"]=skin;bar.Position();bar.Style();bar.Music();bar.w.UpdateLayout();
+    if(skin==5&&bar.Separate)throw new InvalidDataException("Панель не реагирует на развёрнутое окно");
+    var scroll=bar.Find<ScrollViewer>("AppScroll");
+    var start=bar.E("Start");
+    var x=start.TranslatePoint(new Point(),scroll).X;
+    if(x<0||x+start.ActualWidth>scroll.ActualWidth||scroll.ScrollableWidth>1)
+     throw new InvalidDataException("Start clipped at "+skin+" x="+x+" width="+scroll.ActualWidth+" extent="+scroll.ExtentWidth+" viewport="+scroll.ViewportWidth);
     var stage=bar.E("Stage");
     var pixels=new RenderTargetBitmap(width*2,(int)Math.Ceiling(stage.ActualHeight*2),192,192,PixelFormats.Pbgra32);
     pixels.Render(stage);
-    var label=Label(samples,new[]{"Сплошной","Плавающий","Стекло","Компактный","Док"}[skin],15,true);
+    var label=Label(samples,new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну  ·  окно развёрнуто"}[skin],15,true);
     label.FontFamily=new FontFamily("Segoe UI");label.Margin=new Thickness(16,10,0,8);label.Foreground=Brushes.White;
     var wallpaper=new LinearGradientBrush(Color.FromRgb(51,64,100),Color.FromRgb(13,60,78),15);
     wallpaper.GradientStops.Add(new GradientStop(Color.FromRgb(122,100,147),.28));
@@ -92,6 +114,7 @@ internal sealed partial class Aura {
    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(sheet));
    using(var output=File.Create(Path.Combine(Dir,"styles.png")))png.Save(output);
   }finally{
+   bar.d=display;active=focus;window.Close();
    foreach(string path in apps){items.RemoveAll(i=>i.id=="sample:"+path);icons.Remove("sample:"+path);}
   }
  }
