@@ -283,6 +283,11 @@ internal sealed partial class Aura {
     }
     Wings();
    },true);};
+   // A widget can finish measuring after Fit() (e.g. a folder or the
+   // player's template). Recheck the real row widths before the first
+   // frame, not on the next change of style or app list.
+   foreach(var row in new[]{E("Quick"),E("Tray"),(FrameworkElement)Find<Border>("AppRail").Child})
+    row.SizeChanged+=(s,e)=>{if(!closed&&e.WidthChanged)Fit();};
    Find<ScrollViewer>("AppScroll").PreviewMouseWheel+=(s,e)=>{var scroll=(ScrollViewer)s;scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};
    Find<ScrollViewer>("AppScroll").ScrollChanged+=(s,e)=>{bool join=e.ExtentWidth-e.ViewportWidth>1&&c.Rule("Merge",true);if(join!=merged){merged=join;Style();}};
    Wire();
