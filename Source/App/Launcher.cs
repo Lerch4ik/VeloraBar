@@ -575,6 +575,8 @@ internal sealed partial class Aura {
      origin=layers;
      if(!layers.CaptureMouse()||origin!=layers||!layers.IsMouseCaptured){reset();return;}
      searchOffset=scroll.VerticalOffset;
+     // Keep Esc routed through the launcher after the focused result is removed.
+     input.Focus();
      renderLaunch();
     }else{
      button.Opacity=.35;ToolTipService.SetIsEnabled(button,false);
@@ -940,7 +942,7 @@ internal sealed partial class Aura {
      throw new InvalidDataException("Проводник в поиске · "+query);
    }
    input.Clear();w.UpdateLayout();
-   CheckSearchDrag(input,layers,()=>tiles,bounds,beginDrag,dropTile);
+   CheckSearchDrag(input,layers,homeScroll,()=>tiles,bounds,beginDrag,dropTile);
   }
 
  }
