@@ -455,7 +455,12 @@ internal sealed partial class Aura {
   var row=new StackPanel{Orientation=Orientation.Horizontal};ghost.Child=row;
   var icon=Child(row,new Border{Width=28,Height=28,Margin=new Thickness(0,0,9,0)});
   row.Children.Add(note);note.VerticalAlignment=VerticalAlignment.Center;
-  Button origin=null;Entry pressed=null;
+  // A result button leaves the visual tree when we reveal the pins. Keep
+  // capture on the persistent grid until drop, leaving the query intact on cancel.
+  UIElement origin=null;Entry pressed=null;
+  Action renderLaunch=null;
+  double? searchOffset=null;
+  bool starting=false,home=false;
   Entry moving=null,destination=null;
   int side=0;
   bool allowed=false,waiting=false;
@@ -463,14 +468,18 @@ internal sealed partial class Aura {
   string caption="";
   var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(35)};
   Action reset=()=>{
-   var button=origin;
-   origin=null;pressed=null;moving=null;
+   var owner=origin;var restore=searchOffset;
+   origin=null;pressed=null;moving=null;searchOffset=null;
    timer.Stop();overlay.Visibility=Visibility.Collapsed;icon.Background=null;icon.Child=null;
-   if(button!=null){
-    button.Opacity=1;ToolTipService.SetIsEnabled(button,true);
-    if(button.IsMouseCaptured)button.ReleaseMouseCapture();
+   if(owner is Button){owner.Opacity=1;ToolTipService.SetIsEnabled(owner,true);}
+   if(owner!=null&&owner.IsMouseCaptured)owner.ReleaseMouseCapture();
+   if((waiting||restore.HasValue)&&launcher==w&&w.IsVisible){
+    waiting=false;refreshLaunch();
+    if(restore.HasValue){
+     scroll.ScrollToVerticalOffset(restore.Value);
+     if(w.IsActive)input.Focus();
+    }
    }
-   if(waiting&&launcher==w){waiting=false;refreshLaunch();}
   };
   Func<FrameworkElement,Rect> bounds=element=>new Rect(element.TranslatePoint(new Point(),overlay),element.RenderSize);
   Action<Point> track=pt=>{
@@ -481,7 +490,7 @@ internal sealed partial class Aura {
    if(zone.Visibility==Visibility.Visible)highlight(overZone);
    ghost.Visibility=overZone?Visibility.Hidden:Visibility.Visible;
    if(overZone){allowed=true;return;}
-   if(!all&&input.Text.Trim()==""&&bounds(scroll).Contains(pt)){
+   if(home&&bounds(scroll).Contains(pt)){
     foreach(var pair in tiles){
      var r=bounds(pair.Key);r.Inflate(3,3);
      if(!r.Contains(pt))continue;
@@ -527,27 +536,27 @@ internal sealed partial class Aura {
   Func<Entry,Entry> resolve=source=>source.handle==IntPtr.Zero?source:RunningPin(saved,catalog,source.key,source.path,source.appName,PinKey);
   Action<Button,Entry,bool> wire=(button,item,directoryItem)=>{
    if(!directoryItem&&item.handle==IntPtr.Zero&&!item.recent)tiles.Add(new KeyValuePair<Button,Entry>(button,item));
-   button.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((sender,e)=>{
-    if(origin==button&&!button.IsMouseCaptured)reset();
-   }),true);
    button.PreviewMouseLeftButtonDown+=(sender,e)=>{
     if(editor.IsVisible||moving!=null)return;
     origin=button;pressed=item;start=e.GetPosition(w);
    };
   };
-  w.PreviewMouseMove+=(sender,e)=>{
-   var button=origin;var item=pressed;
-   if(button==null||item==null)return;
-   if(!button.IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed){reset();return;}
-   if(moving==null){
-    var delta=e.GetPosition(w)-start;
-    if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
-    // Keep ButtonBase's capture. Transferring it can synchronously re-enter input events.
-    bool fromWindow=item.handle!=IntPtr.Zero;
-    item=resolve(item);
+  w.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((sender,e)=>{
+   if(origin!=null&&e.OriginalSource==origin&&!origin.IsMouseCaptured)reset();
+  }),true);
+  Action<Point> beginDrag=point=>{
+   var button=origin as Button;
+   if(button==null||pressed==null||starting)return;
+   var delta=point-start;
+   if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+   starting=true;
+   try{
+    bool fromWindow=pressed.handle!=IntPtr.Zero;
+    var item=resolve(pressed);
     if(item==null||origin!=button||!button.IsMouseCaptured)return;
     moving=item;caption=StartTitle(moving);
-    bool showZone=(homeSection==1&&!tiles.Any(pair=>pair.Key==button))||fromWindow||item.recent||folder!=""||all||input.Text.Trim()!="";
+    bool fromSearch=!choosing&&input.Text.Trim().Length>0;
+    bool showZone=(homeSection==1&&!tiles.Any(pair=>pair.Key==button))||fromWindow||item.recent||folder!=""||!home;
     zone.Visibility=V(showZone);
     if(showZone){
      hot=null;highlight(false);
@@ -560,12 +569,38 @@ internal sealed partial class Aura {
     var picture=box==null?null:box.Children.OfType<Image>().FirstOrDefault();
     if(picture!=null&&picture.Source!=null)icon.Child=new Image{Source=picture.Source,Stretch=Stretch.Uniform};
     else icon.Child=new TextBlock{Text=item.path==null?"\uE8B7":StartTitle(item).Substring(0,1),FontFamily=item.path==null?new FontFamily("Segoe MDL2 Assets"):w.FontFamily,Foreground=Paint(Accent),FontSize=18,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-    button.Opacity=.35;ToolTipService.SetIsEnabled(button,false);
+    if(fromSearch){
+     // CaptureMouse synchronously raises LostMouseCapture on the old button
+     // and can re-enter PreviewMouseMove before the new grid is arranged.
+     origin=layers;
+     if(!layers.CaptureMouse()||origin!=layers||!layers.IsMouseCaptured){reset();return;}
+     searchOffset=scroll.VerticalOffset;
+     renderLaunch();
+    }else{
+     button.Opacity=.35;ToolTipService.SetIsEnabled(button,false);
+    }
     overlay.Visibility=Visibility.Visible;layers.UpdateLayout();
-    if(moving!=item||origin!=button)return;
-    timer.Start();
+    if(moving==item)timer.Start();
+   }finally{starting=false;}
+  };
+  w.PreviewMouseMove+=(sender,e)=>{
+   if(origin==null||starting)return;
+   if(!origin.IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed){reset();return;}
+   if(moving==null)beginDrag(e.GetPosition(w));
+   if(moving!=null){e.Handled=true;track(e.GetPosition(overlay));}
+  };
+  Action<Point> dropTile=point=>{
+   track(point);
+   if(!allowed||origin==null||!origin.IsMouseCaptured||!w.IsActive||launcher!=w||
+      !PlaceTile(order,saved,folders,moving,destination,side,folder)){reset();return;}
+   bool top=side==0&&destination==null;
+   double offset=top?0:scroll.VerticalOffset;
+   if(top||searchOffset.HasValue){
+    searchOffset=null;folder="";all=false;
+    input.Clear(); // TextChanged defers the rebuild until commit.
    }
-   e.Handled=true;track(e.GetPosition(overlay));
+   waiting=false;reset();
+   if(launcher==w){commit();scroll.ScrollToVerticalOffset(offset);}
   };
   w.PreviewMouseLeftButtonUp+=(sender,e)=>{
    if(moving==null){
@@ -573,17 +608,7 @@ internal sealed partial class Aura {
     if(waiting){waiting=false;Post(()=>{if(launcher==w)refreshLaunch();});}
     return;
    }
-   e.Handled=true;track(e.GetPosition(overlay));
-   var src=moving;var dest=destination;int dropSide=side;double offset=scroll.VerticalOffset;
-   bool drop=allowed&&origin!=null&&origin.IsMouseCaptured&&w.IsActive;
-   bool deferred=waiting;waiting=false;
-   reset();
-   if(launcher!=w)return;
-   if(!drop||!PlaceTile(order,saved,folders,src,dest,dropSide,folder)){
-    if(deferred)refreshLaunch();return;
-   }
-   if(dropSide==0&&dest==null){folder="";all=false;input.Clear();offset=0;}
-   commit();scroll.ScrollToVerticalOffset(offset);
+   e.Handled=true;dropTile(e.GetPosition(overlay));
   };
   w.Deactivated+=delegate{if(origin!=null)reset();};
   w.Closed+=delegate{waiting=false;reset();};
@@ -623,7 +648,7 @@ internal sealed partial class Aura {
     return;
    }
    if(entry.handle==IntPtr.Zero||Profile.SafePin(entry.path)){
-    wire(btn,entry,wide&&homeSection==1&&!all&&input.Text.Trim()=="");
+    wire(btn,entry,wide&&homeSection==1&&home);
     var ctx=LaunchMenu(w);
     btn.ContextMenuOpening+=delegate{
      if(ctx.Items.Count!=0)return;
@@ -733,12 +758,17 @@ internal sealed partial class Aura {
   refreshLaunch=()=>{
    if(launcher!=w)return;
    if(origin!=null){waiting=true;return;}
+   renderLaunch();
+  };
+  renderLaunch=()=>{
    string reopen=choosing?"":folder;
    double insideOffset=opener==null?0:scroll.VerticalOffset;
    if(opener!=null)dismiss();
    if(!choosing)folder="";
-   tiles.Clear();origin=null;first=null;flow.Children.Clear();launchImages.Clear();scroll.ScrollToTop();
-   var q=input.Text.Trim();bool list=all||q.Length>0;
+   tiles.Clear();first=null;flow.Children.Clear();launchImages.Clear();scroll.ScrollToTop();
+   bool showAll=all&&!searchOffset.HasValue;
+   var q=searchOffset.HasValue?"":input.Text.Trim();
+   bool list=showAll||q.Length>0;home=!list;
    create.Visibility=V(!list&&folder=="");syncButton.Visibility=V(!choosing&&width>=390);
    mode.Visibility=V(homeSection!=1||list||choosing);
    mode.Content=list||folder!=""?"‹  Назад":"Все приложения  ›";
@@ -746,7 +776,7 @@ internal sealed partial class Aura {
    heading.Text=list?(q.Length>0?"Результаты":"Приложения"):folder!=""?folder:"Закреплено";
    if(choosing){heading.Text="В папку «"+folder+"»";mode.Content=picked.Count==0?"Готово":"Добавить · "+picked.Count;}
    var source=StartApps(saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(IndexedTaskPin)),q);
-   bool grouped=UseStartCategories(C,all,homeSection,q,choosing);
+   bool grouped=UseStartCategories(C,showAll,homeSection,q,choosing);
    int wideColumns=width<490?1:2;
    var grid=list&&grouped?null:Child(flow,new UniformGrid{Columns=list?wideColumns:Math.Max(3,(int)(width/105))});
    if(list&&grouped){
@@ -910,6 +940,7 @@ internal sealed partial class Aura {
      throw new InvalidDataException("Проводник в поиске · "+query);
    }
    input.Clear();w.UpdateLayout();
+   CheckSearchDrag(input,layers,()=>tiles,bounds,beginDrag,dropTile);
   }
 
  }
