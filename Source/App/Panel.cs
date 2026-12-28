@@ -238,7 +238,7 @@ internal sealed partial class Aura {
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
-   if(hide!=b.hidden){visibilityChanged=true;b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();b.UpdateBackdrops();}
+   if(hide!=b.hidden){visibilityChanged=true;b.SetHidden(hide);}
    if(active!=previousActive)b.Mark();b.Lang();
    if(prev!=scene||b.skin==5)b.Style();else b.DynamicChanged();
    b.Align();
@@ -434,6 +434,11 @@ internal sealed partial class Aura {
   internal void StartInteraction(){
    launcherUntil=a.life.ElapsedMilliseconds+900;
    HoldPanel(600);
+  }
+  internal void SetHidden(bool hide){
+   hidden=hide;w.Opacity=hide?0:1;w.Topmost=!hide;w.IsHitTestVisible=!hide;
+   if(!hide)Position();
+   UpdateBackdrops();
   }
   internal void HoldPanel(int ms){
    long until=a.life.ElapsedMilliseconds+ms;

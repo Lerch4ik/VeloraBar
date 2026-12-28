@@ -7,6 +7,12 @@ internal static class LogicTests {
   if(!good)throw new Exception("Test failed: "+name);
  }
  public static void Run(){
+  var win=new WinGesture();
+  foreach(int key in new[]{0x5B,0x5C}){
+   Check(!win.Update(key,true,false)&&!win.Update(key,true,false)&&win.Update(key,false,false)&&!win.Update(key,false,false),"Win toggles once on release");
+   Check(!win.Update(key,true,false)&&!win.Update(0x45,true,false)&&!win.Update(0x45,false,false)&&!win.Update(key,false,false),"preserve Win+E");
+   Check(!win.Update(key,true,true)&&!win.Update(key,false,false),"preserve modified Win");
+  }
   var p=new Profile(@"{""theme"":""Night"",""opacity"":0.82,""options"":{""SeeAdd"":false,""BarHeight"":64},""studio"":{""alert:A"":25,""main:Tray:alpha"":90},""pins"":[{""path"":""C:\\Windows\\explorer.exe""}]}");
   Check(AuraAudio.MatchesBluetooth("BTHENUM#DEV_AABBCCDDEEFF#","aabbccddeeff")&&
    !AuraAudio.MatchesBluetooth("BTHENUM#DEV_AABBCCDDEEFF#","AABBCCDDEE00")&&

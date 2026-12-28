@@ -475,7 +475,7 @@ internal sealed partial class Aura {
     var report=Child(content,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=13,
      MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
     Action updateReport=()=>{
-     report.Text="Трей · "+trayStatus+"\r\n"+String.Join("\r\n",bars.Where(b=>!b.closed).Select(b=>b.PanelStatus()).Concat(switchHistory.Reverse()));
+     report.Text="Трей · "+trayStatus+"\r\n"+lastStartTiming+"\r\n"+String.Join("\r\n",bars.Where(b=>!b.closed).Select(b=>b.PanelStatus()).Concat(switchHistory.Reverse()));
      report.ScrollToHome();
     };
     updateReport();

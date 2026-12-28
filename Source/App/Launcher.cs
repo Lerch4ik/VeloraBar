@@ -74,14 +74,15 @@ internal sealed partial class Aura {
   if(!checking&&!launchIcons.ContainsKey(id)&&StartPath(path)&&pending.Add(id))AuraNative.QueueLauncher(id,path);
  }
  void LaunchImage(Grid box,Entry entry){
-  var letter=Child(box,new Border{Background=Paint(Accent,.14),CornerRadius=new CornerRadius(6)});
-  letter.Child=new TextBlock{Text=StartTitle(entry).Substring(0,1).ToUpper(),FontSize=box.Width<20?10:16,Foreground=Paint(Accent),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
-  var img=Child(box,new Image());
   string key=LaunchIconKey(entry.path);
   BitmapSource bmp;
   if((entry.key!=null&&icons.TryGetValue(entry.key,out bmp))||launchIcons.TryGetValue(key,out bmp)){
-   letter.Visibility=Visibility.Hidden;img.Source=bmp;
-  }else if(!checking&&!entry.missing&&StartPath(entry.path)){
+   Child(box,new Image{Source=bmp});return;
+  }
+  var letter=Child(box,new Border{Background=Paint(Accent,.14),CornerRadius=new CornerRadius(6)});
+  letter.Child=new TextBlock{Text=StartTitle(entry).Substring(0,1).ToUpper(),FontSize=box.Width<20?10:16,Foreground=Paint(Accent),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+  if(!checking&&!entry.missing&&StartPath(entry.path)){
+   var img=Child(box,new Image());
    if(!launchImages.ContainsKey(key))launchImages[key]=new List<Image>();
    img.Tag=entry.path;launchImages[key].Add(img);RequestLaunchIcon(entry.path);
   }
@@ -193,17 +194,22 @@ internal sealed partial class Aura {
   }
   if(winTap!=null)return;
   var tap=winTap=new WinTap();
-  tap.Start(()=>Post(()=>{
-   if(winTap!=tap||!Replacing||!p.On("AuraStart")||!p.On("WinLauncher"))return;
-   if(launcher!=null){CloseLauncher();return;}
-   var cursor=System.Windows.Forms.Cursor.Position;
-   var bar=bars.FirstOrDefault(x=>!x.closed&&cursor.X>=x.d.Left&&cursor.X<x.d.Right&&cursor.Y>=x.d.Top&&cursor.Y<x.d.Bottom)
-       ??bars.FirstOrDefault(x=>x.primary&&!x.closed);
-   if(bar==null)return;
-   bar.HoldPanel(650);
-   if(bar.hidden)UpdateActive();
-   ToggleLauncher(bar);
-  }));
+  tap.Start(()=>{
+   long requested=life.ElapsedMilliseconds;
+   Post(()=>{
+    if(winTap!=tap||!Replacing||!p.On("AuraStart")||!p.On("WinLauncher"))return;
+    if(launcher!=null){CloseLauncher();return;}
+    var cursor=System.Windows.Forms.Cursor.Position;
+    var bar=bars.FirstOrDefault(x=>!x.closed&&cursor.X>=x.d.Left&&cursor.X<x.d.Right&&cursor.Y>=x.d.Top&&cursor.Y<x.d.Bottom)
+        ??bars.FirstOrDefault(x=>x.primary&&!x.closed);
+    if(bar==null)return;
+    bar.HoldPanel(650);
+    // Reveal the target bar for positioning. Re-evaluate the other screens
+    // through the normal foreground/hold callbacks once Start is visible.
+    if(bar.hidden){bar.SetHidden(false);Defer("Плеер после Win",30,Progress,true);}
+    ToggleLauncher(bar,requested);
+   });
+  });
  }
  // Place beside the visible part of the tile. On narrow displays prefer above/below.
  static double[] FolderBounds(double width,double height,double x,double y,double tw,double th,int count){
@@ -229,16 +235,16 @@ internal sealed partial class Aura {
   element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,time){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop});
   shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(distance,0,time){EasingFunction=easing,FillBehavior=FillBehavior.Stop});
  }
- // Fade the surface in place. The lower edge leads the search bar by 110 ms.
+ // Show a faint first frame immediately and keep the bottom-to-top reveal.
  static void FadeLauncher(FrameworkElement shell){
   var mask=new LinearGradientBrush{StartPoint=new Point(.5,1),EndPoint=new Point(.5,0)};
   shell.OpacityMask=mask;
   for(int i=0;i<=5;i++){
-   var stop=new GradientStop(Colors.Transparent,i/5d);
+   var stop=new GradientStop(Color.FromArgb((byte)(40-6*i),255,255,255),i/5d);
    mask.GradientStops.Add(stop);
-   var fade=new ColorAnimation(Colors.Transparent,Colors.White,TimeSpan.FromMilliseconds(205)){
-    BeginTime=TimeSpan.FromMilliseconds(i*22),
-    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut}
+   var fade=new ColorAnimation(stop.Color,Colors.White,TimeSpan.FromMilliseconds(135)){
+    BeginTime=TimeSpan.FromMilliseconds(i*5),
+    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}
    };
    if(i==5)fade.Completed+=delegate{
     if(shell.OpacityMask==mask)shell.OpacityMask=null;
@@ -251,7 +257,9 @@ internal sealed partial class Aura {
   int ww=(int)Math.Round(width*dpi),hh=(int)Math.Round(height*dpi);
   return new[]{AuraDesk.Fit(center-ww/2,ww,left+8,right-8),floor-hh,ww,hh};
  }
- void ToggleLauncher(Bar b){
+ string lastStartTiming="Пуск · ещё не открывался";
+ void ToggleLauncher(Bar b,long requested=-1){
+  long started=life.ElapsedMilliseconds;
   bool same=launchBar==b;
   CloseLauncher();CloseCard();
   if(same||ending||b.closed)return;
@@ -618,6 +626,9 @@ internal sealed partial class Aura {
    if(moving==null)return;
    e.Handled=true;if(e.Key==Key.Escape)reset();
   };
+  // Only one app menu can be open at a time. Rebuild its actions for
+  // the clicked tile, including any folder and pin changes since last use.
+  var ctx=LaunchMenu(w);
   Action<Panel,Entry,bool> add=(parent,entry,wide)=>{
    if(first==null)first=entry;
    var btn=ActionButton(parent,"",()=>{if(!choosing)run(entry);});
@@ -651,10 +662,9 @@ internal sealed partial class Aura {
    }
    if(entry.handle==IntPtr.Zero||Profile.SafePin(entry.path)){
     wire(btn,entry,wide&&homeSection==1&&home);
-    var ctx=LaunchMenu(w);
-    btn.ContextMenuOpening+=delegate{
-     if(ctx.Items.Count!=0)return;
-     var app=resolve(entry);if(app==null)return;
+    btn.ContextMenuOpening+=(sender,e)=>{
+     ctx.Items.Clear();
+     var app=resolve(entry);if(app==null){e.Handled=true;return;}
      var pin=saved.FirstOrDefault(x=>SameApp(x,app));
      LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить ярлыки":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
      if(!entry.missing&&StartPath(entry.path)&&StartShortcut(entry.path))
@@ -735,6 +745,7 @@ internal sealed partial class Aura {
    else CloseLauncher();
   };
 
+  Action finishDirectory=null;
   var renderedIndex=launchIndex;
   // Do not change item identities under an active drag, picker or folder editor.
   catalogReady=()=>{
@@ -763,6 +774,7 @@ internal sealed partial class Aura {
    renderLaunch();
   };
   renderLaunch=()=>{
+   finishDirectory=null;
    string reopen=choosing?"":folder;
    double insideOffset=opener==null?0:scroll.VerticalOffset;
    if(opener!=null)dismiss();
@@ -846,13 +858,26 @@ internal sealed partial class Aura {
       var directory=Child(flow,new UniformGrid{Columns=wideColumns});
       int shown=0;
       Button more=null;
-      Action append=()=>{
-       int end=Math.Min(homeLimit,apps.Count);
-       while(shown<end)add(directory,apps[shown++],true);
-       more.Visibility=V(shown<apps.Count);
+      Action<int> append=end=>{
+       while(shown<Math.Min(end,apps.Count))add(directory,apps[shown++],true);
+       more.Visibility=V(homeLimit<apps.Count);
       };
-      more=ActionButton(flow,"Показать ещё",()=>{homeLimit+=48;append();});
-      append();
+      more=ActionButton(flow,"Показать ещё",()=>{homeLimit+=48;append(homeLimit);});
+      // Bound the first pass by the viewport, with one extra row. Reserve
+      // the remaining height so the scroll bar and column widths stay put.
+      int pinRows=(grid.Children.Count+grid.Columns-1)/grid.Columns;
+      int rows=Math.Max(1,1+(int)Math.Ceiling((height-150-pinRows*92)/60));
+      append(w.IsVisible?homeLimit:Math.Min(homeLimit,rows*wideColumns));
+      int remaining=Math.Min(homeLimit,apps.Count)-shown;
+      if(remaining>0){
+       var space=new Border{Height=60*((remaining+wideColumns-1)/wideColumns)};
+       flow.Children.Insert(flow.Children.IndexOf(more),space);
+       finishDirectory=()=>{
+        if(launcher!=w||directory.Parent!=flow)return;
+        flow.Children.Remove(space);
+        append(homeLimit);
+       };
+      }
      }
     }else if(homeSection==0){
     var running=items.SelectMany(x=>x.windows.Where(h=>titles.ContainsKey(h.ToInt64())).Select(h=>new Entry{title=titles[h.ToInt64()],handle=h,pid=AuraNative.ProcessId(h),key=x.id,path=RunningPath(x.pin!=null?x.launch:null,x.package,x.path),appName=x.pin!=null?x.name:null})).Where(x=>!String.IsNullOrWhiteSpace(x.title)).ToList();
@@ -882,8 +907,18 @@ internal sealed partial class Aura {
   w.Deactivated+=delegate{Defer("Скрыть Пуск VeloraBar",125,()=>{
    if(launcher==w&&!w.IsActive&&!repairing)CloseLauncher();
   },true);};
-  if(!checking){IndexLaunch();SyncWindowsStart();}
-  else if(!measuringStart){
+  w.ContentRendered+=delegate{
+   if(launcher!=w)return;
+   var elapsed=life.ElapsedMilliseconds;
+   lastStartTiming=requested<0?"Пуск · кнопка · до отрисовки "+(elapsed-started)+" мс":
+    "Пуск · Win · до отрисовки "+(elapsed-requested)+" мс, из них в очереди "+(started-requested)+" мс";
+   ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{
+    if(ending||launcher!=w)return;
+    if(finishDirectory!=null){var finishPage=finishDirectory;finishDirectory=null;finishPage();}
+    if(!checking){IndexLaunch();SyncWindowsStart();}
+   }));
+  };
+  if(checking&&!measuringStart){
    folders.Clear();folders.Add("Проверка");
    saved.Clear();order.Clear();
    for(int i=0;i<12;i++)saved.Add(new Entry{path=@"C:\AuraTest"+i+".lnk",title="Тест "+i,folder="Проверка"});

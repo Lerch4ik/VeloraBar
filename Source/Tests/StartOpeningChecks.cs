@@ -14,7 +14,7 @@ internal sealed partial class Aura {
   var previous=p;var previousDraft=draft;var previousApps=catalog;
   try{
    measuringStart=true;p=new Profile("{}");draft=null;
-   p.options["RecentApps"]=false;
+   p.options["RecentApps"]=false;p.options["SmartFolders"]=false;
    catalog=Enumerable.Range(0,400).Select(i=>new Entry{title="Пример "+i.ToString("000"),path=@"C:\StartTiming"+i+".lnk"}).ToList();
    p.data["launcherPins"]=catalog.Take(24).Select(StoreEntry).ToArray();
    foreach(var app in catalog.Take(48))launchIcons[LaunchIconKey(app.path)]=artwork;
@@ -23,11 +23,17 @@ internal sealed partial class Aura {
     var elapsed=new List<double>();
     for(int i=0;i<8;i++){
      var watch=Stopwatch.StartNew();
-     ToggleLauncher(bar);
+     ToggleLauncher(bar,life.ElapsedMilliseconds);
      watch.Stop();
      if(i>0)elapsed.Add(watch.Elapsed.TotalMilliseconds);
      if(launcher==null||!launcher.IsVisible||Inspect<Button>(launcher).Count(b=>((b.ToolTip as string)??"").StartsWith("Пример "))<24)
       throw new InvalidDataException("Пуск · не видны закреплённые приложения");
+     if(i==7){
+      ui.Invoke(System.Windows.Threading.DispatcherPriority.ContextIdle,new Action(()=>{}));
+      launcher.UpdateLayout();
+      if(!lastStartTiming.Contains("Win")||Inspect<Button>(launcher).Count(b=>((b.ToolTip as string)??"").StartsWith("Пример "))!=(section==1?72:24))
+       throw new InvalidDataException("Пуск · список приложений после первого кадра");
+     }
      CloseLauncher();
     }
     elapsed.Sort();

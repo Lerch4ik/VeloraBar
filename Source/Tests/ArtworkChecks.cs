@@ -47,6 +47,10 @@ internal sealed partial class Aura {
     if(((Image)boxes[i].Children[1]).Source==null||boxes[i].Children[0].Visibility==Visibility.Visible)
      throw new InvalidDataException("Empty tile "+i+" / "+paths[i]+" pending "+probe.pending.Count);
    }
+   var cached=new Grid{Width=36,Height=36};
+   probe.LaunchImage(cached,new Entry{path=paths[2],title="Повтор"});
+   if(cached.Children.Count!=1||((Image)cached.Children[0]).Source==null||probe.pending.Count!=0)
+    throw new InvalidDataException("Повторная загрузка значка");
    string delayed=Path.Combine(dir.FullName,"Поздний ярлык.lnk");
    var late=new Grid{Width=36,Height=36};
    probe.LaunchImage(late,new Entry{path=delayed,title="Позже"});

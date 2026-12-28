@@ -48,6 +48,13 @@ internal sealed partial class Aura {
  static bool AvailableRecent(string path){
   return StartPath(path)&&(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||File.Exists(path));
  }
+ // Rendering a recent tile must not open a shell COM object for every
+ // unindexed shortcut. Use the existing link cache until indexing catches up.
+ string RecentPinKey(string path){
+  string target;
+  if(path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)&&!paths.TryGetValue(path,out target))return "";
+  return PinKey(path);
+ }
  // Older histories can contain both an AppsFolder ID and a direct EXE.
  // Recent tiles are independent from pins and retain their actual launch path.
  List<Entry> RecentTiles(List<Entry> pins){
@@ -57,7 +64,7 @@ internal sealed partial class Aura {
   foreach(var path in recentApps.Where(AvailableRecent)){
    Entry indexed=null;
    if(launchIndex!=null)launchIndex.files.TryGetValue(path,out indexed);
-   var app=indexed??RunningPin(pins,catalog,PinKey(path),path,null,PinKey);
+   var app=indexed??RunningPin(pins,catalog,RecentPinKey(path),path,null,RecentPinKey);
    if(app==null)continue;
    var tile=String.Equals(app.path,path,StringComparison.OrdinalIgnoreCase)?app.CopyPin():new Entry{path=path,title=app.title};
    tile.recent=true;

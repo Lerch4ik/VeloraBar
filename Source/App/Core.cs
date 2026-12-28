@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.3.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -191,7 +191,13 @@ internal sealed partial class Aura {
   ready=true;
   AuraNative.IconsReady=()=>Post(CollectIcons);
   InitHooks();WatchPanels();Motion();UpdateWall();Idle();
-  Defer("Подготовка Пуска",2400,()=>{if(!game&&!windowsPanel&&C.On("AuraStart"))IndexLaunch();});
+  Defer("Подготовка Пуска",2400,()=>{
+   if(game||windowsPanel||!C.On("AuraStart"))return;
+   // Parse the shared resource dictionary once on the WPF thread, while idle.
+   try{var theme=SharedStyles;}catch(Exception ex){Log(ex);}
+   LoadRecent();
+   IndexLaunch();
+  });
   if(!p.data.ContainsKey("pins"))try{ImportPins(p);}catch(Exception e){Log(e);}
   if(!demo&&!checking&&previousBuild!=0){
    try{CompleteUpdate();}catch(Exception e){Log(e);Error("VeloraBar обновлена. Проверь ярлык и автозапуск в настройках.");}

@@ -274,7 +274,14 @@ internal sealed partial class Aura {
      @"Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState");
     if(Directory.Exists(local))WatchStartFolder(local,false,true);
     if(catalogReady!=null)catalogReady();else SyncClosedStart();
-    foreach(var x in catalog.OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Take(30))RequestLaunchIcon(x.path);
+    // Spend the existing warm-up budget on the home page first, including
+    // the four small icons visible on each folder cover.
+    var pins=Profile.List(p.data,"launcherPins").OfType<Map>()
+     .GroupBy(pin=>Profile.Get(pin,"folder")).SelectMany(group=>group.Take(group.Key==""?24:4))
+     .Select(pin=>Profile.Get(pin,"path")).Where(StartPath).Take(24);
+    var alphabetical=catalog.OrderBy(x=>x.title,StringComparer.CurrentCultureIgnoreCase).Select(x=>x.path);
+    foreach(var path in pins.Concat(recentApps).Concat(alphabetical).Distinct(StringComparer.OrdinalIgnoreCase).Take(30))
+     RequestLaunchIcon(path);
    });
   }));
   worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();
