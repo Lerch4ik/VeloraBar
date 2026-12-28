@@ -218,10 +218,10 @@ internal sealed partial class Aura {
   bool beside=Math.Max(left,right)>=202;
   double fw=Math.Min(count<=2?222:316,beside?Math.Max(left,right):width-16);
   int cols=fw>=295?3:2;
-  double fh=Math.Min(height-16,68+92*Math.Max(1,Math.Min(3,Math.Ceiling(count/(double)cols))));
+  double fh=Math.Min(height-16,82+92*Math.Max(1,Math.Min(3,Math.Ceiling(count/(double)cols))));
   double px=x+(tw-fw)/2,py=y+(th-fh)/2;
   if(beside)px=right>=left?x+tw+8:x-fw-8;
-  else if(Math.Max(above,below)>=160){
+  else if(Math.Max(above,below)>=174){
    fh=Math.Min(fh,Math.Max(above,below));
    py=below>=above?y+th+8:y-fh-8;
   }
@@ -779,12 +779,12 @@ internal sealed partial class Aura {
    homeTiles=tiles;tiles=new List<KeyValuePair<Button,Entry>>();
    homeOffset=homeScroll.VerticalOffset;folder=name;opener=button;
    popup.Visibility=Visibility.Visible;
-   var sheet=Child(popup,new Border{Width=pos[2],Height=pos[3],CornerRadius=new CornerRadius(17),BorderThickness=new Thickness(1),BorderBrush=Paint(Accent,.42),Background=Paint(Surface),Padding=new Thickness(9)});
+   var sheet=Child(popup,new Border{Width=pos[2],Height=pos[3],CornerRadius=new CornerRadius(17),BorderThickness=new Thickness(1),BorderBrush=Paint("#FFFFFF",.16),Background=Paint(Surface),Padding=new Thickness(9,15,9,9)});
    Canvas.SetLeft(sheet,pos[0]);Canvas.SetTop(sheet,pos[1]);
-   var glow=new Border{CornerRadius=new CornerRadius(16),Background=new LinearGradientBrush(Color.FromArgb(32,tint.R,tint.G,tint.B),Colors.Transparent,70),Padding=sheet.Padding};
+   var glow=new Border{CornerRadius=new CornerRadius(16),Background=new LinearGradientBrush(Color.FromArgb(14,tint.R,tint.G,tint.B),Colors.Transparent,70),Padding=sheet.Padding};
    sheet.Padding=new Thickness(0);sheet.Child=glow;
    var dock=new DockPanel();glow.Child=dock;
-   var header=Child(dock,new DockPanel{Height=34,Margin=new Thickness(5,0,0,6)});
+   var header=Child(dock,new DockPanel{Height=34,Margin=new Thickness(5,0,0,14)});
    DockPanel.SetDock(header,Dock.Top);
    var close=Mini(header,"\uE711","Закрыть папку",dismiss);close.Width=28;DockPanel.SetDock(close,Dock.Right);
    var plus=Mini(header,"\uE710","Добавить приложения",()=>{
@@ -883,7 +883,7 @@ internal sealed partial class Aura {
     if(folder=="")foreach(var name in folders){
      var members=visible.Where(x=>x.folder==name).ToList();
      Button tile=null;tile=ActionButton(grid,"",()=>expand(tile,name,true));
-     FolderTile(tile,name,members,tint);
+     FolderTile(tile,name,members);
      var menu=LaunchMenu(w);
      LaunchAction(menu,"\uE8B7","Открыть",()=>expand(tile,name,true));
      LaunchAction(menu,"\uE8A5","Закрепить файл…",()=>chooseFiles(name));

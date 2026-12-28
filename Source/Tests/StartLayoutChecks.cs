@@ -54,6 +54,11 @@ internal sealed partial class Aura {
    var tops=tiles().Select(pair=>((DockPanel)pair.Key.Content).Children[0].TranslatePoint(new Point(),pair.Key).Y).ToList();
    // Short names and wrapped captions must share the same baseline in their row.
    check(tops.Max()-tops.Min()<1,"выравнивание значков");
+   var topRow=tiles().First().Key;
+   var sheet=System.Windows.Media.VisualTreeHelper.GetParent(topRow);
+   while(sheet!=null&&!(System.Windows.Media.VisualTreeHelper.GetParent(sheet) is Canvas))
+    sheet=System.Windows.Media.VisualTreeHelper.GetParent(sheet);
+   check(sheet!=null&&topRow.TranslatePoint(new Point(),(UIElement)sheet).Y>=64,"отступ под заголовком папки");
    picture("start-folder");dismiss();
    Console.WriteLine("PASS: Start document picker integration, layout, folder, search, drop effects and animated hit zones");
   }finally{
