@@ -218,7 +218,7 @@ internal sealed partial class Aura {
     scale.ScaleX=peak<.001&&scale.ScaleX<.01?0:Math.Max(peak,scale.ScaleX*.68);
    }
   };
-  host.Closed+=delegate{meter.Stop();};meter.Start();
+  host.Closed+=delegate{meter.Stop();};if(!C.On("Economy",false))meter.Start();
   int tickNumber=0;Action tick=null;tick=()=>{
    if(card!=host)return;
    if(!body.IsMouseCaptureWithin)try{

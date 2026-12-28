@@ -79,7 +79,20 @@ internal sealed partial class Aura {
    string older=update.Extract(data,root,files),untracked=update.Extract(data,root,files);
    foreach(string item in new[]{prior,modified,older,target})RecordPackage(item,false);
    File.AppendAllText(Path.Combine(modified,"README.txt"),"custom");
+   PrunePackages(root,Path.Combine(root,"other","copy"),prior,new Version(next.Major+1,0,0));
+   check(Directory.Exists(older),"запуск из другой папки не очищает установку");
    PrunePackages(root,target,prior,new Version(next.Major+1,0,0));
+   string used=Path.Combine(root,"VeloraBar-Setup-"+Guid.NewGuid().ToString("N")+".exe");
+   string changed=Path.Combine(root,"VeloraBar-Setup-"+Guid.NewGuid().ToString("N")+".exe");
+   foreach(string item in new[]{used,changed}){
+    File.WriteAllBytes(item,installer);RecordPackage(item,true);
+   }
+   PruneInstallers(root);
+   check(File.Exists(used),"недавний установщик");
+   File.AppendAllText(changed,"extra");
+   foreach(string item in new[]{used,changed})File.SetLastWriteTimeUtc(item,DateTime.UtcNow.AddDays(-2));
+   PruneInstallers(root);
+   check(!File.Exists(used)&&File.Exists(changed),"сохранять изменённый установщик");
    check(!Directory.Exists(older)&&Directory.Exists(prior)&&Directory.Exists(modified)&&Directory.Exists(untracked)&&Directory.Exists(target),"безопасная очистка");
   }finally{Directory.Delete(root,true);}
   Console.WriteLine("PASS: update versions, setup and portable assets, integrity, failed extraction cleanup and runtime files");

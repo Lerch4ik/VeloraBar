@@ -69,7 +69,8 @@ public static partial class AuraAudio {
    WriteOutput(policy,row.Pid,1,desired);
    try{
     WriteOutput(policy,row.Pid,0,desired);
-    if(!String.Equals(ReadOutput(policy,row.Pid,1),desired,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException();
+    if(!String.Equals(ReadOutput(policy,row.Pid,1),desired,StringComparison.OrdinalIgnoreCase)||
+       !String.Equals(ReadOutput(policy,row.Pid,0),desired,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException();
    }catch{
     if(Identity(row.Pid)==row.Identity){
      try{WriteOutput(policy,row.Pid,1,previous);}catch{}

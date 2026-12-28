@@ -44,7 +44,10 @@ internal sealed partial class Aura {
   return hash!=""&&File.ReadAllText(record)==hash;
  }
  static void PrunePackages(string root,string current,string prior,Version version){
-  if(!Directory.Exists(root)||!Plain(root))return;
+  // Portable and installed copies share preferences. A manually extracted
+  // copy must not prune a sibling installation's managed files either.
+  if(!string.Equals(Path.GetDirectoryName(current),root,StringComparison.OrdinalIgnoreCase)||
+     !Directory.Exists(root)||!Plain(root))return;
   var packages=Directory.GetDirectories(root).Select(path=>new DirectoryInfo(path))
    .Where(d=>Regex.IsMatch(d.Name,@"\Av[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}-[a-f0-9]{32}\z")&&Plain(d.FullName))
    .Where(d=>new Version(d.Name.Substring(1,d.Name.IndexOf('-')-1))<version&&
@@ -78,8 +81,8 @@ internal sealed partial class Aura {
    if(ending||updating||!p.On("CleanVersions",false))return;
    Task.Run(()=>{
     try{
-     PrunePackages(PortableRoot,Path.GetDirectoryName(Exe),previousExe==null?null:Path.GetDirectoryName(previousExe),new Version(UpdatePackage.CurrentVersion));
-     PruneInstallers(Path.Combine(Profile.Home,"Updates"));
+     if(Installed)PruneInstallers(Path.Combine(Profile.Home,"Updates"));
+     else PrunePackages(PortableRoot,Path.GetDirectoryName(Exe),previousExe==null?null:Path.GetDirectoryName(previousExe),new Version(UpdatePackage.CurrentVersion));
     }catch(Exception e){Log(e);}
    });
   },true);

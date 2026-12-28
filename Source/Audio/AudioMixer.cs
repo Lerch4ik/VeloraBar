@@ -518,7 +518,7 @@ public static partial class AuraAudio {
   if(groups.TryGetValue(key,out volumes))foreach(var v in volumes)try{
    var meter=v as IMeter;float value;bool muted;
    if(meter!=null&&v.GetMute(out muted)>=0&&!muted&&meter.GetPeakValue(out value)>=0&&value>peak)peak=value;
-  }catch(COMException){}
+  }catch(COMException){}catch(InvalidComObjectException){}
   return PeakScale(peak);
  }
  static readonly List<object> held=new List<object>();

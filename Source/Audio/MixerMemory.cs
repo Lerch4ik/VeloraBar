@@ -78,7 +78,9 @@ public static partial class AuraAudio {
   void Run(){
    try{
     while(Volatile.Read(ref requested)!=null){
-     try{Refresh();}catch(COMException){}catch(InvalidCastException){}
+     // Driver errors may also be mapped to managed exceptions by Marshal.
+     // Keep the worker alive so newly attached endpoints can recover.
+     try{Refresh();}catch(Exception e){System.Diagnostics.Trace.WriteLine(e);}
      // A slow refresh also discovers newly attached outputs. New sessions
      // on subscribed outputs trigger the event immediately.
      if(Volatile.Read(ref requested)!=null)changed.WaitOne(20000);
