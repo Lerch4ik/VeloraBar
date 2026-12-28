@@ -186,11 +186,13 @@ internal sealed class Profile {
   foreach(var pair in other.studio)if(!LocalStudio(pair.Key)&&(pair.Value is int||pair.Value is bool))studio[pair.Key]=pair.Value;
  }
  internal string Zones{get{return SafeZones(Get(data,"zones"));}set{data["zones"]=SafeZones(value);}}
- internal const string Normal="Hub,Stats,PlayerCapsule,Weather|Add|TrayArrow,Language,Network,Devices,Recycle,CalendarButton,DesktopIcons,Settings";
+ internal const string Normal="Hub,Stats,PlayerCapsule,Weather|Add|TrayArrow,Language,Privacy,Network,Devices,Recycle,CalendarButton,DesktopIcons,Settings";
  internal static string SafeZones(string s){
   // Legacy layouts placed the three indicators separately. Keep the network anchor.
   if(s.Split(',','|').Contains("PowerBox"))
    s=String.Join("|",s.Split('|').Select(row=>String.Join(",",row.Split(',').Where(id=>id!="PowerBox"&&id!="Sound"))));
+  // Retain every existing placement when adding the activity indicator.
+  if(!s.Split(',','|').Contains("Privacy"))s=s.Replace("Network","Privacy,Network");
   string[] a=s.Split('|'),ids=Normal.Split(',','|');
   var tokens=s.Split(new[]{',','|'},StringSplitOptions.RemoveEmptyEntries);
   return a.Length==3&&tokens.Length==ids.Length&&ids.All(k=>tokens.Contains(k))?s:Normal;

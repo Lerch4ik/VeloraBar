@@ -51,7 +51,7 @@ internal sealed partial class Aura {
    return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(id+"\n"+args)));
  }
  static string DirectStartTarget(string path){
-  if(String.IsNullOrEmpty(path)||StartShortcut(path))return "";
+  if(String.IsNullOrEmpty(path)||StartShortcut(path)||StartDocument(path))return "";
   return StartTarget(path,"");
  }
  static string StartKey(Entry item){
@@ -69,13 +69,17 @@ internal sealed partial class Aura {
  static IEnumerable<Entry> StartApps(IEnumerable<Entry> entries,string query){
   // Match aliases before choosing one tile. For example, an English query
   // should still find a Russian Explorer pin or a renamed shortcut.
-  return entries.Where(x=>!x.missing&&!String.IsNullOrWhiteSpace(x.title)&&StartPath(x.path))
-   .GroupBy(StartKey,StringComparer.Ordinal)
-   .Where(g=>query.Length==0||g.Any(x=>x.title.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0)||
-    g.Key==ExplorerTarget&&ExplorerNames.Any(n=>n.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0))
-   .Select(g=>g.First()).GroupBy(LaunchKey,StringComparer.Ordinal).Select(g=>g.First())
-   .OrderByDescending(x=>StartTitle(x).StartsWith(query,StringComparison.CurrentCultureIgnoreCase))
-   .ThenBy(StartTitle,StringComparer.CurrentCultureIgnoreCase);
+  var groups=entries.Where(x=>!x.missing&&!String.IsNullOrWhiteSpace(x.title)&&(StartPath(x.path)||!String.IsNullOrEmpty(query)&&StartDocument(x.path)))
+   .GroupBy(StartKey,StringComparer.Ordinal);
+  if(String.IsNullOrEmpty(query))return groups.Select(g=>g.First())
+   .GroupBy(LaunchKey,StringComparer.Ordinal).Select(g=>g.First())
+   .OrderBy(StartTitle,StringComparer.CurrentCultureIgnoreCase);
+  var search=new StartSearch(query);
+  return groups.Select(g=>new{Item=g.First(),Rank=search.Rank(g)})
+   .Where(x=>x.Rank!=StartSearch.NoMatch)
+   .OrderBy(x=>x.Rank).ThenBy(x=>StartTitle(x.Item),StringComparer.CurrentCultureIgnoreCase)
+   .ThenBy(x=>x.Item.path,StringComparer.OrdinalIgnoreCase)
+   .Select(x=>x.Item).GroupBy(LaunchKey,StringComparer.Ordinal).Select(g=>g.First());
  }
  static Entry PreferredStartPin(IEnumerable<Entry> group){
   return group.OrderByDescending(x=>!String.IsNullOrEmpty(x.folder))

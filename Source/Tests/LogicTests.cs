@@ -94,6 +94,8 @@ internal static class LogicTests {
   Check(Profile.List(draft.data,"pins").Length==1,"pin migration");
   Check(Profile.Number(p.studio,"main:Tray:alpha",20,20,100)==90,"opacity");
   Check(Profile.Threshold(p.studio,"A")==25&&Profile.Threshold(p.studio,"B")==15,"thresholds");
+  var oldLayout=Profile.Normal.Replace("Hub,Stats","Stats,Hub");
+  Check(Profile.SafeZones(oldLayout.Replace("Privacy,",""))==oldLayout,"privacy layout migration");
   Check(Profile.SafeZones("|||")==Profile.Normal&&Profile.SafeZones("A||B")==Profile.Normal,"invalid zones");
   string[] names=Profile.Normal.Split(',','|');
   for(int n=0;n<150;n++){

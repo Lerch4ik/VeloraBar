@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.5.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -227,7 +227,7 @@ internal sealed partial class Aura {
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();
   DiscordOverflow(true);
-  StopWatchingBatteries();StopStartObservers();
+  StopWatchingBatteries();StopStartObservers();StopPrivacy();
   try{Unhook();}catch(Exception ex){Log(ex);}
   if(exitWait!=null)exitWait.Unregister(null);
   if(exit!=null)exit.Close();

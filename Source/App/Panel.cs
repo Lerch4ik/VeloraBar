@@ -136,7 +136,7 @@ internal sealed partial class Aura {
   if(e.Category==UserPreferenceCategory.Desktop)Post(()=>Defer("Обои",350,()=>{UpdateWall();foreach(var b in bars)b.Style();},true));
  }
  void DisplayChanged(object s,EventArgs e){Post(()=>Defer("Мониторы",200,Displays,true));}
- void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){WatchBatteries();AgendaTick();Displays();Weather();StartMedia();}});}
+ void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){WatchBatteries();AgendaTick();Displays();SyncPrivacy(true);Weather();StartMedia();}});}
  void Unhook(){
   ConfigureWin();
   SystemEvents.UserPreferenceChanged-=Preferences;
@@ -160,6 +160,7 @@ internal sealed partial class Aura {
    AuraDesk.EnableEdges(armed&&C.On("WindowSnap"));
    AuraDepth.SetDisplays(C.On("MirrorClock",false),plain);AuraDepth.Refresh();
   }finally{positioning=false;}
+  SyncPrivacy();
   if(changed&&C.Rule("Adaptive"))UpdateWall();
   HideNative();SetBadges();UpdateActive();Progress();
   if(settings!=null&&page==0&&displayList!=null&&
@@ -305,6 +306,7 @@ internal sealed partial class Aura {
    Find<ScrollViewer>("AppScroll").PreviewMouseWheel+=(s,e)=>{var scroll=(ScrollViewer)s;scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};
    Find<ScrollViewer>("AppScroll").ScrollChanged+=(s,e)=>{bool join=e.ExtentWidth-e.ViewportWidth>1&&look.Merge;if(join!=merged){merged=join;Style();}};
    Wire();
+   Click("Privacy",()=>a.PrivacyCard(E("Privacy")));
    foreach(var id in Profile.Normal.Split(',','|').Concat(new[]{"Start"}))if(id!="PlayerCapsule")AuraIconMotion.Attach(E(id));
    w.Show();AuraDesk.Place(h,d.Left,d.Top,1,1);
   }
@@ -570,7 +572,8 @@ internal sealed partial class Aura {
    }
    E("Start").Margin=new Thickness(c.N("Gap",2,0,10),0, c.N("Gap",2,0,10),0);
    foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start","Apps"}))
-    Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null,key):c.Widget(primary,id,key)));
+    if(id!="Privacy")Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null,key):c.Widget(primary,id,key)));
+   PrivacyIndicator();
    E("Apps").Resources["DockNeighbours"]=skin==4;
    Show("AppScroll",!a.windowsPanel||Find<Panel>("MiddleTools").Children.Cast<UIElement>().Any(x=>x.Visibility==Visibility.Visible));
    Show("Date",c.On(primary?"SeeDate":"ExtDate"));Show("DesktopSlash",AuraDesk.DesktopIconState()==0);

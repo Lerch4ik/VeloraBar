@@ -9,8 +9,8 @@ using System.Windows.Input;
 using System.Collections.Generic;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class Aura {
- static readonly string[] widgetNames={"Hub","Stats","PlayerCapsule","Weather","Start","Apps","Add","TrayArrow","Language","Network","Sound","PowerBox","Devices","Recycle","DesktopIcons","CalendarButton","Settings"};
- static readonly string[] widgetLabels={"Управление","Нагрузка","Музыка","Погода","Пуск","Приложения","Добавление","Трей","Раскладка","Сеть","Звук","Батарея ноутбука","Заряд устройств","Корзина","Ярлыки","Часы","Настройки"};
+ static readonly string[] widgetNames={"Hub","Stats","PlayerCapsule","Weather","Start","Apps","Add","TrayArrow","Language","Privacy","Network","Sound","PowerBox","Devices","Recycle","DesktopIcons","CalendarButton","Settings"};
+ static readonly string[] widgetLabels={"Управление","Нагрузка","Музыка","Погода","Пуск","Приложения","Добавление","Трей","Раскладка","Микрофон и камера","Сеть","Звук","Батарея ноутбука","Заряд устройств","Корзина","Ярлыки","Часы","Настройки"};
  int page;string screen="main",block="Center";
  StackPanel content,nav;
  WrapPanel displayList;
@@ -344,6 +344,8 @@ internal sealed partial class Aura {
     Hint("В режиме замены панели одиночная Win открывает и закрывает «Пуск» VeloraBar. Отключи второй переключатель для системного меню.");
     Toggle("Получать закрепления из «Пуска» Windows","StartSync");
     Hint("Windows передаёт список и порядок приложений. Свои папки и перемещения сохраняются в VeloraBar. Нажми F5 в «Пуске», чтобы обновить список.");
+    SliderRow("Значков в ряду «Пуска»",o,"StartColumns",4,8,6);
+    Hint("На узких экранах сетка адаптируется к ширине меню. Кнопка «Файл» в «Пуске» закрепляет документы.");
     Hint("Под закреплёнными приложениями");
     Choice(new[]{"Открытые окна","Все приложения","Скрыть"},C.N("StartSection",0,0,2),n=>o["StartSection"]=n);
     Toggle("Показывать недавно открытые приложения","RecentApps");

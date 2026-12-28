@@ -304,6 +304,18 @@
             <TextBlock x:Name="Date" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="#CDD0E1" FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </Button>
+        <Button x:Name="Privacy" Width="Auto" Visibility="Collapsed" ToolTipService.Placement="Top"
+                ToolTip="Микрофон и камера" AutomationProperties.Name="Микрофон и камера">
+          <StackPanel Orientation="Horizontal" Margin="3,0" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Border x:Name="PrivacyMic" Width="24" Height="24" Margin="1,0" Background="#FFD184" CornerRadius="12" Visibility="Collapsed">
+              <TextBlock Text="&#xE720;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#21190F" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <Border x:Name="PrivacyCamera" Width="24" Height="24" Margin="1,0" Background="#78E6BB" CornerRadius="12" Visibility="Collapsed">
+              <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#10221E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <TextBlock x:Name="PrivacyIdle" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="26" TextAlignment="Center" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
         <Button x:Name="Network" Width="Auto" Height="36" AutomationProperties.Name="Быстрые настройки" ToolTip="Быстрые настройки VeloraBar · ПКМ — микшер, сеть и питание">
           <StackPanel Orientation="Horizontal" Background="Transparent" Margin="4,0">
             <TextBlock x:Name="NetworkGlyph" Text="" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="27" TextAlignment="Center" VerticalAlignment="Center"/>

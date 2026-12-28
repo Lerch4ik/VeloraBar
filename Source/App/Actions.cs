@@ -147,6 +147,7 @@ internal sealed partial class Aura {
   shortcut(tiles,"\uE702","Bluetooth","Устройства",next(()=>QuickControls(target,QuickPage.Bluetooth)));
   shortcut(tiles,"\uE706","Экран","Яркость и частота",next(()=>QuickControls(target,QuickPage.Display)));
   Child(body,new Border{Height=1,Margin=new Thickness(6,10,6,10),Background=Paint("#22FFFFFF")});
+  shortcut(body,"\uE72E","Микрофон и камера",null,next(()=>PrivacyCard(target)));
   shortcut(body,"\uE70F","Редактор панели",null,next(()=>Settings(0,bar)));
   shortcut(body,"\uE9D9","Диспетчер задач",null,()=>Open("taskmgr.exe"));
   shortcut(body,"\uE7F4","Показать рабочий стол",null,next(()=>{dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));shell.ToggleDesktop();}));

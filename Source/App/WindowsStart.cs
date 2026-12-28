@@ -93,16 +93,25 @@ internal sealed partial class Aura {
   }));
   worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();
  }
+ static Entry SavedStartPin(Map data){
+  string path=Profile.Get(data,"path");
+  bool document=Profile.Flag(data,"document",false);
+  if(document ? !StartDocument(path) : !StartPath(path))return null;
+  string title=document?Path.GetFileName(path):Profile.Get(data,"name");
+  if(String.IsNullOrWhiteSpace(title))return null;
+  return new Entry{
+   path=path,title=title,folder=Profile.Get(data,"folder"),fileId=Profile.Get(data,"fileId"),
+   target=StartShortcut(path)?Profile.Get(data,"target"):"",
+   windowsPin=document?"":Profile.Get(data,"windowsPin")
+  };
+ }
  static List<Entry> SavedStart(Profile profile){
-  return Profile.List(profile.data,"launcherPins").OfType<Map>().Select(x=>new Entry{
-   path=Profile.Get(x,"path"),title=Profile.Get(x,"name"),folder=Profile.Get(x,"folder"),
-   fileId=Profile.Get(x,"fileId"),target=StartShortcut(Profile.Get(x,"path"))?Profile.Get(x,"target"):"",
-   windowsPin=Profile.Get(x,"windowsPin")
-  }).Where(x=>StartPath(x.path)&&!String.IsNullOrWhiteSpace(x.title)).ToList();
+  return Profile.List(profile.data,"launcherPins").OfType<Map>().Select(SavedStartPin).Where(pin=>pin!=null).ToList();
  }
  static Map StoreEntry(Entry pin){
   var record=new Map{{"name",pin.title},{"path",pin.path},{"folder",pin.folder}};
   if(!String.IsNullOrEmpty(pin.fileId))record["fileId"]=pin.fileId;
+  if(StartDocument(pin.path)){record["document"]=true;return record;}
   if(!String.IsNullOrEmpty(pin.target))record["target"]=pin.target;
   if(!String.IsNullOrEmpty(pin.windowsPin))record["windowsPin"]=pin.windowsPin;
   return record;

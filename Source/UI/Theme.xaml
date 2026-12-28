@@ -57,7 +57,7 @@
    <Grid Height="22" VerticalAlignment="Center" Background="Transparent" ClipToBounds="True">
     <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"
                   HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"/>
-    <TextBlock x:Name="Prompt" Text="Поиск приложений" IsHitTestVisible="False"
+    <TextBlock x:Name="Prompt" Text="Поиск приложений и закреплённых файлов" IsHitTestVisible="False"
                Foreground="#ACB1C8" Visibility="Hidden" TextTrimming="CharacterEllipsis"
                FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center"/>
    </Grid>

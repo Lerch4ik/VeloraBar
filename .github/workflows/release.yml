@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    branches: ['release/v1.2.4']
+    branches: ['release/v1.2.5']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +48,8 @@ jobs:
             bin/agenda.png
             bin/battery.png
             bin/controls.png
+            bin/privacy.png
+            bin/start*.png
           retention-days: 7
           if-no-files-found: error
       - run: python Tools/package.py

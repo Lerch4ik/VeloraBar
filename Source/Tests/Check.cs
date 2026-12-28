@@ -290,6 +290,7 @@ internal sealed partial class Aura {
   host.CheckUpdatePackages();
   host.CheckNotices();
   host.CheckStartSync();
+  CheckStartSearch();CheckStartDocuments();
   host.CheckShell();
   CheckTrayIdentity();
   host.CheckMediaControls();
@@ -316,6 +317,7 @@ internal sealed partial class Aura {
   }
   panel.Music();host.Progress();
   host.CheckWidgets(panel);
+  host.CheckPrivacy(panel);
   host.CheckAgenda(panel);
   host.CheckControlCenter(panel);
   host.CheckProfiles();

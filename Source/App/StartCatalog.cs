@@ -90,7 +90,9 @@ internal sealed partial class Aura {
   }
   internal Entry Match(Entry pin){
    Entry value;
-   if(!String.IsNullOrEmpty(pin.fileId)&&ids.TryGetValue(pin.fileId,out value)&&value!=null)return value;
+   // A rename must never turn a document into a program or the reverse.
+   if(!String.IsNullOrEmpty(pin.fileId)&&ids.TryGetValue(pin.fileId,out value)&&value!=null&&
+      StartDocument(pin.path)==StartDocument(value.path))return value;
    if(files.TryGetValue(pin.path,out value))return value;
    if(!String.IsNullOrEmpty(pin.target)&&targets.TryGetValue(pin.target,out value))return value;
    return null;
@@ -192,16 +194,17 @@ internal sealed partial class Aura {
   foreach(var w in startObservers)w.Dispose();
   startObservers.Clear();
  }
- void WatchStartFolder(string path,bool recursive,bool layout){
+ void WatchStartFolder(string path,bool recursive,bool layout,StartIndex index=null){
   if(startObservers.Any(w=>String.Equals(w.Path,path,StringComparison.OrdinalIgnoreCase)))return;
   try{
    var watcher=new FileSystemWatcher(path,layout?"start*.bin":"*"){
     IncludeSubdirectories=recursive,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite
    };
+   Func<string,bool> tracked=file=>StartPath(file)||index!=null&&(index.checkedPaths.Contains(file)||index.files.ContainsKey(file));
    FileSystemEventHandler signal=(s,e)=>{
-    if(!layout&&!StartPath(e.FullPath)){
+    if(!layout&&!tracked(e.FullPath)){
      var renamed=e as RenamedEventArgs;
-     if(renamed==null||!StartPath(renamed.OldFullPath)){
+     if(renamed==null||!tracked(renamed.OldFullPath)){
       if(!recursive||e.ChangeType==WatcherChangeTypes.Changed)return;
      }
     }
@@ -231,7 +234,9 @@ internal sealed partial class Aura {
   if(!force&&!indexDirty&&life.ElapsedMilliseconds-indexed<60000)return;
   indexing=true;indexDirty=false;
   var previous=force?null:launchIndex;
-  var tracked=Profile.List(p.data,"launcherPins").OfType<Map>().Select(x=>Profile.Get(x,"path"))
+  var saved=SavedStart(p);
+  var documents=saved.Where(x=>StartDocument(x.path)).ToArray();
+  var tracked=saved.Select(x=>x.path)
    .Concat(items.Where(x=>x.pin!=null).Select(x=>x.launch)).Where(StartPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
   var worker=new Thread(new ThreadStart(delegate{
    var index=new StartIndex();
@@ -255,6 +260,7 @@ internal sealed partial class Aura {
       index.Add(ReadStartFile(path),false);
      }catch(Exception e){Log(e);}
     }
+    foreach(var pin in documents)try{IndexStartDocument(index,pin,watch);}catch(Exception e){Log(e);}
     try{LoadStartPackages(index);}catch(Exception e){Log(e);}
    }catch(Exception e){Log(e);}
    Post(()=>{
@@ -268,7 +274,7 @@ internal sealed partial class Aura {
     launchIndex=index;catalog=index.apps;
     if(changedPins)RefreshTaskLinks();
     StopStartObservers();
-    foreach(var root in watch)WatchStartFolder(root.Key,root.Value,false);
+    foreach(var root in watch)WatchStartFolder(root.Key,root.Value,false,index);
     // Notification only. Windows owns the binary Start layout; use the supported export for its contents.
     string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
      @"Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState");

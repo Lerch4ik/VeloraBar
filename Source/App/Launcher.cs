@@ -74,6 +74,7 @@ internal sealed partial class Aura {
   if(!checking&&!launchIcons.ContainsKey(id)&&StartPath(path)&&pending.Add(id))AuraNative.QueueLauncher(id,path);
  }
  void LaunchImage(Grid box,Entry entry){
+  if(StartDocument(entry.path)){DocumentIcon(box,entry.path);return;}
   string key=LaunchIconKey(entry.path);
   BitmapSource bmp;
   if((entry.key!=null&&icons.TryGetValue(entry.key,out bmp))||launchIcons.TryGetValue(key,out bmp)){
@@ -343,6 +344,14 @@ internal sealed partial class Aura {
   var mode=ActionButton(line,"Все приложения  ›",()=>{if(choosing){finish();return;}all=folder==""&&input.Text.Trim().Length==0&&!all;folder="";input.Clear();refreshLaunch();input.Focus();});
   mode.Padding=new Thickness(12,5,12,5);mode.FontSize=12;mode.MinHeight=28;DockPanel.SetDock(mode,Dock.Right);
   var create=Mini(line,"\uE8F4","Создать папку",()=>{});create.Width=33;create.Height=31;create.FontSize=16;DockPanel.SetDock(create,Dock.Right);
+  var fileButton=Mini(line,"\uE8A5","Закрепить файл (Ctrl+O)",()=>{});
+  fileButton.Width=33;fileButton.Height=31;fileButton.FontSize=16;DockPanel.SetDock(fileButton,Dock.Right);
+  if(width>=464){
+   fileButton.Width=74;
+   var face=new StackPanel{Orientation=Orientation.Horizontal};fileButton.Content=face;
+   Child(face,new TextBlock{Text="\uE8A5",FontSize=14,VerticalAlignment=VerticalAlignment.Center,Foreground=Paint(Accent)});
+   Child(face,new TextBlock{Text="Файл",FontFamily=w.FontFamily,FontSize=12,Margin=new Thickness(6,0,0,0)});
+  }
   var syncStatus=Child(head,new TextBlock{Visibility=Visibility.Collapsed,Margin=new Thickness(0,2,0,6),Foreground=Paint(Accent),TextWrapping=TextWrapping.Wrap,FontSize=12});
   Action rescan=()=>{
    if(checking)return;
@@ -361,6 +370,10 @@ internal sealed partial class Aura {
   Action<Entry> run=entry=>{
    if(entry==null||checking)return;
    if(entry.missing){rescan();return;}
+   if(StartDocument(entry.path)){
+    if(ReadStartDocument(entry.path)==null){rescan();return;}
+    CloseLauncher();Open(entry.path);return;
+   }
    CloseLauncher();
    if(entry.handle!=IntPtr.Zero){
     if(AuraNative.ProcessId(entry.handle)==entry.pid)Focus(entry.handle,false,b,IntPtr.Zero);
@@ -389,17 +402,51 @@ internal sealed partial class Aura {
    if(saved.Any(x=>!x.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)&&x.fileId==""&&!x.missing))IndexLaunch(true);
   };
   bool repairing=false;
+  const string fileFilter="Документы, изображения, музыка и видео|"+StartDocumentPattern;
+  Action<string[],string> pinFiles=(paths,group)=>{
+   if(launcher!=w||paths==null||paths.Length==0)return;
+   if(paths.Length>32){Error("Выбери до 32 файлов за один раз.");return;}
+   var added=new List<string>();
+   int unavailable=0;
+   foreach(var path in paths){
+    var file=ReadStartDocument(path);
+    if(file==null){unavailable++;continue;}
+    if(saved.Any(x=>SameApp(x,file)))continue;
+    AssignFolder(saved,file,group);added.Add(LaunchKey(file));
+   }
+   if(added.Count!=0){
+    order.InsertRange(0,added);SyncOrder(order,saved,folders);
+    all=false;input.Clear();commit();IndexLaunch(true);
+    if(group==folder)scroll.ScrollToTop();
+   }
+   if(unavailable!=0)Error("Пропущено файлов — "+unavailable+". Выбери доступные локальные документы, изображения, музыку или видео.");
+   else if(added.Count==0){
+    syncStatus.Visibility=Visibility.Visible;syncStatus.Text="Уже закреплено в «Пуске»";
+    Defer("Отчёт Пуска",2400,()=>{if(launcher==w)syncStatus.Visibility=Visibility.Collapsed;},true);
+   }
+  };
+  Action<string> chooseFiles=group=>{
+   if(repairing||choosing)return;
+   repairing=true;
+   try{
+    var dialog=new Microsoft.Win32.OpenFileDialog{Title="Закрепить в "+(group==""?"«Пуске»":"папке «"+group+"»"),
+     CheckFileExists=true,DereferenceLinks=false,Multiselect=true,Filter=fileFilter};
+    if(dialog.ShowDialog(w)==true)pinFiles(dialog.FileNames,group);
+   }finally{repairing=false;}
+  };
+  fileButton.Click+=delegate{chooseFiles("");};
   Action<Entry> repair=pin=>{
    repairing=true;
    try{
+    bool doc=StartDocument(pin.path);
     var choose=new Microsoft.Win32.OpenFileDialog{
-     Title="Выберите ярлык для «"+pin.title+"»",CheckFileExists=true,DereferenceLinks=false,
-     Filter="Программы и ярлыки|*.exe;*.lnk;*.url"
+     Title=(doc?"Выбери файл для «":"Выбери ярлык для «")+pin.title+"»",CheckFileExists=true,DereferenceLinks=false,
+     Filter=doc?fileFilter:"Программы и ярлыки|*.exe;*.lnk;*.url"
     };
     if(choose.ShowDialog(w)!=true||launcher!=w)return;
-    var file=ReadStartFile(choose.FileName);
-    if(file==null){Error("Выбери программу, ярлык Windows или поддерживаемый ярлык игры.");return;}
-    if(saved.Any(x=>x!=pin&&SameApp(x,file))){Error("Это приложение уже закреплено.");return;}
+    var file=doc?ReadStartDocument(choose.FileName):ReadStartFile(choose.FileName);
+    if(file==null){Error(doc?"Выбери доступный локальный файл.":"Выбери программу, ярлык Windows или поддерживаемый ярлык игры.");return;}
+    if(saved.Any(x=>x!=pin&&SameApp(x,file))){Error(doc?"Этот файл уже закреплён.":"Это приложение уже закреплено.");return;}
     pin.windowsPin="";
     RenameStart(pin,file,order);
     commit();IndexLaunch(true);
@@ -576,6 +623,9 @@ internal sealed partial class Aura {
     var box=content.Children[0] as Grid;
     var picture=box==null?null:box.Children.OfType<Image>().FirstOrDefault();
     if(picture!=null&&picture.Source!=null)icon.Child=new Image{Source=picture.Source,Stretch=Stretch.Uniform};
+    else if(StartDocument(item.path)){
+     var document=new Grid{Width=28,Height=28};DocumentIcon(document,item.path);icon.Child=document;
+    }
     else icon.Child=new TextBlock{Text=item.path==null?"\uE8B7":StartTitle(item).Substring(0,1),FontFamily=item.path==null?new FontFamily("Segoe MDL2 Assets"):w.FontFamily,Foreground=Paint(Accent),FontSize=18,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     if(fromSearch){
      // CaptureMouse synchronously raises LostMouseCapture on the old button
@@ -601,8 +651,10 @@ internal sealed partial class Aura {
   };
   Action<Point> dropTile=point=>{
    track(point);
-   if(!allowed||origin==null||!origin.IsMouseCaptured||!w.IsActive||launcher!=w||
-      !PlaceTile(order,saved,folders,moving,destination,side,folder)){reset();return;}
+   if(!allowed||origin==null||!origin.IsMouseCaptured||!w.IsActive||launcher!=w){reset();return;}
+   var before=smooth?StartPositions(scroll,tiles):null;
+   var previousScroll=scroll;
+   if(!PlaceTile(order,saved,folders,moving,destination,side,folder)){reset();return;}
    bool top=side==0&&destination==null;
    double offset=top?0:scroll.VerticalOffset;
    if(top||searchOffset.HasValue){
@@ -610,7 +662,12 @@ internal sealed partial class Aura {
     input.Clear(); // TextChanged defers the rebuild until commit.
    }
    waiting=false;reset();
-   if(launcher==w){commit();scroll.ScrollToVerticalOffset(offset);}
+   if(launcher==w){
+    commit();scroll.ScrollToVerticalOffset(offset);
+    if(before!=null&&(previousScroll==homeScroll)==(scroll==homeScroll)){
+     layers.UpdateLayout();AnimateStartOrder(before,scroll,tiles);
+    }
+   }
   };
   w.PreviewMouseLeftButtonUp+=(sender,e)=>{
    if(moving==null){
@@ -633,7 +690,9 @@ internal sealed partial class Aura {
    if(first==null)first=entry;
    var btn=ActionButton(parent,"",()=>{if(!choosing)run(entry);});
    string label=StartTitle(entry);
-   btn.ToolTip=entry.missing?label+" · Ярлык недоступен. Нажми для обновления.":label;
+   bool doc=StartDocument(entry.path);
+   btn.ToolTip=doc?entry.path+(entry.missing?"\nФайл недоступен. Укажи новый путь через меню правой кнопки.":""):
+    entry.missing?label+" · Ярлык недоступен. Нажми для обновления.":label;
    if(entry.missing)btn.Opacity=.55;
    btn.Height=wide?54:86;btn.Padding=new Thickness(4);btn.Margin=new Thickness(3);
    btn.Background=wide?Paint("#FFFFFF",.045):Brushes.Transparent;
@@ -666,14 +725,18 @@ internal sealed partial class Aura {
      ctx.Items.Clear();
      var app=resolve(entry);if(app==null){e.Handled=true;return;}
      var pin=saved.FirstOrDefault(x=>SameApp(x,app));
-     LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить ярлыки":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
+     LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
      if(!entry.missing&&StartPath(entry.path)&&StartShortcut(entry.path))
       LaunchAction(ctx,"\uE8B7","Показать ярлык в Проводнике",()=>{CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");});
-     if(entry.missing&&pin!=null)LaunchAction(ctx,"\uE8B7","Указать новый ярлык…",()=>repair(pin));
+     if(entry.missing&&pin!=null)LaunchAction(ctx,"\uE8B7",doc?"Выбрать файл…":"Указать новый ярлык…",()=>repair(pin));
+     if(!entry.missing&&doc)LaunchAction(ctx,"\uE8B7","Показать в Проводнике",()=>{
+      if(ReadStartDocument(entry.path)==null){rescan();return;}
+      CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");
+     });
      if(!entry.missing&&Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
      LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
       if(pin!=null)saved.Remove(pin);else AssignFolder(saved,app,"");
-      commit();
+      commit();if(doc)IndexLaunch(true);
      });
      if(entry.recent)LaunchAction(ctx,"\uE711","Убрать из недавних",()=>{
       recentApps.Remove(entry.path);SaveRecent();refreshLaunch();
@@ -716,13 +779,17 @@ internal sealed partial class Aura {
    popup.Visibility=Visibility.Visible;
    var sheet=Child(popup,new Border{Width=pos[2],Height=pos[3],CornerRadius=new CornerRadius(17),BorderThickness=new Thickness(1),BorderBrush=Paint(Accent,.42),Background=Paint(Surface),Padding=new Thickness(9)});
    Canvas.SetLeft(sheet,pos[0]);Canvas.SetTop(sheet,pos[1]);
-   var dock=new DockPanel();sheet.Child=dock;
+   var glow=new Border{CornerRadius=new CornerRadius(16),Background=new LinearGradientBrush(Color.FromArgb(32,tint.R,tint.G,tint.B),Colors.Transparent,70),Padding=sheet.Padding};
+   sheet.Padding=new Thickness(0);sheet.Child=glow;
+   var dock=new DockPanel();glow.Child=dock;
    var header=Child(dock,new DockPanel{Height=34,Margin=new Thickness(5,0,0,6)});
    DockPanel.SetDock(header,Dock.Top);
    var close=Mini(header,"\uE711","Закрыть папку",dismiss);close.Width=28;DockPanel.SetDock(close,Dock.Right);
    var plus=Mini(header,"\uE710","Добавить приложения",()=>{
     dismiss();folder=name;editor.Visibility=Visibility.Collapsed;choosing=true;all=true;limit=48;refreshLaunch();input.Focus();
    });plus.Width=28;DockPanel.SetDock(plus,Dock.Right);
+   var attach=Mini(header,"\uE8A5","Закрепить файл в папке (Ctrl+O)",()=>chooseFiles(name));
+   attach.Width=28;DockPanel.SetDock(attach,Dock.Right);
    Child(header,new TextBlock{Text=name,ToolTip=name,FontSize=15,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center});
    scroll=Child(dock,new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
    var group=new UniformGrid{Columns=(int)pos[4]};scroll.Content=group;
@@ -737,7 +804,11 @@ internal sealed partial class Aura {
    if(e.OriginalSource==popup&&origin==null){e.Handled=true;dismiss();}
   };
   w.PreviewKeyDown+=(sender,e)=>{
-   if(e.Key!=Key.Escape||e.Handled||moving!=null)return;
+   if(e.Handled||origin!=null)return;
+   if(e.Key==Key.O&&Keyboard.Modifiers==ModifierKeys.Control&&!choosing&&!editor.IsVisible){
+    e.Handled=true;chooseFiles(folder);return;
+   }
+   if(e.Key!=Key.Escape)return;
    e.Handled=true;
    if(editor.Visibility==Visibility.Visible){editor.Visibility=Visibility.Collapsed;input.Focus();}
    else if(opener!=null)dismiss();
@@ -745,6 +816,8 @@ internal sealed partial class Aura {
    else CloseLauncher();
   };
 
+  EnableDocumentDrop(w,()=>home&&!choosing&&origin==null&&!repairing&&!editor.IsVisible,
+   ()=>tiles,()=>folder,pinFiles);
   Action finishDirectory=null;
   var renderedIndex=launchIndex;
   // Do not change item identities under an active drag, picker or folder editor.
@@ -783,7 +856,7 @@ internal sealed partial class Aura {
    bool showAll=all&&!searchOffset.HasValue;
    var q=searchOffset.HasValue?"":input.Text.Trim();
    bool list=showAll||q.Length>0;home=!list;
-   create.Visibility=V(!list&&folder=="");syncButton.Visibility=V(!choosing&&width>=390);
+   create.Visibility=fileButton.Visibility=V(!list&&folder=="");syncButton.Visibility=V(!choosing&&width>=390);
    mode.Visibility=V(homeSection!=1||list||choosing);
    mode.Content=list||folder!=""?"‹  Назад":"Все приложения  ›";
    clear.Visibility=input.Text.Length>0?Visibility.Visible:Visibility.Hidden;
@@ -792,7 +865,7 @@ internal sealed partial class Aura {
    var source=StartApps(saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(IndexedTaskPin)),q);
    bool grouped=UseStartCategories(C,showAll,homeSection,q,choosing);
    int wideColumns=width<490?1:2;
-   var grid=list&&grouped?null:Child(flow,new UniformGrid{Columns=list?wideColumns:Math.Max(3,(int)(width/105))});
+   var grid=list&&grouped?null:Child(flow,new UniformGrid{Columns=list?wideColumns:StartColumns(width,p.N("StartColumns",6,4,8))});
    if(list&&grouped){
     SmartDirectory(flow,source,wideColumns,expandedCategories,add);
    }else if(list){
@@ -802,24 +875,16 @@ internal sealed partial class Aura {
      if(launcher==w&&input.Text.Trim()==q&&all)foreach(var next in matches.Skip(limit).Take(16))RequestLaunchIcon(next.path);
     },true);
     if(matches.Count>limit)ActionButton(flow,"Показать ещё",()=>{double pos=scroll.VerticalOffset;limit+=48;refreshLaunch();scroll.ScrollToVerticalOffset(pos);});
-    if(matches.Count==0)Label(flow,indexing?"Загрузка приложений…":"Приложения не найдены",14);
+    if(matches.Count==0)Label(flow,indexing?"Загрузка приложений…":"Ничего не найдено",14);
    }else{
     var visible=VisibleStartPins(saved);
     if(folder=="")foreach(var name in folders){
      var members=visible.Where(x=>x.folder==name).ToList();
      Button tile=null;tile=ActionButton(grid,"",()=>expand(tile,name,true));
-     tile.Height=86;tile.Margin=new Thickness(3);tile.Padding=new Thickness(4);tile.Background=Paint(Accent,.06);
-     tile.ToolTip=name+"  ·  "+members.Count;
-     var face=new StackPanel();tile.Content=face;
-     var cover=Child(face,new Border{Background=Paint(Accent,.15),BorderBrush=Paint(Accent,.33),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(11),Width=44,Height=40,Margin=new Thickness(0,1,0,5)});
-     if(members.Count==0)cover.Child=new TextBlock{Text="\uE8B7",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=20,Foreground=Paint(Accent),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-     else{
-      var mini=new UniformGrid{Rows=2,Columns=2,Margin=new Thickness(3)};cover.Child=mini;
-      foreach(var member in members.Take(4))LaunchImage(Child(mini,new Grid{Width=14,Height=14}),member);
-     }
-     Child(face,new TextBlock{Text=name,FontSize=12,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
+     FolderTile(tile,name,members,tint);
      var menu=LaunchMenu(w);
      LaunchAction(menu,"\uE8B7","Открыть",()=>expand(tile,name,true));
+     LaunchAction(menu,"\uE8A5","Закрепить файл…",()=>chooseFiles(name));
      LaunchAction(menu,"\uE8AC","Переименовать",()=>editFolder(name,null));
      LaunchAction(menu,"\uE74D",members.Count==0?"Удалить пустую папку":"Разобрать папку",()=>{
       ChangeFolder(saved,folders,name,"");commit();
@@ -978,6 +1043,7 @@ internal sealed partial class Aura {
    }
    input.Clear();w.UpdateLayout();
    CheckSearchDrag(input,layers,homeScroll,()=>tiles,bounds,beginDrag,dropTile);
+   CheckStartLayout(input,homeScroll,()=>tiles,pinFiles,dismiss);
   }
 
  }
