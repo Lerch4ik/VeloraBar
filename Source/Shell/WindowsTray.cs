@@ -32,10 +32,11 @@ internal sealed partial class Aura {
   internal volatile string Step="поиск кнопки";
   internal volatile bool sent,started;
   internal int roots,nodes,normal,marked,anchors,before,focusIndex;
-  internal bool requestedFocus;
+  internal bool requestedFocus,hostFocused;
+  internal TrayProof invoked;
   internal string match="";
   internal string Report(string title){
-   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем., "+normal+" кноп., "+marked+" стрел., значков "+anchors+", до них "+before+", фокус "+focusIndex+")":"")+". ":"";
+   return started?title+" — "+Step+(roots>0?" ("+roots+" корн., "+nodes+" элем., "+normal+" кноп., "+marked+" стрел., значков "+anchors+", до них "+before+", фокус "+(requestedFocus?(hostFocused?"панель/":"ожидание/"):"без запроса/")+focusIndex+")":"")+". ":"";
   }
  }
  static bool OperateChevron(AutomationElement el,IntPtr bar,uint pid,bool prepare,CancellationToken cancel,TrayAttempt result,bool structural=false){
@@ -56,8 +57,13 @@ internal sealed partial class Aura {
   // Never reuse a structural match without rechecking uniqueness.
   if(!structural){lastChevron=el;lastBar=bar;lastPid=pid;}
   if(prepare||AuraShell.OpenOverflow()!=IntPtr.Zero)return true;
-  if(result.match=="Win+B"&&AuraNative.GetForegroundWindow()!=bar)return false;
-  if(cancel.IsCancellationRequested)return false;
+  if(structural){
+   try{result.invoked=new TrayProof(bar,pid,el.GetRuntimeId(),info.Name,Environment.TickCount);}
+   catch(ElementNotAvailableException){return false;}
+   catch(InvalidOperationException){result.invoked=null;}
+  }
+  if(result.match=="Win+B"&&!AuraShell.TrayFocusHost(bar,AuraNative.GetForegroundWindow(),pid))return false;
+  if(cancel.IsCancellationRequested||bar!=AuraShell.Taskbar()||AuraShell.WindowOwner(bar)!=pid||AuraShell.OpenOverflow()!=IntPtr.Zero)return false;
   result.Step="команда отправлена";result.sent=true;
   if(pattern is ExpandCollapsePattern)((ExpandCollapsePattern)pattern).Expand();
   else if(pattern is InvokePattern)((InvokePattern)pattern).Invoke();
@@ -105,23 +111,7 @@ internal sealed partial class Aura {
    using(var limit=new CancellationTokenSource(400))RequestOverflow(bar,limit.Token,new TrayAttempt(),true);
   });
  }
- static bool HasChevronMarker(AutomationElement button,uint pid,CancellationToken cancel){
-  var parent=button;
-  for(int n=0;n<3&&!cancel.IsCancellationRequested;n++){
-   parent=TreeWalker.RawViewWalker.GetParent(parent);
-   if(parent==null||parent.Current.ProcessId!=pid)break;
-   var p=parent.Current;
-   if(p.ClassName=="SystemTray.ChevronIconView"||p.AutomationId=="Chevron")return true;
-  }
-  if(cancel.IsCancellationRequested)return false;
-  foreach(AutomationElement child in button.FindAll(TreeScope.Descendants,Automation.RawViewCondition)){
-   if(cancel.IsCancellationRequested)return false;
-   var c=child.Current;
-   if(c.ProcessId==pid&&AuraShell.TrayGlyph(c.Name))return true;
-  }
-  return false;
- }
- static AutomationElement FindTrayButton(AutomationElement container,uint pid,CancellationToken cancel,TrayAttempt result,IntPtr focusHost=default(IntPtr)){
+ static AutomationElement FindTrayButton(AutomationElement container,uint pid,CancellationToken cancel,TrayAttempt result,IntPtr bar){
   // Read both types in one UIA snapshot. Separate queries cannot preserve
   // tree order when Explorer inserts or removes a notification icon.
   var buttonType=new AndCondition(
@@ -143,31 +133,38 @@ internal sealed partial class Aura {
   if(candidates.Count==0||cancel.IsCancellationRequested)return null;
   result.normal=candidates.Count;result.marked=0;result.anchors=anchors;result.before=before;
   if(candidates.Count==1){result.match="SystemTrayIcon";return candidates[0];}
-  AutomationElement selected=null;
-  foreach(AutomationElement button in candidates){
+  var proof=confirmedTray;
+  var choices=new TrayChoice[candidates.Count];
+  for(int i=0;i<candidates.Count;i++){
    if(cancel.IsCancellationRequested)return null;
-   if(HasChevronMarker(button,pid,cancel)){selected=button;result.marked++;}
+   var button=candidates[i];
+   var entry=choices[i]=InspectTrayButton(button,pid,cancel);
+   if(entry.marker)result.marked++;
+   if(proof!=null&&proof.Valid(bar,pid,Environment.TickCount)){
+    try{entry.known=proof.Same(button.GetRuntimeId(),button.Current.Name);}
+    catch(InvalidOperationException){}
+   }
   }
-  if(result.marked==1){result.match="символ стрелки";return selected;}
-  if(result.marked==0&&anchors>0&&before==1){
-   result.match="перед значками";return candidates[0];
+  int slot=PickTrayButton(choices,anchors,before,false);
+  if(slot>=0){
+   result.match=choices[slot].marker?"метка стрелки":choices[slot].known?"подтверждённая кнопка":"перед значками";
+   return candidates[slot];
   }
-  // With no pinned icons there may be no NotifyItemIcon. Only trust focus
-  // transferred by this click, on this taskbar and in the current candidate set.
-  if(result.marked==0&&result.requestedFocus&&focusHost!=IntPtr.Zero){
-   for(int poll=0;poll<5&&!cancel.IsCancellationRequested;poll++){
-    if(AuraNative.GetForegroundWindow()!=focusHost)break;
-    var el=AutomationElement.FocusedElement;
-    for(int depth=0;depth<4&&el!=null&&!cancel.IsCancellationRequested;depth++){
-     if(el.Current.ProcessId!=pid)break;
-     for(int i=0;i<candidates.Count;i++){
-      if(!Automation.Compare(el,candidates[i]))continue;
-      if(AuraNative.GetForegroundWindow()!=focusHost)return null;
-      result.focusIndex=i+1;result.match="Win+B";return candidates[i];
-     }
-     el=TreeWalker.RawViewWalker.GetParent(el);
-    }
-    if(poll<4)Thread.Sleep(16);
+  // Focus can arrive on the XAML wrapper after Win+B, including during
+  // the delayed retry. Do not send a second shortcut or guess by position.
+  if(result.marked==0&&result.requestedFocus){
+   for(int poll=0;poll<7&&!cancel.IsCancellationRequested;poll++){
+    if(AuraShell.TrayFocusHost(bar,AuraNative.GetForegroundWindow(),pid)){
+     result.hostFocused=true;
+     try{
+      ReadTrayFocus(choices,candidates,pid,cancel);
+      slot=PickTrayButton(choices,anchors,before,true);
+      if(slot>=0){
+       result.focusIndex=slot+1;result.match="Win+B";return candidates[slot];
+      }
+     }catch(ElementNotAvailableException){}
+    }else if(result.hostFocused)break;
+    if(poll<6&&!cancel.IsCancellationRequested)Thread.Sleep(16);
    }
   }
   result.Step="неоднозначный выбор";return null;
@@ -182,7 +179,7 @@ internal sealed partial class Aura {
     try{return OperateChevron(el,bar,pid,prepare,cancel,result);}
     catch(Exception e){result.Step="UIA 0x"+e.HResult.ToString("X8");return result.sent;}
    };
-   if(focused&&AuraNative.GetForegroundWindow()==bar){
+   if(focused&&AuraShell.TrayFocusHost(bar,AuraNative.GetForegroundWindow(),pid)){
     try{
      var el=AutomationElement.FocusedElement;
      for(int depth=0;depth<4&&el!=null&&!cancel.IsCancellationRequested;depth++){
@@ -221,7 +218,7 @@ internal sealed partial class Aura {
      if(pass==1){
       // Check the whole taskbar first. A bridge may expose only a subset.
       if(result.normal!=0)continue;
-      var candidate=FindTrayButton(container,pid,cancel,result,focused?bar:IntPtr.Zero);
+      var candidate=FindTrayButton(container,pid,cancel,result,bar);
       if(candidate!=null&&OperateChevron(candidate,bar,pid,prepare,cancel,result,true))return true;
       continue;
      }
@@ -447,7 +444,8 @@ internal sealed partial class Aura {
         if(!valid())return;
         if(AuraShell.TrayMasked(bar)){
          used=TrayRoute.Host;
-         opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,retry,true);
+         retry.requestedFocus=focus.requestedFocus;
+         opened=AuraShell.OpenOverflow()!=IntPtr.Zero||await TryOverflow(bar,token,retry,true,retry.requestedFocus);
         }
        }
       }else{host.started=true;host.Step="системная панель не готова";}
@@ -465,7 +463,7 @@ internal sealed partial class Aura {
    }
    string elapsed=(life.ElapsedMilliseconds-clicked)+" мс";
    if(!opened){
-    routeBar=IntPtr.Zero;
+    confirmedTray=null;routeBar=IntPtr.Zero;
     trayStatus="окно не появилось за "+elapsed+". "+direct.Report("Прямой вызов")+
      host.Report("Проводник")+focus.Report("Фокус")+retry.Report("Повтор");
     OpenTrayBackup(b);
@@ -500,7 +498,7 @@ internal sealed partial class Aura {
    }
    if(!valid())return;
    if(!reachable){
-    routeBar=IntPtr.Zero;
+    confirmedTray=null;routeBar=IntPtr.Zero;
     trayStatus=(AuraShell.OpenOverflow()==IntPtr.Zero?"окно исчезло":"окно недоступно")+" · "+route+layout.Report;
     if(candidate!=IntPtr.Zero&&candidate==AuraShell.OpenOverflow())await DismissTray(bar,candidate,epoch);
     if(valid())OpenTrayBackup(b);
@@ -518,7 +516,7 @@ internal sealed partial class Aura {
     if(pop==IntPtr.Zero){
      if(++missing>=2){
       if(i<7&&valid()&&!AuraShell.TrayMouse()&&!AuraShell.TrayEscape()){
-       routeBar=IntPtr.Zero;
+       confirmedTray=null;routeBar=IntPtr.Zero;
        trayStatus="Проводник сразу закрыл окно · "+route+" · "+elapsed;
        OpenTrayBackup(b);
       }
@@ -528,7 +526,12 @@ internal sealed partial class Aura {
     else if(tracked!=IntPtr.Zero&&tracked!=pop){tracked=pop;layout=new AuraShell.OverflowLayout();measured=false;measure=null;}
     else{
      missing=0;
-     if(i==7){routeBar=bar;routePid=pid;lastRoute=used;}
+     if(i==7){
+      routeBar=bar;routePid=pid;lastRoute=used;
+      // Cache an ID, never a button index, and only after a stable, reachable popup.
+      if(used!=TrayRoute.Reveal&&matched.sent&&matched.invoked!=null&&pop==candidate&&
+         AuraShell.WindowOwner(pop)==pid)confirmedTray=matched.invoked;
+     }
      if((i<14||i%4==0)&&Replacing&&button.IsLoaded){
       var x=button.PointToScreen(new Point(button.ActualWidth/2,0));
       var edge=b.w.PointToScreen(new Point(0,14));var d=b.d;

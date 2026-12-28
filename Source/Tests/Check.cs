@@ -289,6 +289,7 @@ internal sealed partial class Aura {
   host.CheckNotices();
   host.CheckStartSync();
   host.CheckShell();
+  CheckTrayIdentity();
   host.CheckMediaControls();
   host.CheckMixerFeatures();
   var view=Load("Depth");view.Close();

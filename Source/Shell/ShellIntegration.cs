@@ -114,6 +114,10 @@ public static class AuraShell {
  internal static bool TrayGlyph(string name){
   return name=="\uE971"||name=="\uE972"||name=="\uE70E"||name=="\uE70D";
  }
+ internal static bool TrayFocusHost(IntPtr bar,IntPtr foreground,uint pid){
+  return pid!=0&&bar!=IntPtr.Zero&&foreground!=IntPtr.Zero&&WindowOwner(foreground)==pid&&
+   (foreground==bar||GetAncestor(foreground,2)==bar);
+ }
  public static bool IsChevron(string cls,string id,string label){
   if(id=="OverflowButton"&&(cls??"").StartsWith("SystemTray.",StringComparison.Ordinal))return true;
   // IconView is also the shell's generic wrapper for the chevron. A
@@ -126,8 +130,14 @@ public static class AuraShell {
   }
   string text=(label??"").Trim().Replace('\u00a0',' ').Replace("\u200e","").Replace("\u200f","");
   if(text.EndsWith(".",StringComparison.Ordinal))text=text.Substring(0,text.Length-1);
+  // Some shells append a state or the localized keyboard hint after a comma.
+  // Only strip that suffix on Explorer's own system button.
+  if(TrayButton(cls,id)){
+   int split=text.IndexOfAny(new[]{',','\n','\r'});
+   if(split>0)text=text.Substring(0,split).TrimEnd();
+  }
   if(cls=="SystemTray.IconView"&&id!=""&&id!="SystemTrayIcon"&&id!="SystemTray.IconView")return false;
-  foreach(string name in new[]{"Показать скрытые значки","Отображение скрытых значков","Показ скрытых значков","Показать скрытые значки области уведомлений","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Notification Chevron","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
+  foreach(string name in new[]{"Отобразить скрытые значки","Отображать скрытые значки области уведомлений","Показать скрытые значки","Отображение скрытых значков","Показ скрытых значков","Показать скрытые значки области уведомлений","Скрытые значки","Меню скрытых значков","Отображать скрытые значки","Показать скрытые значки на панели задач","Notification Chevron","Show hidden icons","Hidden icons menu","Hidden icons","Pokaż ukryte ikony","Menu ukrytych ikon","Ausgeblendete Symbole einblenden","Mostrar iconos ocultos","Afficher les icônes cachées","Показати приховані піктограми"}){
    if(text.Equals(name,StringComparison.OrdinalIgnoreCase)||text.StartsWith(name+" (",StringComparison.OrdinalIgnoreCase))return true;
   }
   return false;
