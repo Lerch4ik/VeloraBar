@@ -127,6 +127,12 @@ internal sealed partial class Aura {
   SystemEvents.PowerModeChanged+=PowerChanged;
  }
  void Preferences(object sender,UserPreferenceChangedEventArgs e){
+  Post(()=>Defer("Системная тема",350,()=>{
+   bool change=SystemTransparency();
+   bool redraw=change!=transparencyEnabled||bars.Any(b=>C.Look(b.key).Material!=0);
+   transparencyEnabled=change;
+   if(redraw)foreach(var b in bars){b.ResetMaterial();b.Style();}
+  },true));
   if(e.Category==UserPreferenceCategory.Desktop)Post(()=>Defer("Обои",350,()=>{UpdateWall();foreach(var b in bars)b.Style();},true));
  }
  void DisplayChanged(object s,EventArgs e){Post(()=>Defer("Мониторы",200,Displays,true));}
@@ -210,7 +216,10 @@ internal sealed partial class Aura {
   }
   if(external){active=fg;activeOwner=AuraNative.ProcessId(fg);}
   var prev=scene;
-  if(external)scene=C.Rule("Desktop")||C.Rule("Browser")||bars.Any(b=>C.Look(b.key).On("Dynamic"))?AuraNative.Scene():"";
+  if(external){
+   bool browser=C.Rule("Browser");
+   scene=C.Rule("Desktop")||browser||bars.Any(b=>C.Look(b.key).On("Dynamic"))?AuraNative.Scene(browser):"";
+  }
   bool gaming=false,launcher=false,visibilityChanged=false;
   if(external&&!checking){
    switch(AuraNative.WindowClass(fg)){

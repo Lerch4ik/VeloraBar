@@ -131,8 +131,8 @@
   <Setter Property="FontFamily" Value="Segoe UI"/>
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
-   <Border Background="#FA202330" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="224" MaxWidth="318">
-    <ScrollViewer MaxHeight="355" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Border Background="{DynamicResource Surface}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="15" Padding="6" MinWidth="224" MaxWidth="368">
+    <ScrollViewer MaxHeight="464" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
     </ScrollViewer>
    </Border>
@@ -142,14 +142,15 @@
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Foreground" Value="#F3F4FD"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
-   <Border x:Name="MenuFace" Background="Transparent" CornerRadius="9" Margin="0,1" Padding="11,8">
+   <Border x:Name="MenuFace" Background="Transparent" CornerRadius="9" Margin="0,1" MinHeight="34" Padding="11,7">
     <DockPanel>
      <TextBlock Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" FontSize="15" Width="27"/>
      <TextBlock Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
    </Border>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="#20FFFFFF"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>

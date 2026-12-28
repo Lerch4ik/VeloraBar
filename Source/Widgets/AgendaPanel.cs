@@ -53,15 +53,25 @@ internal sealed partial class Aura {
   void Draw(){
    pulse.Stop();digits=null;editing=false;root.Children.Clear();
    var tabs=Child(root,new UniformGrid{Columns=5,Margin=new Thickness(0,0,0,8)});
-   string[] glyphs={"\uE787","\uE91A","\uE916","\uE917","\uE81C"};
+   // Keep the five clock tools distinct even if a Windows build lacks a symbol.
+   string[] glyphs={
+    "M5,5 H19 Q21,5 21,7 V19 Q21,21 19,21 H5 Q3,21 3,19 V7 Q3,5 5,5 M3,10 H21 M8,3 V7 M16,3 V7 M8,15 H10",
+    "M12,5 A8,8 0 1 1 11.99,5 M12,9 V13 L15,15 M3,6 L6,3 M18,3 L21,6 M7,20 L5,22 M17,20 L19,22",
+    "M5,3 H19 M5,21 H19 M7,3 V6 Q7,9 12,12 Q17,15 17,18 V21 M17,3 V6 Q17,9 12,12 Q7,15 7,18 V21 M10,7 H14",
+    "M12,6 A8,8 0 1 1 11.99,6 M12,2 V6 M9,2 H15 M12,14 L16,10 M18,8 L20,6",
+    "M4,9 A9,9 0 1 1 4,16 M4,4 V9 H9 M12,7 V12 L16,15"
+   };
    string[] names={"Дата","Будильник","Таймер","Секундомер","История"};
    for(int i=0;i<names.Length;i++){
     int page=i;
     var b=ActionButton(tabs,"",()=>{tab=page;Draw();});b.Padding=new Thickness(0,8,0,6);b.Margin=new Thickness(1);
     var face=new StackPanel();b.Content=face;
-    Child(face,Glyph(glyphs[i],16));
+    var icon=Child(face,new System.Windows.Shapes.Path{
+     Data=Geometry.Parse(glyphs[i]),StrokeThickness=1.6,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+     StrokeLineJoin=PenLineJoin.Round,Stretch=Stretch.Uniform,Width=17,Height=17,HorizontalAlignment=HorizontalAlignment.Center});
     var name=Single(face,names[i],11,true);name.Margin=new Thickness(0,4,0,0);name.TextAlignment=TextAlignment.Center;
     b.Background=tab==i?Paint(app.Accent,.19):Brushes.Transparent;b.Foreground=tab==i?Paint(app.Accent):Paint("#D7D8EC");
+    icon.Stroke=b.Foreground;
     AutomationProperties.SetName(b,names[i]);
     if(i==4)b.ToolTip="История уведомлений VeloraBar";
    }

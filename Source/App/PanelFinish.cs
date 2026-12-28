@@ -60,13 +60,17 @@ internal sealed partial class Aura {
    if(fills.Count>=8)fills.Clear();
    return fills[amount]=cached;
   }
+  readonly Dictionary<Border,Brush> transitions=new Dictionary<Border,Brush>();
   internal void Apply(Border plate,double amount,bool full,bool fade=false){
    Brush next=Fill(amount),old=plate.Background;
-   if(fade&&old!=null){
+   Brush running;
+   bool same=transitions.TryGetValue(plate,out running)&&running==next&&old!=null&&old.HasAnimatedProperties;
+   if(!same&&fade&&old!=null&&old!=next){
+    transitions[plate]=next;
     var duration=new Duration(TimeSpan.FromMilliseconds(240));
     var animated=next.Clone();
     var alpha=new DoubleAnimation(old.Opacity,next.Opacity,duration){EasingFunction=new QuadraticEase()};
-    alpha.Completed+=delegate{if(plate.Background==animated)plate.Background=next;};
+    alpha.Completed+=delegate{if(plate.Background==animated){plate.Background=next;transitions.Remove(plate);}};
     animated.BeginAnimation(Brush.OpacityProperty,alpha);
     var before=old as LinearGradientBrush;var after=animated as LinearGradientBrush;
     if(before!=null&&after!=null&&before.GradientStops.Count==after.GradientStops.Count){
@@ -75,7 +79,7 @@ internal sealed partial class Aura {
     }else if(old is SolidColorBrush&&animated is SolidColorBrush)
      animated.BeginAnimation(SolidColorBrush.ColorProperty,new ColorAnimation(((SolidColorBrush)old).Color,((SolidColorBrush)next).Color,duration));
     plate.Background=animated;
-   }else plate.Background=next;
+   }else if(!same){transitions.Remove(plate);plate.Background=next;}
    bool edge=style==2||style==4||style==3;
    plate.BorderThickness=!edge?new Thickness(0):full?new Thickness(0,1,0,0):new Thickness(1);
    plate.BorderBrush=!edge?null:style==2?Paint("#FFFFFF",amount*.78):Paint(accent.ToString(),amount*(style==4?.52:.32));

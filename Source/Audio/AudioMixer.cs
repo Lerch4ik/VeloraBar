@@ -121,31 +121,41 @@ public static partial class AuraAudio {
   }
  }
  // A session exposes amplitude only. Never fall back to another app's sound.
- static void ListenApp(IDevice device,string app,int token,IEndpoint output){
-  object manager=null;ISessions sessions=null;var list=new List<object>();
+ sealed class AppSignal {
+  internal IVolume Volume;
+  internal IEndpoint Output;
+ }
+ static void ListenApp(string app,int token){
+  var sources=new List<AppSignal>();var outputs=new List<object>();
   try{
-   Guid iid=typeof(IManager).GUID;
-   Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out manager));
-   Marshal.ThrowExceptionForHR(((IManager)manager).GetSessionEnumerator(out sessions));
-   int n;sessions.GetCount(out n);
-   for(int i=0;i<n;i++){
-    object session=null;
+   RenderEndpoints((device,id)=>{
+    IManager manager=null;object output=null;
     try{
-     uint pid;
-     if(sessions.GetSession(i,out session)<0 || ((IControl)session).GetProcessId(out pid)!=0 || pid==0)continue;
-     using(var p=Process.GetProcessById((int)pid)){
-      if(!String.Equals(p.ProcessName,app,StringComparison.OrdinalIgnoreCase))continue;
-     }
-     if(session is IMeter){list.Add(session);session=null;}
-    }catch(ArgumentException){}catch(System.ComponentModel.Win32Exception){}
-    finally{Release(session);}
-   }
-   if(list.Count==0){System.Threading.Thread.Sleep(450);return;}
+     manager=Manager(device);
+     VisitSessions(manager,(control,state)=>{
+      uint pid;
+      if(state!=1||control.GetProcessId(out pid)!=0||pid==0||!(control is IMeter))return false;
+      try{
+       using(var process=Process.GetProcessById((int)pid))
+        if(!String.Equals(process.ProcessName,app,StringComparison.OrdinalIgnoreCase))return false;
+      }catch(ArgumentException){return false;}catch(InvalidOperationException){return false;}
+       catch(System.ComponentModel.Win32Exception){return false;}
+      if(output==null){
+       Guid iid=typeof(IEndpoint).GUID;
+       Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out output));
+       outputs.Add(output);
+      }
+      sources.Add(new AppSignal{Volume=(IVolume)control,Output=(IEndpoint)output});return true;
+     });
+    }finally{Release(manager);}
+   });
+   if(sources.Count==0){System.Threading.Thread.Sleep(450);return;}
    for(int k=0;k<50 && System.Threading.Volatile.Read(ref generation)==token;k++){
     bool muted;float peak=0;
-    if(output.GetMute(out muted)>=0 && !muted)foreach(object item in list){
+    foreach(var item in sources){
      float v;
-     if(((IVolume)item).GetMute(out muted)>=0 && !muted && ((IMeter)item).GetPeakValue(out v)>=0)peak=Math.Max(peak,v);
+     if(item.Output.GetMute(out muted)>=0&&!muted&&item.Volume.GetMute(out muted)>=0&&!muted&&
+        ((IMeter)item.Volume).GetPeakValue(out v)>=0&&v>peak)peak=v;
     }
     lock(meterLock){
      if(generation!=token)return;
@@ -154,7 +164,10 @@ public static partial class AuraAudio {
     }
     System.Threading.Thread.Sleep(20);
    }
-  }finally{foreach(var item in list)Release(item);Release(sessions);Release(manager);}
+  }finally{
+   foreach(var item in sources)Release(item.Volume);
+   foreach(var item in outputs)Release(item);
+  }
  }
  // Shared-mode WASAPI loopback on the render endpoint only.
  [ComImport,Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -253,25 +266,18 @@ public static partial class AuraAudio {
   IntPtr format=IntPtr.Zero;
   bool started=false;
   try{
+   string app;lock(meterLock){app=meterApp;}
+   if(app.Length>0){
+    while(System.Threading.Volatile.Read(ref generation)==token &&
+          unchecked(Environment.TickCount-System.Threading.Volatile.Read(ref lastRead))<3000)
+     ListenApp(app,token);
+    return;
+   }
    audio=(IEnum)new Enumerator();
    Marshal.ThrowExceptionForHR(audio.GetDefaultAudioEndpoint(0,1,out device));
    string id=DeviceId(device);
    Guid iid=typeof(IEndpoint).GUID;
    Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out output));
-   string app;lock(meterLock){app=meterApp;}
-   if(app.Length>0){
-    while(System.Threading.Volatile.Read(ref generation)==token &&
-          unchecked(Environment.TickCount-System.Threading.Volatile.Read(ref lastRead))<3000){
-     ListenApp(device,app,token,(IEndpoint)output);
-     if(System.Threading.Volatile.Read(ref generation)!=token)break;
-     IDevice current=null;
-     try{
-      Marshal.ThrowExceptionForHR(audio.GetDefaultAudioEndpoint(0,1,out current));
-      if(DeviceId(current)!=id)break;
-     }finally{Release(current);}
-    }
-    return;
-   }
    iid=typeof(IClient).GUID;
    Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out client));
    var stream=(IClient)client;
@@ -579,9 +585,13 @@ public static partial class AuraAudio {
   }
   List<IVolume> list;
   if(!groups.TryGetValue(key,out list))return null;
-  double sum=0;int count=0;bool allMuted=true;
+  double sum=0;int count=0;bool allMuted=true,active=false;
   foreach(var v in list){
-   if(v.GetMasterVolume(out level)<0 || v.GetMute(out muted)<0)continue;
+   int state;
+   if(((IControl)v).GetState(out state)<0||state==2||(active&&state!=1)||
+      v.GetMasterVolume(out level)<0||v.GetMute(out muted)<0)continue;
+   // Ignore the dormant session on the old output once the app has moved.
+   if(!active&&state==1){active=true;count=0;sum=0;allMuted=true;}
    sum+=level;count++;allMuted&=muted;
   }
   if(count==0)return null;

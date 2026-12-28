@@ -405,8 +405,7 @@ internal sealed partial class Aura {
      }).IsEnabled=!demo&&File.Exists(DepthFile);
     }
     Heading("Погода на панели",2);
-    Toggle("Показывать погоду на основном экране","SeeWeather");
-    Toggle("Показывать погоду на дополнительных экранах","ExtWeather");
+    ActionButton(content,"Показать или скрыть виджет погоды по мониторам…",()=>{search.Clear();Navigate(0,2);});
     City(content);break;
    case 5:
     Heading("Предупреждения о разряде");
@@ -452,12 +451,12 @@ internal sealed partial class Aura {
      Hint((Installed?"Установленная":"Переносная")+" версия "+UpdatePackage.CurrentVersion+"  ·  "+Exe);
      ActionButton(content,"Открыть папку этой версии",()=>Open("explorer.exe","/select,\""+Exe+"\""));
      if(!Installed)Hint("После обновления запускай VeloraBar из меню «Пуск». Исходная папка ZIP сохраняет прежнюю версию.");
-     ActionButton(content,"Автозагрузка в Windows",()=>Open("ms-settings:startupapps"));
+     ActionButton(content,"Проверить разрешение автозапуска в Windows",()=>Open("ms-settings:startupapps"));
     }
     Heading("Обновления");
     Toggle("Проверять обновления каждые 10 минут","AutoUpdates");
     Hint("При выходе новой версии появится уведомление. Установка начнётся только после нажатия «Обновиться».");
-    Toggle("Получать и тестовые версии","TestReleases",false);
+    Toggle("Включать тестовые версии в поиск обновлений","TestReleases",false);
     Toggle("Очищать старые файлы обновлений","CleanVersions",false);
     Hint("Сохраняются текущая и предыдущая версии Portable. Файлы настроек и содержимое «Загрузок» остаются на месте.");
     var back=ActionButton(content,"Вернуться к предыдущему выпуску…",()=>{if(requestRollback!=null)requestRollback();});

@@ -33,7 +33,7 @@ internal sealed partial class Aura {
  }
  static T Child<T>(Panel parent,T child)where T:UIElement{parent.Children.Add(child);return child;}
  static void Menu(ContextMenu menu,string caption,Action run,string icon=null){
-  var item=new MenuItem{Header=caption,Icon=icon};menu.Items.Add(item);
+  var item=new MenuItem{Header=caption,Tag=icon};menu.Items.Add(item);
   item.Click+=delegate{try{run();}catch(Exception ex){Log(ex);Error(ex.Message);}};
  }
  sealed partial class Bar {
@@ -89,15 +89,17 @@ internal sealed partial class Aura {
     if(!closed&&!a.ending){HoldPanel(260);Wings();}
    };
    var owner=Window.GetWindow(button);
-   menu.Style=owner.Resources[typeof(ContextMenu)] as Style;menu.ItemContainerStyle=owner.Resources["SystemMenuItem"] as Style;
+   menu.Style=(Style)SharedStyles["LaunchMenu"];menu.ItemContainerStyle=(Style)SharedStyles["LaunchAction"];
    foreach(string key in new[]{"Accent","Tint","Surface"})menu.Resources[key]=owner.Resources[key];
    menu.PlacementTarget=button;menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;
   }
  }
+ static ResourceDictionary SharedStyles{
+  get{return styles??(styles=(ResourceDictionary)XamlReader.Parse(File.ReadAllText(ResourceFile("Theme.xaml"))));}
+ }
  Window Frame(string title,double width,bool round=true){
-  if(styles==null)styles=(ResourceDictionary)XamlReader.Parse(File.ReadAllText(ResourceFile("Theme.xaml")));
   var w=new Window{Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Topmost=true,Width=width,SizeToContent=SizeToContent.Height,Background=Paint(Surface),Foreground=Brushes.White,FontFamily=new FontFamily("Segoe UI"),FontSize=14,UseLayoutRounding=true};
-  w.Resources.MergedDictionaries.Add(styles);w.Resources["Accent"]=Paint(Accent);
+  w.Resources.MergedDictionaries.Add(SharedStyles);w.Resources["Accent"]=Paint(Accent);
   if(round)w.SourceInitialized+=delegate{AuraDesk.RoundPreview(new WindowInteropHelper(w).Handle);};
   // Let nested pages (Wi-Fi/Bluetooth) handle Escape before the frame.
   w.KeyDown+=(s,e)=>{if(e.Key==Key.Escape&&w!=launcher){
@@ -127,14 +129,14 @@ internal sealed partial class Aura {
    var gear=Mini(head,"\uE713",title=="Звук"?"Параметры звука Windows":"Настройки плеера",preferences);
    gear.Width=28;gear.Background=Brushes.Transparent;DockPanel.SetDock(gear,Dock.Right);
   }else{
-   var x=ActionButton(head,"×",CloseCard);x.Padding=new Thickness(10,4,10,4);DockPanel.SetDock(x,Dock.Right);
+   var x=Mini(head,"\uE8BB","Закрыть",CloseCard);x.Width=29;DockPanel.SetDock(x,Dock.Right);
   }
   if(header==null){
-   var caption=Label(head,title,compact?15:18,true);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+   var caption=Label(head,title,compact?15:17,true);caption.TextWrapping=TextWrapping.NoWrap;caption.TextTrimming=TextTrimming.CharacterEllipsis;
   }
   var list=new StackPanel();var screen=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Window.GetWindow(target)).Handle).Bounds;
   var dpi=PresentationSource.FromVisual(target).CompositionTarget.TransformToDevice.M11;
-  var scroll=Child(root,new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(120,screen.Height/dpi-190)});
+  var scroll=Child(root,new ScrollViewer{Content=list,Template=(ControlTemplate)w.FindResource("SettingsScroll"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(120,screen.Height/dpi-190)});
   Action position=()=>{
    if(!target.IsLoaded||!w.IsVisible)return;
    var pos=target.PointToScreen(new Point(target.ActualWidth/2,0));

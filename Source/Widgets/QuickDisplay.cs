@@ -36,14 +36,16 @@ internal sealed class QuickDisplay {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool EnumDisplayDevices(string name,uint index,ref DisplayDevice device,uint flags);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string name,int index,ref Mode mode);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string name,ref Mode mode,IntPtr owner,uint flags,IntPtr param);
- [DllImport("user32.dll")] internal static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
+ [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor,ref AuraDesk.Display display);
  [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr screen,out uint count);
  [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr screen,uint count,[Out] Physical[] monitors);
  [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint count,[In] Physical[] monitors);
  [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(IntPtr screen,out uint min,out uint current,out uint max);
  [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(IntPtr screen,uint value);
  string name,identity,instance;
- IntPtr monitor;
+ IntPtr window;
+ Mode initialMode;
  byte[] levels;
  internal string Title;
  internal int[] Rates=new int[0];
@@ -67,15 +69,15 @@ internal sealed class QuickDisplay {
   mode=new Mode{Size=(ushort)Marshal.SizeOf(typeof(Mode))};
   return EnumDisplaySettings(name,index,ref mode);
  }
- internal static QuickDisplay Probe(string name,IntPtr monitor){
-  var display=new QuickDisplay{name=name,monitor=monitor,Title="Текущий монитор"};
+ internal static QuickDisplay Probe(string name,IntPtr window){
+  var display=new QuickDisplay{name=name,window=window,Title="Текущий монитор"};
   DisplayDevice device;
   if(!GetDevice(name,out device))return display;
   display.identity=device.Id;
   if(!String.IsNullOrWhiteSpace(device.Title))display.Title=device.Title;
   Mode current;
   if(display.ReadMode(-1,out current)&&current.Rate>1){
-   display.Rate=current.Rate;
+   display.initialMode=current;display.Rate=current.Rate;
    var rates=new SortedSet<int>{current.Rate};
    Mode item;
    for(int i=0;i<4096&&display.ReadMode(i,out item);i++)
@@ -119,7 +121,17 @@ internal sealed class QuickDisplay {
   }
   return null;
  }
+ // A refresh-rate switch can replace HMONITOR without changing the panel
+ // window. Reacquire from the panel, then verify both display and device.
+ IntPtr PhysicalScreen(){
+  IntPtr monitor=MonitorFromWindow(window,0);
+  var info=new AuraDesk.Display{Size=Marshal.SizeOf(typeof(AuraDesk.Display))};
+  return monitor!=IntPtr.Zero&&GetMonitorInfo(monitor,ref info)&&
+   String.Equals(info.Name,name,StringComparison.OrdinalIgnoreCase)&&StillAttached()?monitor:IntPtr.Zero;
+ }
  int? Ddc(int? requested){
+  IntPtr monitor=PhysicalScreen();
+  if(monitor==IntPtr.Zero)return null;
   uint count;
   if(!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor,out count)||count!=1)return null;
   var screens=new Physical[1];
@@ -130,7 +142,7 @@ internal sealed class QuickDisplay {
    if(!GetMonitorBrightness(handle,out min,out actual,out max)||max<=min||actual<min||actual>max)return null;
    if(requested.HasValue){
     uint target=min+(uint)Math.Round((max-min)*(requested.Value/100.0));
-    if(!SetMonitorBrightness(handle,target))return null;
+    if(PhysicalScreen()!=monitor||!SetMonitorBrightness(handle,target))return null;
     actual=target;
    }
    return (int)Math.Round((actual-min)*100d/(max-min));
@@ -140,13 +152,17 @@ internal sealed class QuickDisplay {
   if(!Brightness.HasValue||percent<0||percent>100||!StillAttached())return null;
   return BuiltIn?InternalBrightness(percent):Ddc(percent);
  }
+ internal int? CurrentRate(){
+  Mode current;
+  return StillAttached()&&ReadMode(-1,out current)&&Compatible(initialMode,current)?(int?)current.Rate:null;
+ }
  internal bool SetRate(int previous,int next,bool persist){
   Mode mode;
-  if(!Rates.Contains(next)||!StillAttached()||!ReadMode(-1,out mode)||mode.Rate!=previous)return false;
+  if(!Rates.Contains(next)||!StillAttached()||!ReadMode(-1,out mode)||!Compatible(initialMode,mode)||mode.Rate!=previous)return false;
   mode.Fields=0x00400000; // DM_DISPLAYFREQUENCY, leave resolution and topology untouched
   mode.Rate=next;
   if(ChangeDisplaySettingsEx(name,ref mode,IntPtr.Zero,2,IntPtr.Zero)!=0)return false; // CDS_TEST
   if(ChangeDisplaySettingsEx(name,ref mode,IntPtr.Zero,persist?1u:0u,IntPtr.Zero)!=0)return false;
-  return ReadMode(-1,out mode)&&mode.Rate==next;
+  return CurrentRate()==next;
  }
 }

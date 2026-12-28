@@ -88,7 +88,7 @@ internal sealed partial class Aura {
  }
  ContextMenu LaunchMenu(Window w){
   var menu=new ContextMenu{Style=(Style)w.FindResource("LaunchMenu"),ItemContainerStyle=(Style)w.FindResource("LaunchAction")};
-  menu.Resources["Accent"]=Paint(Accent);
+  menu.Resources["Accent"]=Paint(Accent);menu.Resources["Surface"]=Paint(Surface);menu.Resources["Tint"]=Paint(Accent,.2);
   return menu;
  }
  static void LaunchAction(ContextMenu menu,string glyph,string title,Action run){
@@ -650,6 +650,7 @@ internal sealed partial class Aura {
    }else btn.ToolTip=entry.title+"\nWindows не предоставила путь запуска для закрепления.";
   };
   int limit=48,homeLimit=48;
+  var expandedCategories=new Dictionary<string,int>();
 
   var homeTiles=tiles;
   Button opener=null;
@@ -745,8 +746,12 @@ internal sealed partial class Aura {
    heading.Text=list?(q.Length>0?"Результаты":"Приложения"):folder!=""?folder:"Закреплено";
    if(choosing){heading.Text="В папку «"+folder+"»";mode.Content=picked.Count==0?"Готово":"Добавить · "+picked.Count;}
    var source=StartApps(saved.Concat(catalog).Concat(items.Where(x=>x.pin!=null).Select(IndexedTaskPin)),q);
-   var grid=Child(flow,new UniformGrid{Columns=list?(width<490?1:2):Math.Max(3,(int)(width/105))});
-   if(list){
+   bool grouped=UseStartCategories(C,all,homeSection,q,choosing);
+   int wideColumns=width<490?1:2;
+   var grid=list&&grouped?null:Child(flow,new UniformGrid{Columns=list?wideColumns:Math.Max(3,(int)(width/105))});
+   if(list&&grouped){
+    SmartDirectory(flow,source,wideColumns,expandedCategories,add);
+   }else if(list){
     var matches=source.ToList();
     foreach(var entry in matches.Take(limit))add(grid,entry,true);
     if(!checking&&matches.Count>limit)Defer("Значки следующей страницы",380,()=>{
@@ -801,19 +806,22 @@ internal sealed partial class Aura {
      }
     }
     if(homeSection==1){
-     var apps=source.ToList();
      var title=Label(flow,"Все приложения",16,true);title.Margin=new Thickness(8,15,0,7);
-     if(apps.Count==0)Label(flow,indexing?"Загрузка приложений…":"Приложения не найдены",14);
-     var directory=Child(flow,new UniformGrid{Columns=width<490?1:2});
-     int shown=0;
-     Button more=null;
-     Action append=()=>{
-      int end=Math.Min(homeLimit,apps.Count);
-      while(shown<end)add(directory,apps[shown++],true);
-      more.Visibility=V(shown<apps.Count);
-     };
-     more=ActionButton(flow,"Показать ещё",()=>{homeLimit+=48;append();});
-     append();
+     if(grouped)SmartDirectory(flow,source,wideColumns,expandedCategories,add);
+     else{
+      var apps=source.ToList();
+      if(apps.Count==0)Label(flow,indexing?"Загрузка приложений…":"Приложения не найдены",14);
+      var directory=Child(flow,new UniformGrid{Columns=wideColumns});
+      int shown=0;
+      Button more=null;
+      Action append=()=>{
+       int end=Math.Min(homeLimit,apps.Count);
+       while(shown<end)add(directory,apps[shown++],true);
+       more.Visibility=V(shown<apps.Count);
+      };
+      more=ActionButton(flow,"Показать ещё",()=>{homeLimit+=48;append();});
+      append();
+     }
     }else if(homeSection==0){
     var running=items.SelectMany(x=>x.windows.Where(h=>titles.ContainsKey(h.ToInt64())).Select(h=>new Entry{title=titles[h.ToInt64()],handle=h,pid=AuraNative.ProcessId(h),key=x.id,path=RunningPath(x.pin!=null?x.launch:null,x.package,x.path),appName=x.pin!=null?x.name:null})).Where(x=>!String.IsNullOrWhiteSpace(x.title)).ToList();
     if(running.Count>0){
@@ -833,7 +841,7 @@ internal sealed partial class Aura {
    }
   };
   input.TextChanged+=delegate{if(w==launcher){limit=48;refreshLaunch();}};
-  input.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(choosing)finish();else run(first);}else if(e.Key==Key.Down){e.Handled=true;scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}};
+  input.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(choosing)finish();else if(all&&UseStartCategories(C,all,homeSection,input.Text.Trim(),choosing))scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));else run(first);}else if(e.Key==Key.Down){e.Handled=true;scroll.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}};
   w.Closed+=delegate{
    if(launcher!=w)return;
    launcher=null;launchBar=null;refreshLaunch=null;catalogReady=null;launchImages.Clear();retriedArtwork.Clear();failedArtwork.Clear();

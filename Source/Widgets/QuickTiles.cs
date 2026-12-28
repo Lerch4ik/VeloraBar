@@ -59,6 +59,7 @@ internal sealed partial class Aura {
     size.Content=wide?"1×2":"1×1";size.Width=42;size.Foreground=Paint(Accent);
     var down=Mini(row,"\uE70D","Ниже · "+quickNames[id],()=>{draftTiles.order.Remove(id);draftTiles.order.Insert(index+1,id);draw();});
     var up=Mini(row,"\uE70E","Выше · "+quickNames[id],()=>{draftTiles.order.Remove(id);draftTiles.order.Insert(index-1,id);draw();});
+    hide.Width=up.Width=down.Width=29;
     up.IsEnabled=index!=0;down.IsEnabled=index!=draftTiles.order.Count-1;
     foreach(var b in new[]{hide,size,down,up})DockPanel.SetDock(b,Dock.Right);
     Single(row,quickNames[id],13,true);

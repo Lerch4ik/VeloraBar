@@ -436,8 +436,9 @@ internal sealed partial class Aura {
    if(!drop){
     var line=E("DropLine");var halo=E("DropHalo");
     edge=Math.Max(2,Math.Min(row.ActualWidth-2,edge));
-    Canvas.SetLeft(line,edge-line.Width/2);Canvas.SetTop(line,(row.ActualHeight-line.Height)/2);
-    Canvas.SetLeft(halo,edge-halo.Width/2);Canvas.SetTop(halo,(row.ActualHeight-halo.Height)/2);
+    bool animate=c.Rule("Flow",true)&&a.Effects&&!a.checking&&E("DropLayer").IsVisible;
+    AuraIconMotion.Marker(line,edge-line.Width/2,animate);Canvas.SetTop(line,(row.ActualHeight-line.Height)/2);
+    AuraIconMotion.Marker(halo,edge-halo.Width/2,animate);Canvas.SetTop(halo,(row.ActualHeight-halo.Height)/2);
     Show("DropLayer",true);return true;
    }
    int from=a.items.IndexOf(a.drag);
@@ -464,6 +465,7 @@ internal sealed partial class Aura {
     if(it.id.StartsWith("sep:")){
      var rule=new Border{Width=1,Height=23,Background=Paint(a.Accent,.56),VerticalAlignment=VerticalAlignment.Center};
      var holder=new Border{Tag=it,Width=13,Height=36,Background=Brushes.Transparent,Child=rule,ToolTip="Правая кнопка — убрать разделитель"};
+     holder.Resources["MotionKey"]=it.id;
      DragSource(holder);
      holder.MouseRightButtonUp+=(s,e)=>{e.Handled=true;var menu=new ContextMenu();Menu(menu,"Убрать разделитель",()=>a.Divider(it,true),"\uE74D");ShowMenu(menu,holder);};
      row.Children.Insert(index++,holder);continue;
@@ -495,7 +497,11 @@ internal sealed partial class Aura {
     else if(a.pending.Add(it.id))AuraNative.QueueIcon(it.id,it.path,list.FirstOrDefault());
     if(row.Children.IndexOf(b)!=index){if(b.Parent==row)row.Children.Remove(b);row.Children.Insert(index,b);}index++;
    }
-   foreach(var id in tiles.Keys.Where(x=>!handles.ContainsKey(x)).ToArray()){row.Children.Remove(tiles[id]);tiles.Remove(id);}
+   foreach(var id in tiles.Keys.Where(x=>!handles.ContainsKey(x)).ToArray()){
+    var old=tiles[id];
+    if(old.Parent==row&&!a.checking)AuraIconMotion.LeaveTile(old,Find<Canvas>("LeavingIcons"),c.Rule("Flow",true)&&a.Effects);
+    row.Children.Remove(old);tiles.Remove(id);
+   }
    if(a.peek!=null&&a.peek.Owner==w){
     List<IntPtr> local;
     if(!handles.TryGetValue(a.peek.ItemId,out local)||local.Count==0)a.CloseCard();

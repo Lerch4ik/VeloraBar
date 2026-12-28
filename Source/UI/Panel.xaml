@@ -9,40 +9,6 @@
         <Border Height="1" Background="#21FFFFFF" Margin="9,5"/>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style TargetType="ContextMenu">
-      <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="Foreground" Value="#F0F5FB"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ContextMenu">
-            <Border Background="{DynamicResource Surface}" CornerRadius="15" BorderThickness="1" BorderBrush="#2CFFFFFF" SnapsToDevicePixels="False" Padding="7">
-              <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="456" VerticalScrollBarVisibility="Auto">
-                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-              </ScrollViewer>
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="SystemMenuItem" TargetType="MenuItem">
-      <Setter Property="Foreground" Value="#F4F5FF"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="MenuItem">
-          <Border x:Name="MenuFace" Background="Transparent" Padding="12,8" MinHeight="36" CornerRadius="9">
-            <DockPanel>
-              <TextBlock Text="{Binding Icon,RelativeSource={RelativeSource TemplatedParent}}" FontWeight="Normal" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="30" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
-              <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
-            </DockPanel>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".52"/></Trigger>
-              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
     <Style x:Key="PreviewPage" TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="White"/>
@@ -309,6 +275,7 @@
             <Border x:Name="StartDivider" Background="{DynamicResource Accent}" Width="1" Margin="6,0,8,0" Height="23" CornerRadius="0.5" Opacity="0.36" IsHitTestVisible="False" Visibility="Collapsed"/>
             <Grid>
               <StackPanel x:Name="Apps" Orientation="Horizontal" Background="Transparent"/>
+              <Canvas x:Name="LeavingIcons" IsHitTestVisible="False"/>
               <Canvas x:Name="DropLayer" IsHitTestVisible="False" Visibility="Collapsed">
                 <Border x:Name="DragGhost" CornerRadius="10" Background="{DynamicResource Tint}" BorderThickness="1" BorderBrush="{DynamicResource Accent}" Padding="4" Opacity="0.88">
                   <Rectangle x:Name="GhostArt" Width="26" Height="26"/>

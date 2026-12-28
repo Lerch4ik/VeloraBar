@@ -27,6 +27,21 @@ internal sealed partial class Aura {
   });
   check(trial.Try(120)&&hz==120&&kept==60&&!trial.Try(144)&&trial.Cancel()&&hz==60,"возврат частоты");
   check(trial.Try(144)&&trial.Confirm()&&kept==144&&!trial.Active&&!trial.Try(165)&&hz==144,"подтверждение и отказ драйвера");
+  int attempts=0;
+  var recovery=new RateTrial(hz,(from,to,save)=>{
+   if(hz!=from||save)return false;
+   if(to==144&&++attempts<=2)return false;
+   hz=to;return true;
+  },()=>hz);
+  check(recovery.Try(120)&&!recovery.Cancel()&&recovery.Active&&attempts==2&&hz==120,"память о неудачном возврате");
+  check(recovery.Cancel()&&!recovery.Active&&hz==144,"повтор возврата при закрытии");
+  attempts=1;
+  check(recovery.Try(120)&&!recovery.Confirm()&&!recovery.Active&&hz==144&&attempts==3,"повтор возврата после отказа драйвера");
+  hz=60;
+  check(!recovery.Try(120)&&!recovery.Active&&hz==60,"сохранение внешнего изменения частоты");
+  var changes=new BrightnessChanges();
+  check(changes.Begin(30)&&!changes.Begin(31)&&!changes.Begin(49)&&changes.More(30)&&changes.Desired==49&&
+   !changes.More(49)&&changes.Begin(66),"очередь яркости сохраняет последнее значение");
   var original=p;var previous=draft;
   try{
    p=p.Copy();p.data.Remove("quickTiles");draft=p.Copy();

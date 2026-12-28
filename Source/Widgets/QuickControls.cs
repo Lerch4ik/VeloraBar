@@ -71,7 +71,8 @@ internal sealed partial class Aura {
    foreach(var bar in bars)bar.UpdateNetwork();
   }catch(Exception ex){Log(ex);}
  }
- void QuickControls(FrameworkElement target){
+ enum QuickPage{Main,Bluetooth,Display}
+ void QuickControls(FrameworkElement target,QuickPage firstPage=QuickPage.Main){
   Button back=null,reload=null,powerSwitch=null,edit=null,display=null;
   var thumb=new Border{Width=14,Height=14,CornerRadius=new CornerRadius(7),Margin=new Thickness(3,0,3,0)};
   var track=new Border{Child=thumb,Width=38,Height=20,CornerRadius=new CornerRadius(10)};
@@ -125,11 +126,13 @@ internal sealed partial class Aura {
    body.Visibility=display.Visibility=edit.Visibility=Visibility.Collapsed;
    page.Visibility=back.Visibility=Visibility.Visible;caption.Text=title;back.Focus();
   };
+  Action poll=null;bool polling=false;
   Action leave=()=>{
    selectedRadio=null;powerSwitch.Visibility=Visibility.Collapsed;
    disposePage();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
    display.Visibility=edit.Visibility=Visibility.Visible;
    caption.Text="Быстрые настройки";body.Visibility=Visibility.Visible;
+   if(poll!=null&&!polling)Defer("Быстрые настройки",1,poll,true);
   };
   back.Click+=delegate{leave();};
   host.Closed+=delegate{disposePage();};
@@ -153,6 +156,7 @@ internal sealed partial class Aura {
   };
   var urls=new[]{"network-wifi","bluetooth","network-airplanemode","powersleep"};
   var tiles=new SwitchTile[4];
+  Action bluetooth=null;
   Action<string> system=uri=>{if(!demo&&host==card){CloseCard();Open("ms-settings:"+uri);}};
   Action<bool> screenPage=rate=>{
    enter("Экран");
@@ -160,14 +164,16 @@ internal sealed partial class Aura {
   };
   display.Click+=delegate{screenPage(false);};
   Action refresh=()=>{
+   bool main=body.Visibility==Visibility.Visible;
    for(int i=0;i<2;i++){
+    if(!pending&&selectedRadio!=tiles[i]&&(!main||!layoutTiles.order.Contains(i)))continue;
     var radio=tiles[i].radio;
     RadioState state=radio==null?RadioState.Unknown:radio.State;
     PaintSwitch(tiles[i],state==RadioState.On?true:state==RadioState.Off?false:(bool?)null);
    }
    syncRadio();
-   PaintSwitch(tiles[2],Airplane());
-   PaintSwitch(tiles[3],AuraSystemBattery.Saver());
+   if(pending||main&&layoutTiles.order.Contains(2))PaintSwitch(tiles[2],Airplane());
+   if(pending||main&&layoutTiles.order.Contains(3))PaintSwitch(tiles[3],AuraSystemBattery.Saver());
   };
   for(int n=0;n<4;n++){
    int index=n;
@@ -175,12 +181,14 @@ internal sealed partial class Aura {
    var cell=cells[n]=new Grid();
    var b=tile.button=Child(cell,new Button{Height=78,Padding=new Thickness(12,9,n<2?49:12,9),HorizontalContentAlignment=HorizontalAlignment.Stretch});
    if(n<2){
-    var arrow=Mini(cell,"\uE76C",n==0?"Сети Wi-Fi":"Устройства Bluetooth",()=>{
+    Action devicesPage=()=>{
      if(pending)return;
      enter(index==0?"Сети Wi-Fi":"Bluetooth");reload.Visibility=Visibility.Visible;
      selectedRadio=tile;shown=tile.state;powerSwitch.Visibility=Visibility.Visible;
      syncRadio();picker.Show(index,tile);
-    });
+    };
+    if(n==1)bluetooth=devicesPage;
+    var arrow=Mini(cell,"\uE76C",n==0?"Сети Wi-Fi":"Устройства Bluetooth",devicesPage);
     arrow.Width=36;arrow.Height=66;arrow.HorizontalAlignment=HorizontalAlignment.Right;
     arrow.Margin=new Thickness(0,0,9,0);arrow.Background=Paint("#FFFFFF",.06);
    }
@@ -332,6 +340,8 @@ internal sealed partial class Aura {
   link("\uE701","Сеть",()=>Network(target));
   link("\uE9D9","Микшер",()=>Sound(target));
   link("\uE83F","Заряд",()=>BatteryCard(target));
+  if(firstPage==QuickPage.Display)screenPage(false);
+  if(firstPage==QuickPage.Bluetooth)bluetooth();
   if(demo)return;
   Windows.Networking.Connectivity.NetworkStatusChangedEventHandler changed=sender=>Post(()=>{
    if(host==card&&selectedRadio==tiles[0])picker.NetworkChanged();
@@ -341,14 +351,21 @@ internal sealed partial class Aura {
    host.Closed+=delegate{try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged-=changed;}catch(Exception ex){Log(ex);}};
   }catch(Exception ex){Log(ex);}
   int pass=0;
-  Action poll=null;
+  // The tile editor and display page use none of the live control data.
+  Func<bool> needsPoll=()=>host==card&&(selectedRadio!=null||body.Visibility==Visibility.Visible);
   poll=async ()=>{
-   if(host!=card)return;
-   if(!pending&&pass++%3==0)await LoadRadios(host,tiles);
-   if(host!=card)return;
-   if(!pending)try{refresh();refreshPower();}catch(Exception ex){Log(ex);}
-   if(!slider.IsMouseCaptureWithin)readSound(false);
-   Defer("Быстрые настройки",1800,poll,true);
+   if(polling||!needsPoll())return;
+   polling=true;
+   try{
+    bool radios=selectedRadio!=null||layoutTiles.order.Contains(0)||layoutTiles.order.Contains(1);
+    if(!pending&&radios&&pass++%3==0)await LoadRadios(host,tiles);
+    if(!needsPoll())return;
+    if(!pending)try{refresh();if(body.Visibility==Visibility.Visible)refreshPower();}catch(Exception ex){Log(ex);}
+    if(body.Visibility==Visibility.Visible&&!slider.IsMouseCaptureWithin)readSound(false);
+   }finally{
+    polling=false;
+    if(needsPoll())Defer("Быстрые настройки",1800,poll,true);
+   }
   };
   poll();
 

@@ -19,14 +19,14 @@ internal sealed partial class Aura {
   HwndSource surface;
   Int32Rect last;
   int material,curve;
-  bool failed;
+  internal bool Failed{get;private set;}
   static IntPtr PassThrough(IntPtr hwnd,int message,IntPtr wp,IntPtr lp,ref bool handled){
    if(message==0x84){handled=true;return new IntPtr(-1);} // HTTRANSPARENT
    if(message==0x21){handled=true;return new IntPtr(3);} // MA_NOACTIVATE
    return IntPtr.Zero;
   }
   internal void Display(IntPtr panel,Int32Rect bounds,int radius,int mode){
-   if(failed)return;
+   if(Failed)return;
    try{
     if(surface==null){
      var args=new HwndSourceParameters("VeloraBar backdrop",bounds.Width,bounds.Height){
@@ -59,7 +59,7 @@ internal sealed partial class Aura {
     last=bounds;curve=radius;
    }catch(Exception e){Log(e);Fail();}
   }
-  void Fail(){failed=true;Dispose();}
+  void Fail(){Failed=true;Dispose();}
   public void Dispose(){
    if(surface!=null){surface.Dispose();surface=null;}
    last=Int32Rect.Empty;material=0;
@@ -68,20 +68,28 @@ internal sealed partial class Aura {
  sealed partial class Bar {
   Backdrop[] surfaces;
   static readonly string[] surfaceNames={"Shell","QuickPlate","CenterPlate","TrayPlate"};
-  bool layoutWatch;
+  bool layoutWatch,unavailable;
+  internal void ResetMaterial(){unavailable=false;ClearBackdrops();}
+  bool CanDrawMaterial{get{return look.Material!=0&&!a.checking&&!unavailable&&a.transparencyEnabled&&
+   !SystemParameters.HighContrast&&look.N("Strength",65,0,100)>0;}}
   void ClearBackdrops(){
-   if(layoutWatch){w.LayoutUpdated-=BackdropLayout;w.LocationChanged-=BackdropLayout;layoutWatch=false;}
+   if(layoutWatch){w.IsVisibleChanged-=BackdropVisibility;w.LayoutUpdated-=BackdropLayout;w.LocationChanged-=BackdropLayout;layoutWatch=false;}
    if(surfaces==null)return;
    foreach(var layer in surfaces)layer.Dispose();
    surfaces=null;
   }
   internal void UpdateBackdrops(){
-   if(closed||a.checking||hidden||tucked||look.Material==0||look.N("Strength",65,0,100)==0||SystemParameters.HighContrast){
+   if(closed||hidden||tucked||!CanDrawMaterial){
     ClearBackdrops();return;
    }
    if(surfaces==null)surfaces=new[]{new Backdrop(),new Backdrop(),new Backdrop(),new Backdrop()};
-   if(!layoutWatch){w.LayoutUpdated+=BackdropLayout;w.LocationChanged+=BackdropLayout;layoutWatch=true;}
+   if(!layoutWatch){w.IsVisibleChanged+=BackdropVisibility;w.LayoutUpdated+=BackdropLayout;w.LocationChanged+=BackdropLayout;layoutWatch=true;}
    BackdropLayout(null,null);
+  }
+  void BackdropVisibility(object sender,DependencyPropertyChangedEventArgs args){
+   if(surfaces==null)return;
+   if(!w.IsVisible){foreach(var layer in surfaces)layer.Dispose();}
+   else BackdropLayout(null,null);
   }
   void BackdropLayout(object sender,EventArgs args){
    if(surfaces==null||closed||!w.IsVisible||!w.IsLoaded)return;
@@ -97,9 +105,14 @@ internal sealed partial class Aura {
      br.X=Math.Min(br.X,viewport.PointToScreen(new Point(viewport.ActualWidth,0)).X);
     }
     if(br.X<=tl.X||br.Y<=tl.Y){surfaces[i].Dispose();continue;}
-    var bounds=new Int32Rect((int)Math.Round(tl.X),(int)Math.Round(tl.Y),(int)Math.Round(br.X-tl.X),(int)Math.Round(br.Y-tl.Y));
+    var bounds=new Int32Rect((int)Math.Round(tl.X),(int)Math.Round(tl.Y),(int)Math.Round(br.X)-(int)Math.Round(tl.X),(int)Math.Round(br.Y)-(int)Math.Round(tl.Y));
     int r=(int)Math.Round(plate.CornerRadius.TopLeft*bounds.Height/plate.ActualHeight);
     surfaces[i].Display(h,bounds,r,look.Material);
+    if(surfaces[i].Failed){
+     unavailable=true;ClearBackdrops();
+     // A rejected DWM attribute must not change the user's opacity setting.
+     PaintBackground();return;
+    }
    }
   }
   int lastBackdropScene;
@@ -113,9 +126,14 @@ internal sealed partial class Aura {
   }
   double FillDensity(string id,bool bright){
    double value=c.Density(key,id,a.scene,bright);
-   if(look.Material!=0)value-=look.N("Strength",65,0,100)*.01*value*(1-value);
+   if(CanDrawMaterial)value-=look.N("Strength",65,0,100)*.01*value*(1-value);
    return AutoDensity(value,lastBackdropScene);
   }
+ }
+ bool transparencyEnabled=SystemTransparency();
+ static bool SystemTransparency(){
+  try{return !Equals(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","EnableTransparency",1),0);}
+  catch{return false;}
  }
  internal static double AutoDensity(double value,int state){
   return state==1?value*(.38+.62*value*value*value):state==2?value+.84*value*(1-value):value;

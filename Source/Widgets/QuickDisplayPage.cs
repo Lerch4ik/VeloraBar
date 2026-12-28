@@ -11,14 +11,18 @@ internal sealed partial class Aura {
  // Trial mode is temporary. Persist only after the user confirms the new rate.
  sealed class RateTrial {
   readonly Func<int,int,bool,bool> set;
+  readonly Func<int?> read;
   internal int Original,Selected;
   internal bool Active{get{return Original!=Selected;}}
-  internal RateTrial(int rate,Func<int,int,bool,bool> apply){Original=Selected=rate;set=apply;}
+  internal RateTrial(int rate,Func<int,int,bool,bool> apply,Func<int?> current=null){Original=Selected=rate;set=apply;read=current;}
   internal bool Try(int rate){
-   if(Active||rate==Original)return false;
+   if(Active||rate==Original||read!=null&&read()!=Original)return false;
    Selected=rate;
    if(set(Original,rate,false))return Active;
-   Cancel();return false;
+   // A driver may reject a change or apply it but fail verification.
+   if(read==null||read()==Original)Selected=Original;
+   else Cancel();
+   return false;
   }
   internal bool Confirm(){
    if(!Active)return false;
@@ -27,8 +31,25 @@ internal sealed partial class Aura {
   }
   internal bool Cancel(){
    if(!Active)return true;
-   int attempted=Selected;Selected=Original;
-   return set(attempted,Original,false);
+   // Do not lose the attempted rate when a driver is temporarily busy.
+   // SetRate refuses an unexpected device, resolution or refresh rate.
+   for(int i=0;i<2;i++){
+    if(set(Selected,Original,false)||read!=null&&read()==Original){Selected=Original;return true;}
+   }
+   return false;
+  }
+ }
+ sealed class BrightnessChanges {
+  internal int Desired;
+  bool active;
+  internal bool Begin(int level){
+   Desired=level;
+   if(active)return false;
+   active=true;return true;
+  }
+  internal bool More(int sent){
+   active=Desired!=sent;
+   return active;
   }
  }
  Action QuickDisplayPage(StackPanel page,Window host,FrameworkElement target,bool frequencyFirst,Action<string> system){
@@ -60,34 +81,35 @@ internal sealed partial class Aura {
     slider.TickFrequency=1;slider.IsSnapToTickEnabled=true;slider.Value=monitor.Brightness.Value;
     var status=Single(light,monitor.BuiltIn?"Встроенный экран":"Внешний монитор · DDC/CI",12);
     status.Margin=new Thickness(1,5,0,0);status.Opacity=.75;
-    bool sync=false,writing=false;int desired=monitor.Brightness.Value,revision=0;
+    bool sync=false;
+    var changes=new BrightnessChanges();
     slider.ValueChanged+=async delegate{
-     if(sync||closed)return;
-     desired=(int)slider.Value;level.Text=desired+"%";int captured=++revision;
-     if(demo||writing)return;
-     await Task.Delay(130);
-     if(closed||captured!=revision||card!=host)return;
-     // Keep a single DDC operation in flight, then send just the latest value.
-     writing=true;
-     try{
-      while(!closed&&card==host){
-       int request=desired;int? actual=null;
-       try{actual=await Task.Run(()=>monitor.ChangeBrightness(request));}catch(Exception ex){Log(ex);}
-       if(closed||card!=host)return;
-       if(!actual.HasValue){
-        status.Text="Не удалось изменить яркость";level.Text="—";slider.IsEnabled=false;return;
-       }
-       if(request!=desired)continue;
-       sync=true;slider.Value=actual.Value;level.Text=actual.Value+"%";sync=false;return;
+     if(sync||closed||card!=host)return;
+     int desired=(int)slider.Value;level.Text=desired+"%";
+     if(demo||!changes.Begin(desired))return;
+     // Start promptly, then send at most one value per interval. A close
+     // detaches the UI but does not drop the last user-requested level.
+     int request;
+     do{
+      request=changes.Desired;
+      var throttle=Task.Delay(130);
+      int? actual=null;
+      try{actual=await Task.Run(()=>monitor.ChangeBrightness(request));}catch(Exception ex){Log(ex);}
+      await throttle;
+      if(closed||card!=host||changes.Desired!=request)continue;
+      if(!actual.HasValue){
+       status.Text="Не удалось изменить яркость";level.Text="—";slider.IsEnabled=false;return;
       }
-     }finally{writing=false;}
+      sync=true;slider.Value=actual.Value;level.Text=actual.Value+"%";sync=false;
+     }while(changes.More(request));
     };
    }
    if(monitor.Rates.Length<2){
     Single(rates,monitor.Rate>1?monitor.Rate+" Гц · доступен один режим":"Режимы не определены",12).Opacity=.8;
     ActionButton(rates,"Режимы экрана Windows",()=>system("display-advanced"));
    }else{
-    trial=new RateTrial(monitor.Rate,(current,rate,save)=>demo||monitor.SetRate(current,rate,save));
+    trial=new RateTrial(monitor.Rate,(current,rate,save)=>demo||monitor.SetRate(current,rate,save),
+     demo?null:new Func<int?>(monitor.CurrentRate));
     var buttons=Child(rates,new UniformGrid{Columns=3});
     var help=Label(rates,"Если не подтвердить выбор за 15 секунд, вернётся прежняя частота.",12);help.Opacity=.78;
     var actions=Child(rates,new UniformGrid{Columns=2,Visibility=Visibility.Collapsed});
@@ -96,16 +118,22 @@ internal sealed partial class Aura {
      actions.Visibility=V(trial.Active);buttons.IsEnabled=!trial.Active;
      foreach(Button b in buttons.Children)b.Background=Paint(trial.Selected==(int)b.Tag?Accent:"#FFFFFF",trial.Selected==(int)b.Tag?.32:.07);
     };
+    var fallback=ActionButton(rates,"Открыть параметры",()=>system("display-advanced"));
+    fallback.Visibility=Visibility.Collapsed;
+    Action failed=()=>{
+     update();buttons.IsEnabled=false;
+     help.Text=trial.Active?"Не удалось вернуть прежнюю частоту. Проверь режим в Windows.":"Проверь частоту в параметрах Windows";
+     fallback.Visibility=Visibility.Visible;
+    };
     Action<bool> finish=confirm=>{
      timer.Stop();
      bool ok=confirm?trial.Confirm():trial.Cancel();
      if(!closed){
       update();
-      if(ok)help.Text=confirm?"Частота сохранена":"Изменение отменено";
-      else{
-       help.Text="Проверь частоту в параметрах Windows";buttons.IsEnabled=false;
-       ActionButton(rates,"Открыть параметры",()=>system("display-advanced"));
-      }
+      if(ok){
+       help.Text=confirm?"Частота сохранена":"Изменение отменено";
+       fallback.Visibility=Visibility.Collapsed;
+      }else failed();
      }
     };
     timer.Tick+=delegate{
@@ -117,7 +145,7 @@ internal sealed partial class Aura {
      var choose=ActionButton(buttons,hz+" Гц",()=>{
       if(closed||trial.Active||hz==trial.Original)return;
       if(!trial.Try(hz)){
-       if(!closed)help.Text="Windows не приняла этот режим.";
+       if(!closed){if(trial.Active)failed();else help.Text="Windows не приняла этот режим.";}
        return;
       }
       if(closed){trial.Cancel();return;}
@@ -134,10 +162,9 @@ internal sealed partial class Aura {
   if(demo)render(new QuickDisplay{Title="Экран 1",Brightness=61,Rate=60,Rates=new[]{60,120,144}});
   else{
    var window=new WindowInteropHelper(Window.GetWindow(target)).Handle;
-   var handle=QuickDisplay.MonitorFromWindow(window,0);
    var device=System.Windows.Forms.Screen.FromHandle(window).DeviceName;
    Action probe=async ()=>{
-    try{render(await Task.Run(()=>QuickDisplay.Probe(device,handle)));}
+    try{render(await Task.Run(()=>QuickDisplay.Probe(device,window)));}
     catch(Exception ex){
      Log(ex);
      if(!closed&&card==host){
@@ -150,7 +177,7 @@ internal sealed partial class Aura {
   }
   return ()=>{
    closed=true;timer.Stop();
-   if(trial!=null)trial.Cancel();
+   if(trial!=null&&!trial.Cancel())Log(new InvalidOperationException("Не удалось вернуть частоту экрана "+trial.Original+" Гц."));
   };
  }
 }

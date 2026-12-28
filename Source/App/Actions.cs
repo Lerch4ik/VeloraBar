@@ -144,8 +144,8 @@ internal sealed partial class Aura {
   };
   shortcut(tiles,"\uE767","Звук","Микшер и вход",next(()=>Sound(target)));
   shortcut(tiles,"\uE701","Сеть","Wi-Fi и Ethernet",next(()=>Network(target)));
-  shortcut(tiles,"\uE702","Bluetooth","Устройства",()=>Open("ms-settings:bluetooth"));
-  shortcut(tiles,"\uE706","Экран","Яркость и цвет",()=>Open("ms-settings:display"));
+  shortcut(tiles,"\uE702","Bluetooth","Устройства",next(()=>QuickControls(target,QuickPage.Bluetooth)));
+  shortcut(tiles,"\uE706","Экран","Яркость и частота",next(()=>QuickControls(target,QuickPage.Display)));
   Child(body,new Border{Height=1,Margin=new Thickness(6,10,6,10),Background=Paint("#22FFFFFF")});
   shortcut(body,"\uE70F","Редактор панели",null,next(()=>Settings(0,bar)));
   shortcut(body,"\uE9D9","Диспетчер задач",null,()=>Open("taskmgr.exe"));
@@ -204,10 +204,10 @@ internal sealed partial class Aura {
     var menu=new ContextMenu();
     Menu(menu,"Микшер звука",()=>a.Sound(quick),"\uE767");
     Menu(menu,"Сеть и интернет",()=>a.Network(quick),"\uE701");
-    Menu(menu,"Bluetooth",()=>Open("ms-settings:bluetooth"),"\uE702");
-    Menu(menu,"Режим в самолёте",()=>Open("ms-settings:network-airplanemode"),"\uE709");
+    Menu(menu,"Bluetooth",()=>a.QuickControls(quick,QuickPage.Bluetooth),"\uE702");
+    Menu(menu,"Экран",()=>a.QuickControls(quick,QuickPage.Display),"\uE706");
+    Menu(menu,"Заряд устройств",()=>a.BatteryCard(quick),"\uE83F");
     if(a.devices.ContainsKey("computer")){
-     Menu(menu,"Заряд устройств",()=>a.BatteryCard(quick),"\uE83F");
      string[] modes={"Экономия энергии","Сбалансированный","Макс. производительность"};
      int current=AuraSystemBattery.PowerMode();
      for(int i=0;i<modes.Length;i++){
@@ -217,7 +217,6 @@ internal sealed partial class Aura {
       },current==i?"\uE73E":null);
      }
     }
-    Menu(menu,"Питание и энергосбережение",()=>Open("ms-settings:powersleep"),"\uE7E8");
     ShowMenu(menu,quick);
    };
    Click("Devices",()=>a.BatteryCard(E("Devices")));Click("Weather",()=>a.Forecast(E("Weather")));

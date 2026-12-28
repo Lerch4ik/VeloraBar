@@ -12,10 +12,11 @@ public class AuraNative {
  }
  [StructLayout(LayoutKind.Sequential)] struct InputTime { public uint Size,Time; }
  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputTime time);
- public static string Scene(){
+ public static string Scene(bool detectBrowser){
   IntPtr window=GetForegroundWindow();
   var name=new StringBuilder(128);GetClassName(window,name,128);
   if(name.ToString()=="WorkerW" || name.ToString()=="Progman")return "Desktop";
+  if(!detectBrowser)return "";
   switch(System.IO.Path.GetFileNameWithoutExtension(ProcessFile(ProcessId(window))).ToLowerInvariant()){
    case "chrome":case "msedge":case "browser":case "brave":case "opera":case "firefox":case "vivaldi":return "Browser";
   }

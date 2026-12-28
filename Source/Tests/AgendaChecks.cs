@@ -72,7 +72,9 @@ internal sealed partial class Aura {
    check(agenda.Items.Single().Title=="Встреча с командой дизайна","правка события");
    if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
     var image=new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth*2),(int)Math.Ceiling(host.ActualHeight*2),192,192,PixelFormats.Pbgra32);
-    image.Render((FrameworkElement)host.Content);
+    var backdrop=new DrawingVisual();
+    using(var drawing=backdrop.RenderOpen())drawing.DrawRoundedRectangle(host.Background,null,new Rect(0,0,host.ActualWidth,host.ActualHeight),12,12);
+    image.Render(backdrop);image.Render((FrameworkElement)host.Content);
     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
     using(var output=File.Create(Path.Combine(Dir,"agenda.png")))png.Save(output);
    }

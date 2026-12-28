@@ -25,19 +25,30 @@ public static class AuraIconMotion {
             state.Queued=false;
             if(!row.IsLoaded){state.Slots.Clear();return;}
             var next=new Dictionary<string,double>();
+            // Measure in panel coordinates. Adding a tile at the end also moves
+            // the start of a centered row. Do not animate a user's scroll.
+            var window=Window.GetWindow(row);
+            var view=window==null?null:window.FindName("AppScroll") as ScrollViewer;
+            double origin=window==null?0:row.TranslatePoint(new Point(),window).X+(view==null?0:view.HorizontalOffset);
+            bool animate=enabled&&state.Motion&&row.IsVisible&&state.Slots.Count!=0;
             foreach(FrameworkElement child in row.Children){
                 string id=child.Resources["MotionKey"] as string;
                 if(String.IsNullOrEmpty(id))continue;
                 var translate=child.RenderTransform as TranslateTransform;
                 if(translate==null&&child.RenderTransform!=Transform.Identity)continue;
                 double offset=translate==null?0:translate.X;
-                double x=child.TranslatePoint(new Point(),row).X-offset,old;
+                double x=origin+child.TranslatePoint(new Point(),row).X-offset,old;
                 next[id]=x;
-                if(!state.Motion||!enabled){
+                if(!animate){
                     if(translate!=null)child.RenderTransform=Transform.Identity;
+                    if(child.HasAnimatedProperties)child.BeginAnimation(UIElement.OpacityProperty,null);
                     continue;
                 }
-                if(!state.Slots.TryGetValue(id,out old)||Math.Abs(x-old)<1)continue;
+                if(!state.Slots.TryGetValue(id,out old)){
+                    child.BeginAnimation(UIElement.OpacityProperty,Transition(.05,child.Opacity,170));
+                    continue;
+                }
+                if(Math.Abs(x-old)<1)continue;
                 // Continue from the visible position, never store the animated offset as layout.
                 double delta=Math.Max(-120,Math.Min(120,old+offset-x));
                 translate=new TranslateTransform();
@@ -47,6 +58,34 @@ public static class AuraIconMotion {
             }
             state.Slots=next;
         }));
+    }
+    static DoubleAnimation Transition(double from,double to,int ms){
+        return new DoubleAnimation(from,to,TimeSpan.FromMilliseconds(ms)){EasingFunction=ease,FillBehavior=FillBehavior.Stop};
+    }
+    public static void LeaveTile(Button button,Canvas layer,bool motion){
+        var icon=button.Content as Image;
+        if(!enabled||!motion||!button.IsVisible||icon==null||icon.Source==null||layer.Children.Count>=10||icon.ActualWidth<=1)return;
+        var point=icon.TranslatePoint(new Point(),layer);
+        var shrink=new ScaleTransform();
+        var copy=new Image{Source=icon.Source,Width=icon.ActualWidth,Height=icon.ActualHeight,
+                           RenderTransformOrigin=new Point(.5,.5),RenderTransform=shrink};
+        layer.Children.Add(copy);Canvas.SetLeft(copy,point.X);Canvas.SetTop(copy,point.Y);
+        var fade=Transition(button.Opacity,0,120);
+        fade.Completed+=delegate{layer.Children.Remove(copy);};
+        copy.BeginAnimation(UIElement.OpacityProperty,fade);
+        shrink.BeginAnimation(ScaleTransform.ScaleXProperty,Transition(1,.62,120));
+        shrink.BeginAnimation(ScaleTransform.ScaleYProperty,Transition(1,.62,120));
+    }
+    public static void Marker(FrameworkElement bar,double left,bool motion){
+        double last=Canvas.GetLeft(bar);
+        Canvas.SetLeft(bar,left);
+        if(!enabled||!motion||Double.IsNaN(last)){bar.RenderTransform=Transform.Identity;return;}
+        if(Math.Abs(left-last)<.5)return;
+        var old=bar.RenderTransform as TranslateTransform;
+        var move=new TranslateTransform();
+        double shift=last+(old==null?0:old.X)-left;
+        bar.RenderTransform=move;
+        move.BeginAnimation(TranslateTransform.XProperty,Transition(Math.Max(-60,Math.Min(60,shift)),0,85));
     }
     static CubicEase MakeEase(){
         var e=new CubicEase{EasingMode=EasingMode.EaseOut};e.Freeze();return e;

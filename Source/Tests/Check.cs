@@ -316,6 +316,7 @@ internal sealed partial class Aura {
   host.CheckAgenda(panel);
   host.CheckControlCenter(panel);
   host.CheckProfiles();
+  host.CheckSmartFolders();
   host.CheckBatteryConnections(panel);
   host.CheckBatteryHistory(panel);
   host.CheckTileStyles(panel);

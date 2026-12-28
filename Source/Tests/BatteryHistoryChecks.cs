@@ -49,7 +49,9 @@ internal sealed partial class Aura {
    click("Наушники");
    if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
     var image=new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth),(int)Math.Ceiling(host.ActualHeight),96,96,PixelFormats.Pbgra32);
-    image.Render((FrameworkElement)host.Content);
+    var back=new DrawingVisual();
+    using(var dc=back.RenderOpen())dc.DrawRectangle(host.Background,null,new Rect(0,0,host.ActualWidth,host.ActualHeight));
+    image.Render(back);image.Render((FrameworkElement)host.Content);
     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
     using(var output=File.Create(Path.Combine(Dir,"battery.png")))png.Save(output);
    }
