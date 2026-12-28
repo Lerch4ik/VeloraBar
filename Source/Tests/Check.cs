@@ -206,6 +206,7 @@ internal sealed partial class Aura {
   CloseCard();
   if(!launcher.IsVisible)throw new InvalidDataException("Пуск закрыт миниатюрой");
   CloseLauncher();
+  if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1")CheckStartOpening(bar,icon);
   CheckFlyouts(tile);
   devices.Clear();
   lastScan=DateTime.UtcNow;

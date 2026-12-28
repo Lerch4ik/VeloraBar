@@ -883,7 +883,7 @@ internal sealed partial class Aura {
    if(launcher==w&&!w.IsActive&&!repairing)CloseLauncher();
   },true);};
   if(!checking){IndexLaunch();SyncWindowsStart();}
-  else{
+  else if(!measuringStart){
    folders.Clear();folders.Add("Проверка");
    saved.Clear();order.Clear();
    for(int i=0;i<12;i++)saved.Add(new Entry{path=@"C:\AuraTest"+i+".lnk",title="Тест "+i,folder="Проверка"});
@@ -911,7 +911,7 @@ internal sealed partial class Aura {
   if(launcher!=w)return;
   if(smooth)FadeLauncher(shell);
   w.Opacity=1;
-  if(checking){
+  if(checking&&!measuringStart){
    w.UpdateLayout();
    var probe=tiles[0].Key;
    probe.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
