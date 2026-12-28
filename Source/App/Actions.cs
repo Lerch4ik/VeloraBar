@@ -189,6 +189,7 @@ internal sealed partial class Aura {
    Menu(menu,a.demo?"Завершить проверку":"Вернуть панель Windows",()=>{if(!a.demo)Startup=false;a.Quit();},"\uE7E2");
    return menu;
   }
+  ToolTip powerTip;
   void Wire(){
    WireInsertion();
    Click("Settings",()=>a.OpenSettings(this));Click("Stats",()=>a.Stats(E("Stats")));
@@ -209,21 +210,28 @@ internal sealed partial class Aura {
     Menu(menu,"Заряд устройств",()=>a.BatteryCard(quick),"\uE83F");
     if(a.devices.ContainsKey("computer")){
      string[] modes={"Экономия энергии","Сбалансированный","Макс. производительность"};
-     int current=a.demo?1:LaptopPower.Current(AuraSystemBattery.Plugged()).Selected;
+     var choices=new MenuItem[modes.Length];
      for(int i=0;i<modes.Length;i++){
       int mode=i;
       Menu(menu,modes[i],async ()=>{
        if(a.demo||a.laptopModes.Busy)return;
        var message=await a.laptopModes.Select(mode);
        if(a.ending||closed||!quick.IsLoaded)return;
-       if(message=="")message=LaptopPower.Current(AuraSystemBattery.Plugged()).Hint;
+       if(message=="")message=(await LaptopPower.Query(AuraSystemBattery.Plugged())).Hint;
+       if(a.ending||closed||!quick.IsLoaded)return;
+       if(powerTip!=null)powerTip.IsOpen=false;
        if(message!=""){
-        var tip=new ToolTip{Content=message,PlacementTarget=quick,StaysOpen=true,IsOpen=true};
-        a.Defer("Режим питания "+key,3500,()=>tip.IsOpen=false,true);
+        powerTip=new ToolTip{Content=message,PlacementTarget=quick,StaysOpen=true,IsOpen=true};
+        a.Defer("Режим питания "+key,3500,()=>{powerTip.IsOpen=false;powerTip=null;},true);
        }
-      },current==i?"\uE73E":null);
+      });
+      choices[i]=(MenuItem)menu.Items[menu.Items.Count-1];
      }
-     Menu(menu,"Параметры питания",()=>Open("ms-settings:powersleep"),"\uE713");
+     menu.Opened+=async delegate{
+      int current=a.demo?1:(await LaptopPower.Query(AuraSystemBattery.Plugged())).Selected;
+      if(menu.IsOpen&&current>=0)choices[current].Tag="\uE73E";
+     };
+     Menu(menu,"Параметры питания",()=>{if(!a.demo)Open("ms-settings:powersleep");},"\uE713");
     }
     ShowMenu(menu,quick);
    };

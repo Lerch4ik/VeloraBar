@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 // These are the Windows power mode GUIDs, not power plans. Never change the
@@ -31,8 +32,8 @@ internal sealed class LaptopPower {
    }
   }
  }
- internal static State Current(bool? ac){
-  return ac.HasValue?Read(ac.Value):new State{Selected=-1,Effective=-1,Error=50};
+ internal static Task<State> Query(bool? ac){
+  return Task.Run(()=>ac.HasValue?Read(ac.Value):new State{Selected=-1,Effective=-1,Error=50});
  }
  internal static State Read(bool ac){
   var state=new State{Selected=-1,Effective=-1};
@@ -68,34 +69,38 @@ internal sealed class LaptopPower {
  readonly Func<bool,State> read;
  readonly Func<bool,int,bool,uint> write;
  readonly Func<int,Task> wait;
- internal bool Busy{get;private set;}
+ int changing;
+ internal bool Busy{get{return Volatile.Read(ref changing)!=0;}}
  internal LaptopPower(Func<bool?> supply,Func<bool,State> query=null,Func<bool,int,bool,uint> set=null,Func<int,Task> delay=null){
   source=supply;read=query??Read;write=set??Write;wait=delay??Task.Delay;
  }
  // A successful write acknowledges a preference. Confirm it for the same
  // source, allowing Windows time to publish the change without writing twice.
  internal async Task<string> Select(int mode){
-  if(Busy)return "Дождитесь смены режима";
   if(mode<0||mode>=modes.Length)return Failure(87);
-  Busy=true;
+  if(Interlocked.CompareExchange(ref changing,1,0)!=0)return "Дождитесь смены режима";
   try{
-   bool? ac=source();
+   var ac=source();
    if(!ac.HasValue)return "Источник питания неизвестен";
-   var before=read(ac.Value);
+   return await Task.Run(()=>Confirm(mode,ac.Value)).ConfigureAwait(false);
+  }finally{Interlocked.Exchange(ref changing,0);}
+ }
+ async Task<string> Confirm(int mode,bool ac){
+   const string changed="Питание изменилось · выберите режим заново";
+   var before=read(ac);
+   if(source()!=ac)return changed;
    if(before.Error!=0)return Failure(before.Error);
    if(before.Selected==mode)return "";
-   const string changed="Питание изменилось · выберите режим заново";
-   if(source()!=ac)return changed;
-   uint code=write(ac.Value,mode,before.Legacy);
+   uint code=write(ac,mode,before.Legacy);
    if(code!=0)return Failure(code);
    for(int attempt=0;attempt<7;attempt++){
     if(attempt!=0)await wait(150);
     if(source()!=ac)return changed;
-    var state=read(ac.Value);
+    var state=read(ac);
+    if(source()!=ac)return changed;
     if(state.Error==0&&state.Selected==mode)return "";
     if(attempt==6&&state.Error!=0)return Failure(state.Error);
    }
    return "Windows не подтвердила смену режима";
-  }finally{Busy=false;}
  }
 }

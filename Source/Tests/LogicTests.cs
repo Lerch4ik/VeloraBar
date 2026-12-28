@@ -7,6 +7,7 @@ internal static class LogicTests {
   if(!good)throw new Exception("Test failed: "+name);
  }
  public static void Run(){
+  PowerModeChecks.Run();
   var win=new WinGesture();
   foreach(int key in new[]{0x5B,0x5C}){
    Check(!win.Update(key,true,false)&&!win.Update(key,true,false)&&win.Update(key,false,false)&&!win.Update(key,false,false),"Win toggles once on release");

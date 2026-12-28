@@ -296,32 +296,39 @@ internal sealed partial class Aura {
    int remaining=0;
    rail.SizeChanged+=delegate{charge.Width=rail.ActualWidth*remaining/100d;};
    var modes=Child(power,new UniformGrid{Columns=3});
-   int selected=1;
+   int selected=demo?1:-1,revision=0;
+   bool sampling=false;
    string failure="";
    var hint=ActionButton(power,"",()=>system("powersleep"));
    hint.Margin=new Thickness(0,4,0,0);hint.Padding=new Thickness(3);
    hint.Background=Brushes.Transparent;hint.Foreground=Paint(Accent);hint.FontSize=12;
    hint.Visibility=Visibility.Collapsed;
    HintButton(hint,"Открыть параметры питания Windows");
-   refreshPower=()=>{
+   refreshPower=async ()=>{
     if(host!=card)return;
     modes.IsEnabled=!laptopModes.Busy;
-    if(laptopModes.Busy){percent.Text="Применение…";return;}
+    if(!modes.IsEnabled){percent.Text="Применение…";return;}
+    if(sampling)return;
     Device current;
     devices.TryGetValue("computer",out current);
     bool? ac;int? levelNow;string note="";
     if(demo){
      ac=current==null?(bool?)null:current.Charging;
      levelNow=current==null?(int?)null:current.Value;
-    }else{
-     ac=AuraSystemBattery.Supply(out levelNow);
-     var state=LaptopPower.Current(ac);
-     selected=state.Selected;
-     note=state.Hint;
-    }
+    }else ac=AuraSystemBattery.Supply(out levelNow);
     percent.Text=(levelNow.HasValue?levelNow+"%  ·  ":"")+(ac==true?"От сети":ac==false?"От батареи":"Питание неизвестно");
     remaining=levelNow??0;
     charge.Width=rail.ActualWidth*remaining/100d;
+    if(!demo){
+     int stamp=revision;
+     sampling=true;
+     var state=await LaptopPower.Query(ac);
+     sampling=false;
+     if(host!=card)return;
+     // A click or a cable change can invalidate a pending background read.
+     if(stamp!=revision||ac!=AuraSystemBattery.Plugged()){refreshPower();return;}
+     selected=state.Selected;note=state.Hint;
+    }
     if(failure!="")note=failure;
     hint.Content=note+"  ›";
     hint.Visibility=V(note!="");
@@ -338,6 +345,7 @@ internal sealed partial class Aura {
      if(host!=card||laptopModes.Busy)return;
      failure="";
      if(demo){selected=i;refreshPower();return;}
+     revision++;
      var change=laptopModes.Select(i);
      refreshPower();
      failure=await change;

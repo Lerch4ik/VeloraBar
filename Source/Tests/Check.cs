@@ -260,11 +260,12 @@ internal sealed partial class Aura {
     card.UpdateLayout();
    }
    if(mobile){
-    var max=Inspect<Button>(card).Single(btn=>Equals(btn.Tag,"Максимум"));
-    var normal=Inspect<Button>(card).Single(btn=>Equals(btn.Tag,"Баланс"));
-    max.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    if(max.FontWeight!=FontWeights.SemiBold||normal.FontWeight==FontWeights.SemiBold)throw new InvalidDataException("Режим питания");
-    normal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    var chips=LaptopPower.Names.Select(title=>Inspect<Button>(card).Single(btn=>Equals(btn.Tag,title))).ToArray();
+    foreach(var chip in new[]{chips[2],chips[0],chips[1]}){
+     chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     if(chips.Single(btn=>btn.FontWeight==FontWeights.SemiBold)!=chip)throw new InvalidDataException("Режим питания · "+chip.Tag);
+    }
+    Console.WriteLine("PASS: all three laptop mode buttons and desktop visibility");
    }
    quick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    if(card!=null)throw new InvalidDataException("Закрытие быстрых настроек");
