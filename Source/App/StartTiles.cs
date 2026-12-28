@@ -17,19 +17,22 @@ internal sealed partial class Aura {
   tile.Height=86;tile.Margin=new Thickness(3);tile.Padding=new Thickness(3);
   tile.HorizontalContentAlignment=HorizontalAlignment.Stretch;
   tile.Background=Paint(Accent,.055);tile.ToolTip=name+"  ·  "+members.Count;
-  var face=new StackPanel();tile.Content=face;
-  var folder=Child(face,new Grid{Width=50,Height=44,Margin=new Thickness(0,0,0,6)});
+  var face=new StackPanel{Height=78};tile.Content=face;
+  var folder=Child(face,new Grid{Width=50,Height=44,Margin=new Thickness(0,0,0,2)});
   Child(folder,new System.Windows.Shapes.Path{
    Data=Geometry.Parse("M1,14 L1,7 Q1,1 7,1 L17,1 Q19,1 21,3 L24,6 L43,6 Q49,6 49,13 L49,20 L1,20 Z"),
    Fill=Paint(Accent,.74)});
   var front=Child(folder,new Border{Margin=new Thickness(0,7,0,0),CornerRadius=new CornerRadius(8),
-   Background=new LinearGradientBrush(Color.FromArgb(110,tint.R,tint.G,tint.B),Color.FromArgb(44,tint.R,tint.G,tint.B),80),
+   Background=Paint(Surface),
    BorderBrush=Paint(Accent,.55),BorderThickness=new Thickness(1)});
+  var glass=new Border{CornerRadius=new CornerRadius(7),
+   Background=new LinearGradientBrush(Color.FromArgb(98,tint.R,tint.G,tint.B),Color.FromArgb(44,tint.R,tint.G,tint.B),80)};
+  front.Child=glass;
   if(members.Count==0){
-   front.Child=new TextBlock{Text="\uE710",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,
+   glass.Child=new TextBlock{Text="\uE710",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,
     Foreground=Paint(Accent),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
   }else{
-   var mini=new UniformGrid{Rows=2,Columns=2,Margin=new Thickness(5,1,5,1)};front.Child=mini;
+   var mini=new UniformGrid{Rows=2,Columns=2,Margin=new Thickness(5,1,5,1)};glass.Child=mini;
    foreach(var member in members.Take(4))LaunchImage(Child(mini,new Grid{Width=14,Height=14}),member);
   }
   Child(face,new TextBlock{Text=name,FontSize=12,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});

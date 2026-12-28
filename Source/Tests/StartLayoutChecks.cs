@@ -51,6 +51,9 @@ internal sealed partial class Aura {
    var folder=tiles().Single(x=>x.Value.path==null&&x.Value.title=="Новая папка");
    folder.Key.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));launcher.UpdateLayout();
    check(tiles().Count(x=>StartDocument(x.Value.path))==3&&tiles().Count==5,"файлы в папке");
+   var tops=tiles().Select(pair=>((DockPanel)pair.Key.Content).Children[0].TranslatePoint(new Point(),pair.Key).Y).ToList();
+   // Short names and wrapped captions must share the same baseline in their row.
+   check(tops.Max()-tops.Min()<1,"выравнивание значков");
    picture("start-folder");dismiss();
    Console.WriteLine("PASS: Start document picker integration, layout, folder, search, drop effects and animated hit zones");
   }finally{

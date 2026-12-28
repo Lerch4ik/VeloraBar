@@ -652,7 +652,7 @@ internal sealed partial class Aura {
   Action<Point> dropTile=point=>{
    track(point);
    if(!allowed||origin==null||!origin.IsMouseCaptured||!w.IsActive||launcher!=w){reset();return;}
-   var before=smooth?StartPositions(scroll,tiles):null;
+   var before=smooth&&C.Rule("Flow",true)?StartPositions(scroll,tiles):null;
    var previousScroll=scroll;
    if(!PlaceTile(order,saved,folders,moving,destination,side,folder)){reset();return;}
    bool top=side==0&&destination==null;
@@ -697,7 +697,9 @@ internal sealed partial class Aura {
    btn.Height=wide?54:86;btn.Padding=new Thickness(4);btn.Margin=new Thickness(3);
    btn.Background=wide?Paint("#FFFFFF",.045):Brushes.Transparent;
    btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-   var inside=new DockPanel();btn.Content=inside;
+   // Reserve two caption lines even for short names. Otherwise centering a
+   // one-line tile puts its icon half a line below its neighbours.
+   var inside=new DockPanel{Height=wide?Double.NaN:78};btn.Content=inside;
    var imageBox=Child(inside,new Grid{Height=wide?30:36,Width=wide?30:36,Margin=wide?new Thickness(9,0,11,0):new Thickness(0,3,0,7)});
    DockPanel.SetDock(imageBox,wide?Dock.Left:Dock.Top);
    LaunchImage(imageBox,entry);
