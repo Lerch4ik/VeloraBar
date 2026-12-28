@@ -17,21 +17,14 @@ public static class AuraSystemBattery {
   PowerStatus status;
   return GetSystemPowerStatus(out status)&&status.Saver<=1?(bool?)(status.Saver==1):null;
  }
- static readonly Guid[] overlays={
-  new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"),Guid.Empty,
-  new Guid("ded574b5-45a0-4f42-8737-46345c09c238")
- };
- [DllImport("powrprof.dll")] static extern uint PowerGetActualOverlayScheme(out Guid scheme);
- [DllImport("powrprof.dll")] static extern uint PowerSetActiveOverlayScheme(ref Guid scheme);
- internal static int PowerMode(){
-  try{Guid scheme;return PowerGetActualOverlayScheme(out scheme)==0?Array.IndexOf(overlays,scheme):-1;}
-  catch(EntryPointNotFoundException){return -1;}
+ internal static bool? Supply(out int? percent){
+  percent=null;PowerStatus status;
+  if(!GetSystemPowerStatus(out status))return null;
+  if(status.Percent<=100)percent=status.Percent;
+  return status.AC<=1?(bool?)(status.AC==1):null;
  }
- internal static bool SelectMode(int index){
-  if(index<0||index>=overlays.Length)return false;
-  var scheme=overlays[index];
-  try{return PowerSetActiveOverlayScheme(ref scheme)==0&&PowerMode()==index;}
-  catch(EntryPointNotFoundException){return false;}
+ internal static bool? Plugged(){
+  int? percent;return Supply(out percent);
  }
  // POWER_PLATFORM_ROLE v2. Desktops can expose the charge of a USB UPS.
  public static bool HasBattery(int role,int flags,int percent){

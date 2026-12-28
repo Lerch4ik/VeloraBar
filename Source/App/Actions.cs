@@ -209,13 +209,21 @@ internal sealed partial class Aura {
     Menu(menu,"Заряд устройств",()=>a.BatteryCard(quick),"\uE83F");
     if(a.devices.ContainsKey("computer")){
      string[] modes={"Экономия энергии","Сбалансированный","Макс. производительность"};
-     int current=AuraSystemBattery.PowerMode();
+     int current=a.demo?1:LaptopPower.Current(AuraSystemBattery.Plugged()).Selected;
      for(int i=0;i<modes.Length;i++){
       int mode=i;
-      Menu(menu,modes[i],()=>{
-       if(!a.demo&&!AuraSystemBattery.SelectMode(mode))Open("ms-settings:powersleep");
+      Menu(menu,modes[i],async ()=>{
+       if(a.demo||a.laptopModes.Busy)return;
+       var message=await a.laptopModes.Select(mode);
+       if(a.ending||closed||!quick.IsLoaded)return;
+       if(message=="")message=LaptopPower.Current(AuraSystemBattery.Plugged()).Hint;
+       if(message!=""){
+        var tip=new ToolTip{Content=message,PlacementTarget=quick,StaysOpen=true,IsOpen=true};
+        a.Defer("Режим питания "+key,3500,()=>tip.IsOpen=false,true);
+       }
       },current==i?"\uE73E":null);
      }
+     Menu(menu,"Параметры питания",()=>Open("ms-settings:powersleep"),"\uE713");
     }
     ShowMenu(menu,quick);
    };

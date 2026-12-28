@@ -71,6 +71,7 @@ internal sealed partial class Aura {
    foreach(var bar in bars)bar.UpdateNetwork();
   }catch(Exception ex){Log(ex);}
  }
+ readonly LaptopPower laptopModes=new LaptopPower(AuraSystemBattery.Plugged);
  enum QuickPage{Main,Bluetooth,Display}
  void QuickControls(FrameworkElement target,QuickPage firstPage=QuickPage.Main){
   Button back=null,reload=null,powerSwitch=null,edit=null,display=null;
@@ -96,6 +97,7 @@ internal sealed partial class Aura {
   SwitchTile selectedRadio=null;
   bool? shown=null;
   bool pending=false;
+  Action refreshPower=()=>{};
   Action syncRadio=()=>{
    if(selectedRadio==null||host!=card)return;
    bool on=selectedRadio.state==true;
@@ -130,7 +132,7 @@ internal sealed partial class Aura {
   Action leave=()=>{
    selectedRadio=null;powerSwitch.Visibility=Visibility.Collapsed;
    disposePage();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
-   display.Visibility=edit.Visibility=Visibility.Visible;
+   display.Visibility=edit.Visibility=Visibility.Visible;refreshPower();
    caption.Text="Быстрые настройки";body.Visibility=Visibility.Visible;
    if(poll!=null&&!polling)Defer("Быстрые настройки",1,poll,true);
   };
@@ -233,7 +235,7 @@ internal sealed partial class Aura {
      }
      system(tile.uri);
     }catch(Exception ex){Log(ex);system(tile.uri);}
-    finally{pending=false;page.IsEnabled=true;syncRadio();ReadNetwork();}
+    finally{pending=false;page.IsEnabled=true;syncRadio();ReadNetwork();if(host==card&&index==3)refreshPower();}
    };
   }
   for(int n=4;n<cells.Length;n++){
@@ -279,9 +281,7 @@ internal sealed partial class Aura {
    try{if(!demo)AuraAudio.Mute("master",!muted);muted=!muted;}catch{}
    readSound(false);
   };
-  Device laptop;
-  Action refreshPower=()=>{};
-  if(devices.TryGetValue("computer",out laptop)){
+  if(devices.ContainsKey("computer")){
    var tint=((SolidColorBrush)Paint(Accent)).Color;
    var box=Child(body,new Border{Margin=new Thickness(3,0,3,8),Padding=new Thickness(8,10,8,8),CornerRadius=new CornerRadius(14),
     BorderBrush=Paint(Accent,.14),BorderThickness=new Thickness(1),
@@ -297,12 +297,34 @@ internal sealed partial class Aura {
    rail.SizeChanged+=delegate{charge.Width=rail.ActualWidth*remaining/100d;};
    var modes=Child(power,new UniformGrid{Columns=3});
    int selected=1;
+   string failure="";
+   var hint=ActionButton(power,"",()=>system("powersleep"));
+   hint.Margin=new Thickness(0,4,0,0);hint.Padding=new Thickness(3);
+   hint.Background=Brushes.Transparent;hint.Foreground=Paint(Accent);hint.FontSize=12;
+   hint.Visibility=Visibility.Collapsed;
+   HintButton(hint,"Открыть параметры питания Windows");
    refreshPower=()=>{
-    if(!demo)selected=AuraSystemBattery.PowerMode();
+    if(host!=card)return;
+    modes.IsEnabled=!laptopModes.Busy;
+    if(laptopModes.Busy){percent.Text="Применение…";return;}
     Device current;
-    percent.Text=devices.TryGetValue("computer",out current)?current.Value+"%  ·  "+(current.Charging?"От сети":"От батареи"):"";
-    remaining=current==null?0:current.Value;
+    devices.TryGetValue("computer",out current);
+    bool? ac;int? levelNow;string note="";
+    if(demo){
+     ac=current==null?(bool?)null:current.Charging;
+     levelNow=current==null?(int?)null:current.Value;
+    }else{
+     ac=AuraSystemBattery.Supply(out levelNow);
+     var state=LaptopPower.Current(ac);
+     selected=state.Selected;
+     note=state.Hint;
+    }
+    percent.Text=(levelNow.HasValue?levelNow+"%  ·  ":"")+(ac==true?"От сети":ac==false?"От батареи":"Питание неизвестно");
+    remaining=levelNow??0;
     charge.Width=rail.ActualWidth*remaining/100d;
+    if(failure!="")note=failure;
+    hint.Content=note+"  ›";
+    hint.Visibility=V(note!="");
     for(int i=0;i<3;i++){
      var chip=(Button)modes.Children[i];
      chip.Background=i==selected?Paint(Accent):Paint("#FFFFFF",.055);
@@ -310,11 +332,18 @@ internal sealed partial class Aura {
      chip.FontWeight=i==selected?FontWeights.SemiBold:FontWeights.Normal;
     }
    };
-   foreach(var title in new[]{"Экономия","Баланс","Максимум"}){
+   foreach(var title in LaptopPower.Names){
     int i=modes.Children.Count;
-    var button=ActionButton(modes,title,()=>{
-     if(!demo&&!AuraSystemBattery.SelectMode(i)){system("powersleep");return;}
-     selected=i;refreshPower();
+    var button=ActionButton(modes,title,async ()=>{
+     if(host!=card||laptopModes.Busy)return;
+     failure="";
+     if(demo){selected=i;refreshPower();return;}
+     var change=laptopModes.Select(i);
+     refreshPower();
+     failure=await change;
+     if(host!=card)return;
+     refreshPower();
+     if(failure!="")Defer("Ответ режима питания",5000,()=>{failure="";refreshPower();},true);
     });
     var face=new StackPanel();
     button.Content=face;button.Tag=title;
@@ -326,6 +355,12 @@ internal sealed partial class Aura {
     HintButton(button,new[]{"Экономия энергии","Сбалансированная работа","Максимальная производительность"}[i]);
    }
    refreshPower();
+   if(!demo){
+    // Radio enumeration can take several seconds. Keep power feedback independent.
+    var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1500)};
+    timer.Tick+=delegate{if(body.IsVisible)refreshPower();};
+    host.Closed+=delegate{timer.Stop();};timer.Start();
+   }
   }
   var links=Child(body,new UniformGrid{Columns=3});
   Action<string,string,Action> link=(icon,title,open)=>{
@@ -360,7 +395,7 @@ internal sealed partial class Aura {
     bool radios=selectedRadio!=null||layoutTiles.order.Contains(0)||layoutTiles.order.Contains(1);
     if(!pending&&radios&&pass++%3==0)await LoadRadios(host,tiles);
     if(!needsPoll())return;
-    if(!pending)try{refresh();if(body.Visibility==Visibility.Visible)refreshPower();}catch(Exception ex){Log(ex);}
+    if(!pending)try{refresh();}catch(Exception ex){Log(ex);}
     if(body.Visibility==Visibility.Visible&&!slider.IsMouseCaptureWithin)readSound(false);
    }finally{
     polling=false;

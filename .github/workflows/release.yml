@@ -1,11 +1,25 @@
 name: Release
 on:
   push:
-    branches: ['release/v1.2.3']
+    branches: ['release/v1.2.4']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  power-modes:
+    if: github.event_name == 'push'
+    strategy:
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check Windows power mode API
+        shell: pwsh
+        env:
+          VELORA_PACKAGE_RUNNER: ${{ runner.environment }}
+        run: .\Tools\CheckPowerModes.ps1
   release:
     runs-on: windows-2022
     timeout-minutes: 8
