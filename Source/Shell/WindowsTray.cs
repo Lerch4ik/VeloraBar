@@ -385,6 +385,10 @@ internal sealed partial class Aura {
    var direct=new TrayAttempt();var host=new TrayAttempt();var focus=new TrayAttempt();var retry=new TrayAttempt();
    uint pid=AuraShell.WindowOwner(bar);
    var preferred=Replacing&&pid!=0&&pid==routePid&&bar==routeBar?lastRoute:TrayRoute.Direct;
+   // Once the button is known, ask the live host first. Win+B is only
+   // needed if Explorer rebuilt its tree and the ID can no longer be found.
+   var proof=confirmedTray;
+   if(preferred==TrayRoute.Focus&&proof!=null&&proof.Valid(bar,pid,Environment.TickCount))preferred=TrayRoute.Host;
    var used=TrayRoute.Direct;
    trayStatus="запрос к Проводнику";
    if(!valid())return;

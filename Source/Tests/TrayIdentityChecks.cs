@@ -72,10 +72,21 @@ internal sealed partial class Aura {
      if(attempt.normal!=2||attempt.anchors!=0||attempt.before!=2||attempt.marked!=1||
         button==null||button.Current.HelpText!="Отобразить скрытые значки, кнопка")
       throw new InvalidDataException("Проверка UIA · "+attempt.normal+" / "+attempt.marked+" / "+attempt.match);
-    }finally{dispatcher.BeginInvoke(new Action(()=>frame.Continue=false));}
+     var proof=new TrayProof(handle,Pid,button.GetRuntimeId(),button.Current.Name,Environment.TickCount);
+     dispatcher.Invoke(new Action(()=>AutomationProperties.SetHelpText(pair.Children[1],"")));
+     var anonymous=new TrayAttempt();
+     if(FindTrayButton(container,Pid,CancellationToken.None,anonymous,handle)!=null||
+        anonymous.normal!=2||anonymous.marked!=0||anonymous.anchors!=0||anonymous.before!=2)
+      throw new InvalidDataException("Проверка UIA · выбрана неподтверждённая кнопка");
+     confirmedTray=proof;
+     var again=new TrayAttempt();
+     var found=FindTrayButton(container,Pid,CancellationToken.None,again,handle);
+     if(found==null||!Automation.Compare(button,found)||again.marked!=0)
+      throw new InvalidDataException("Проверка UIA · изменилась кнопка после исчезновения подсказки");
+    }finally{confirmedTray=null;dispatcher.BeginInvoke(new Action(()=>frame.Continue=false));}
    });
    Dispatcher.PushFrame(frame);worker.GetAwaiter().GetResult();
-   Console.WriteLine("PASS: WPF automation selects a single anonymous tray chevron by HelpText without invoking either button");
+   Console.WriteLine("PASS: WPF automation selects by HelpText, refuses ambiguity and recovers the verified tray button after the hint disappears");
   }finally{window.Close();}
  }
 }
