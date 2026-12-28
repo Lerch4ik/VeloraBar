@@ -157,24 +157,11 @@ internal sealed partial class Aura {
   return list;
  }
  void Calendar(FrameworkElement target){
-  var l=Card(target,"Календарь",332);if(l==null)return;
-  var date=DateTime.Today;var selected=date;var month=new DateTime(date.Year,date.Month,1);
-  Action draw=null;draw=()=>{
-   l.Children.Clear();var row=Child(l,new DockPanel());
-   var left=ActionButton(row,"‹",()=>{month=month.AddMonths(-1);draw();});DockPanel.SetDock(left,Dock.Left);
-   var right=ActionButton(row,"›",()=>{month=month.AddMonths(1);draw();});DockPanel.SetDock(right,Dock.Right);
-   Label(row,month.ToString("MMMM yyyy",CultureInfo.GetCultureInfo("ru-RU")),16,true).TextAlignment=TextAlignment.Center;
-   var grid=Child(l,new UniformGrid{Columns=7});
-   foreach(var day in "Пн Вт Ср Чт Пт Сб Вс".Split(' '))Label(grid,day,12).TextAlignment=TextAlignment.Center;
-   var start=month.AddDays(-((int)month.DayOfWeek+6)%7);
-   for(int i=0;i<42;i++){
-    var d=start.AddDays(i);var btn=ActionButton(grid,d.Day.ToString(),()=>{selected=d;draw();});
-    btn.Padding=new Thickness(0);btn.ToolTip=d.ToLongDateString();btn.Opacity=d.Month==month.Month?1:.35;
-    btn.Background=d==selected?Paint(Accent,.45):d==date?Paint(Accent,.17):Brushes.Transparent;
-   }
-   Label(l,selected.ToString("dddd, d MMMM yyyy",CultureInfo.GetCultureInfo("ru-RU"))).TextAlignment=TextAlignment.Center;
-   ActionButton(l,"Сегодня",()=>{selected=date;month=new DateTime(date.Year,date.Month,1);draw();});
-  };draw();
+  var box=Card(target,"Календарь",414,null,header=>{
+   var close=Mini(header,"\uE8BB","Закрыть",CloseCard);close.Width=28;DockPanel.SetDock(close,Dock.Right);
+   Label(header,"Календарь и часы",17,true);
+  });
+  if(box!=null)new AgendaPanel(this,card,box);
  }
  void Network(FrameworkElement target){
   var l=Card(target,"Подключение");if(l==null)return;

@@ -1,0 +1,97 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+internal sealed partial class Aura {
+ void CheckAgenda(Bar panel){
+  Action<bool,string> check=(ok,message)=>{if(!ok)throw new InvalidDataException("Календарь · "+message);};
+  TimeSpan time;
+  check(ParseAgendaTime("7:05",false,out time)&&time==TimeSpan.FromMinutes(425)&&
+   ParseAgendaTime("01:30",true,out time)&&time==TimeSpan.FromSeconds(90)&&
+   ParseAgendaTime("23:59:59",true,out time)&&time==TimeSpan.FromSeconds(86399)&&
+   !ParseAgendaTime("24:00",false,out time)&&!ParseAgendaTime("00:00",true,out time)&&
+   !ParseAgendaTime("01:67",true,out time),"разбор времени");
+  var local=new DateTime(2026,1,7,10,30,0,DateTimeKind.Local);
+  var now=local.ToUniversalTime();
+  var state=new AgendaState{Duration=75};
+  state.Resume(now);state.Pause(now.AddSeconds(12));
+  check(state.Left(now.AddDays(1))==TimeSpan.FromSeconds(63).Ticks&&state.NextUtc()==DateTime.MaxValue,"пауза таймера");
+  state.Resume(now.AddMinutes(2));
+  check(state.Collect(now.AddSeconds(182),false).Count==0&&state.Collect(now.AddSeconds(183),false).Single().Title=="Время вышло"&&
+   state.Collect(now.AddSeconds(184),false).Count==0,"окончание таймера один раз");
+  var recurring=new AgendaItem{Title="Каждый день",Alarm=true,Daily=true,LocalTicks=local.Ticks};
+  state.Items.Add(recurring);
+  state.Items.Add(new AgendaItem{Title="Встреча",LocalTicks=local.AddMinutes(15).Ticks,Lead=15});
+  state.Items.Add(new AgendaItem{Title="План",LocalTicks=local.Ticks,Lead=-1});
+  state.Items.Add(new AgendaItem{Title="Разовый",LocalTicks=local.Ticks,Alarm=true});
+  check(state.NextUtc()==now&&state.Collect(now.AddSeconds(-1),false).Count==0,"напоминание заранее");
+  var entries=state.Collect(now,true);
+  check(entries.Count==3&&entries.All(x=>x.Missed)&&state.Items.Count==3&&state.Collect(now,false).Count==0,
+   "тишина, событие без сигнала и разовый будильник");
+  check(state.Collect(now.AddDays(7).AddHours(1),false).Single().Missed&&recurring.Local==local.AddDays(8)&&
+   state.NextUtc()==recurring.DueUtc,"возобновление после долгого сна");
+  state.Silent=true;state.Resume(now);
+  var file=Path.Combine(Path.GetTempPath(),"velora-agenda-"+Guid.NewGuid().ToString("N")+".json");
+  try{
+   state.Write(file);
+   var loaded=AgendaState.Read(file);
+   check(loaded.Items.Count==3&&loaded.History.Count==5&&loaded.Items.Single(x=>x.Alarm).Local==local.AddDays(8)&&
+    loaded.Silent&&loaded.TimerEnd==state.TimerEnd,"восстановление событий, сигналов и истории");
+   for(int i=0;i<100;i++)loaded.Record("Напоминание",i.ToString(),now,false);
+   check(loaded.History.Count==AgendaState.Limit&&loaded.History.First().Detail=="99","ограничение истории");
+   loaded.ClearHistory();loaded.Write(file);
+   check(AgendaState.Read(file+".bak").History.Count==0,"очистка истории в резервной копии");
+  }finally{foreach(string suffix in new[]{"",".new",".bak"})if(File.Exists(file+suffix))File.Delete(file+suffix);}
+  var original=agenda;
+  try{
+   agenda=new AgendaState();
+   var device=new Device{Key="demo",Name="Наушники",Value=12};
+   var update=new Version("1.2.0");
+   RememberNotices(new[]{device},update,true,DateTime.UtcNow);
+   RememberNotices(new[]{device},update,false,DateTime.UtcNow);
+   check(agenda.History.Count==2&&agenda.History.All(x=>x.Missed),"пропущенные уведомления без повторов");
+   Calendar(panel.Btn("CalendarButton"));var host=card;
+   host.Show();host.UpdateLayout();
+   Action<string> click=name=>{
+    var button=Inspect<Button>(host).SingleOrDefault(x=>Equals(x.Content,name)||AutomationProperties.GetName(x)==name);
+    check(button!=null&&button.IsEnabled,"кнопка "+name);
+    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));host.UpdateLayout();
+   };
+   Func<string,TextBox> field=name=>Inspect<TextBox>(host).Single(x=>AutomationProperties.GetName(x)==name);
+   click("Следующий месяц");click("Сегодня");click("+  Событие");
+   field("Название").Text="Встреча с командой";field("Время").Text="25:00";click("Нет");click("Сохранить");
+   check(agenda.Items.Count==0,"ошибка ввода");
+   field("Время").Text="15:30";click("Сохранить");
+   check(agenda.Items.Count==1&&agenda.Items[0].Lead==-1,"добавление события");
+   click("Изменить · Встреча с командой");field("Название").Text="Встреча с командой дизайна";click("Сохранить");
+   check(agenda.Items.Single().Title=="Встреча с командой дизайна","правка события");
+   if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
+    var image=new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth*2),(int)Math.Ceiling(host.ActualHeight*2),192,192,PixelFormats.Pbgra32);
+    image.Render((FrameworkElement)host.Content);
+    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
+    using(var output=File.Create(Path.Combine(Dir,"agenda.png")))png.Save(output);
+   }
+   click("Удалить · Встреча с командой дизайна");click("Будильник");click("+  Будильник");
+   Inspect<CheckBox>(host).Single().IsChecked=true;
+   click("Сохранить");check(agenda.Items.Single().Daily,"ежедневный сигнал");
+   click("Таймер");click("15 мин");click("Запустить");click("Пауза");
+   check(agenda.Duration==900&&agenda.TimerPaused>0,"таймер в интерфейсе");
+   click("Продолжить");click("Сбросить");click("Секундомер");click("Старт");click("Круг");click("Пауза");
+   check(watchLaps.Count==1&&!elapsedWatch.IsRunning,"круг секундомера");
+   click("Сбросить");click("История");
+   var quiet=Inspect<CheckBox>(host).Single();quiet.IsChecked=true;
+   quiet.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));host.UpdateLayout();
+   click("Очистить");check(agenda.History.Count==2,"подтверждение очистки");
+   click("Подтвердить");check(agenda.History.Count==0&&agenda.Silent,"тихий режим и очистка");
+  }finally{
+   CloseCard();elapsedWatch.Reset();watchLaps.Clear();notedUpdate=null;notedBattery.Clear();agenda=original;
+  }
+  check(agendaRefresh==null,"закрытие календаря");
+  Console.WriteLine("PASS: calendar editing, alarms, timer, stopwatch, persistence and quiet notification history");
+ }
+}

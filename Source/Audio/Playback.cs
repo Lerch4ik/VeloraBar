@@ -34,7 +34,7 @@ internal sealed partial class Aura {
   };
   return done.Task;
  }
- bool NeedsMedia{get{return C.Rule("Info")||bars.Any(b=>!b.closed&&C.Widget(b.primary,"PlayerCapsule"));}}
+ bool NeedsMedia{get{return C.Rule("Info")||bars.Any(b=>!b.closed&&C.Widget(b.primary,"PlayerCapsule",b.key));}}
  void PreviewMedia(){
   // Changes to visibility (including the compact style) can re-enable a player
   // with no session manager. Other sliders must not reload the same track.
@@ -114,7 +114,7 @@ internal sealed partial class Aura {
    }
   }
   if(playerTime!=null){playerTime();update|=length>0;}
-  if(update&&playing)Defer("Позиция",C.On("Economy",false)?1000:330,Progress);
+  if(update&&playing)Defer("Позиция",idleSavings?2000:C.On("Economy",false)?1000:330,Progress);
  }
  static string PlayCommand(bool active,bool toggle,bool canPlay,bool canPause){
   if(toggle)return "toggle";
@@ -189,7 +189,7 @@ internal sealed partial class Aura {
  readonly double[] bands=new double[5];
  bool MeterEnabled{get{return C.On("AudioMeter",false)&&!C.On("Economy",false);}}
  void Meter(){
-  bool on=!ending&&playing&&MeterEnabled&&bars.Any(b=>b.VisiblePlayer);
+  bool on=!ending&&!idleSavings&&playing&&MeterEnabled&&bars.Any(b=>b.VisiblePlayer);
   if(!on){if(frames!=null&&frames.IsEnabled){frames.Stop();AuraAudio.StopMeter();Array.Clear(bands,0,5);}return;}
   AuraAudio.MeterApp(Profile.Get(C.studio,"App"));
   if(frames==null){
@@ -218,7 +218,10 @@ internal sealed partial class Aura {
   catch(Exception){return null;}
  }
  int PlayerVolume(int desired){
-  return AuraAudio.MediaVolume(PlayerSource(),desired);
+  return MediaLevel(PlayerSource(),desired);
+ }
+ int MediaLevel(string source,int desired){
+  return AuraAudio.MediaVolume(source,desired,(id,percent)=>RememberMixerLevel(id,percent));
  }
  // Programmatic slider refreshes must not write a rounded level back to the
  // session (a write can also unmute the newly selected application).
@@ -245,7 +248,7 @@ internal sealed partial class Aura {
  }
  Action syncPlayerVolume;
  void WatchPlayerLevel(Window host,Slider slider,Action<int> show){
-  var read=BindPlayerLevel(slider,PlayerSource,AuraAudio.MediaVolume,show);
+  var read=BindPlayerLevel(slider,PlayerSource,MediaLevel,show);
   syncPlayerVolume=read;
   read();
   // Also follow changes from Windows' mixer and audio sessions that appear
@@ -367,7 +370,7 @@ internal sealed partial class Aura {
   static readonly Geometry pauseShape=PlayShape(true),playShape=PlayShape(false);
   internal void Music(){
    bool song=a.session!=null;
-   Show("PlayerCapsule",c.PlayerVisible(primary,song));
+   Show("PlayerCapsule",c.PlayerVisible(primary,song,key));
    int mode=c.Rule("Music")&&a.playing?0:c.N("PlayerMode",0,0,2);
    var pic=Find<Image>("BarPicture");
    if(pic.Source!=a.art&&a.art!=null&&a.Effects&&SystemParameters.ClientAreaAnimation)pic.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.25,1,TimeSpan.FromMilliseconds(210)){FillBehavior=FillBehavior.Stop});

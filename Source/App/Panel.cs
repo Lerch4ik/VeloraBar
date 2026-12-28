@@ -30,8 +30,9 @@ internal sealed partial class Aura {
  static string ColorKey(string s,string fallback){return System.Text.RegularExpressions.Regex.IsMatch(s,@"^#[\da-fA-F]{6}$")?s:fallback;}
  string Accent{get{return ColorKey(Profile.Get(C.options,"AccentHex"),Profile.Get(C.data,"theme")=="Ocean"?"#70E3DF":Profile.Get(C.data,"theme")=="Rose"?"#FFACC9":"#BCACFF");}}
  string Surface{get{return ColorKey(Profile.Get(C.options,"BaseHex"),Profile.ThemeSurface(Profile.Get(C.data,"theme")));}}
+ bool idleSavings;
  bool UiMotion{get{return Profile.Flag(C.data,"motion",true)&&!C.On("Economy",false);}}
- bool Effects{get{return UiMotion&&!game;}}
+ bool Effects{get{return UiMotion&&!game&&!idleSavings;}}
  // WinEvent runs on the dispatcher. Only target Explorer taskbar windows.
  // The tray popup, Start menu and flyouts are separate top-level windows.
  readonly HashSet<IntPtr> nativeBars=new HashSet<IntPtr>();
@@ -129,7 +130,7 @@ internal sealed partial class Aura {
   if(e.Category==UserPreferenceCategory.Desktop)Post(()=>Defer("Обои",350,()=>{UpdateWall();foreach(var b in bars)b.Style();},true));
  }
  void DisplayChanged(object s,EventArgs e){Post(()=>Defer("Мониторы",200,Displays,true));}
- void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){WatchBatteries();Displays();Weather();StartMedia();}});}
+ void PowerChanged(object s,PowerModeChangedEventArgs e){Post(()=>{Defer("Заряд",700,ScanDevices,true);if(e.Mode==PowerModes.Resume){WatchBatteries();AgendaTick();Displays();Weather();StartMedia();}});}
  void Unhook(){
   ConfigureWin();
   SystemEvents.UserPreferenceChanged-=Preferences;
@@ -188,13 +189,16 @@ internal sealed partial class Aura {
  }
  string lastMinute="",scene="";
  void Idle(){
+  bool waiting=C.On("IdleSavings")&&!demo&&!checking;
+  bool resting=waiting&&!SettingsVisible&&card==null&&launcher==null&&AuraNative.IdleSeconds()>=60;
+  if(resting!=idleSavings){idleSavings=resting;Motion();Meter();Progress();}
   bool hide=!demo&&p.Rule("AutoIcons")&&AuraNative.IdleSeconds()>=60*Profile.Number(p.studio,"Idle",5,1,60);
   if(hide!=autoIcons){
    int state=AuraDesk.DesktopIconState();
    if(hide&&state==1)MarkIcons(AuraDesk.ToggleDesktopIcons());
    else if(!hide&&state>=0&&(state==1||AuraDesk.ToggleDesktopIcons()))MarkIcons(false);
   }
-  if(p.Rule("AutoIcons")||autoIcons)Defer("Ярлыки",autoIcons?600:4000,Idle,true);
+  if(waiting||p.Rule("AutoIcons")||autoIcons)Defer("Ярлыки",autoIcons?600:idleSavings?1500:5000,Idle,true);
  }
  void UpdateActive(){
   var previousActive=active;
@@ -206,7 +210,7 @@ internal sealed partial class Aura {
   }
   if(external){active=fg;activeOwner=AuraNative.ProcessId(fg);}
   var prev=scene;
-  if(external)scene=C.Rule("Desktop")||C.Rule("Browser")?AuraNative.Scene():"";
+  if(external)scene=C.Rule("Desktop")||C.Rule("Browser")||bars.Any(b=>C.Look(b.key).On("Dynamic"))?AuraNative.Scene():"";
   bool gaming=false,launcher=false,visibilityChanged=false;
   if(external&&!checking){
    switch(AuraNative.WindowClass(fg)){
@@ -225,9 +229,9 @@ internal sealed partial class Aura {
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
-   if(hide!=b.hidden){visibilityChanged=true;b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();}
+   if(hide!=b.hidden){visibilityChanged=true;b.hidden=hide;b.w.Opacity=hide?0:1;b.w.Topmost=!hide;b.w.IsHitTestVisible=!hide;if(!hide)b.Position();b.UpdateBackdrops();}
    if(active!=previousActive)b.Mark();b.Lang();
-   if(prev!=scene||C.Skin==5)b.Style();
+   if(prev!=scene||b.skin==5)b.Style();else b.DynamicChanged();
    b.Align();
   }
   if(gaming&&SettingsVisible&&!settings.IsActive&&settings.IsEnabled&&settings.OwnedWindows.Count==0)
@@ -257,9 +261,10 @@ internal sealed partial class Aura {
   int reserved;
   AuraShell.Rect rect;
   string placement;
-  int height{get{return c.BarHeight;}}
-  int skin{get{return c.Skin;}}
-  int gap{get{return skin==0||skin==3?0:c.N("BottomGap",8,0,32);}}
+  Profile.ScreenStyle look{get{return c.Look(key);}}
+  int height{get{return look.Height;}}
+  internal int skin{get{return look.Skin;}}
+  int gap{get{return skin==0||skin==3?0:look.N("BottomGap",8,0,32);}}
   double scale{get{return Math.Max(1,HwndSource.FromHwnd(h).CompositionTarget.TransformToDevice.M11);}}
   internal T Find<T>(string id)where T:class{return w.FindName(id) as T;}
   internal FrameworkElement E(string id){return Find<FrameworkElement>(id);}
@@ -275,7 +280,7 @@ internal sealed partial class Aura {
    if(primary)AuraNative.RegisterShellHookWindow(h);
    w.Closing+=(s,e)=>{if(!closed&&!a.ending){e.Cancel=true;a.Post(a.Quit);}};
    w.PreviewMouseDown+=delegate{if(!hidden)HoldPanel(420);};
-   w.MouseEnter+=delegate{Wings();};
+   w.MouseEnter+=delegate{if(a.idleSavings)a.Idle();Wings();};
    w.MouseLeave+=delegate{a.Defer("Скрытие "+key,310,()=>{
     if(closed)return;
     if(interacting&&!w.IsMouseOver&&!w.IsMouseCaptureWithin&&!OwnsFlyout()){
@@ -289,7 +294,7 @@ internal sealed partial class Aura {
    foreach(var row in new[]{E("Quick"),E("Tray"),(FrameworkElement)Find<Border>("AppRail").Child})
     row.SizeChanged+=(s,e)=>{if(!closed&&e.WidthChanged)Fit();};
    Find<ScrollViewer>("AppScroll").PreviewMouseWheel+=(s,e)=>{var scroll=(ScrollViewer)s;scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};
-   Find<ScrollViewer>("AppScroll").ScrollChanged+=(s,e)=>{bool join=e.ExtentWidth-e.ViewportWidth>1&&c.Rule("Merge",true);if(join!=merged){merged=join;Style();}};
+   Find<ScrollViewer>("AppScroll").ScrollChanged+=(s,e)=>{bool join=e.ExtentWidth-e.ViewportWidth>1&&look.Merge;if(join!=merged){merged=join;Style();}};
    Wire();
    foreach(var id in Profile.Normal.Split(',','|').Concat(new[]{"Start"}))if(id!="PlayerCapsule")AuraIconMotion.Attach(E(id));
    w.Show();AuraDesk.Place(h,d.Left,d.Top,1,1);
@@ -405,7 +410,10 @@ internal sealed partial class Aura {
    double offset=gap==0?double.NaN:AuraDesk.PanelAlignment(h,Pid,scale,(int)Math.Round(20*scale),(int)Math.Ceiling(extent*scale),trim);
    double room=Math.Max(0,Math.Floor((height-extent)*scale/2)/scale);
    offset=Math.Max(-room,Math.Min(room,double.IsNaN(offset)?trim:offset));
-   E("Strip").RenderTransform=new TranslateTransform(0,offset);
+   var shift=E("Strip").RenderTransform as TranslateTransform;
+   if(shift==null||shift.Y!=offset){
+    E("Strip").RenderTransform=new TranslateTransform(0,offset);BackdropLayout(null,null);
+   }
   }
   internal IntPtr lastGame;
   internal uint lastGamePid;
@@ -478,6 +486,7 @@ internal sealed partial class Aura {
    E("RevealEdge").Height=tucked?5:Math.Max(5,gap+1);
    Show("RevealEdge",c.On("AutoHide",false));
    foreach(string id in new[]{"QuickWrap","TrayWrap"})E(id).Opacity=rest&&c.Rule("Minimal")?0:1;
+   UpdateBackdrops();
   }
   internal bool Separate{get{return Profile.SeparateBlocks(skin,merged,skin==5&&AuraDesk.Maximized(a.active)&&AuraShell.SameScreen(h,a.active));}}
   readonly PanelFinish finish=new PanelFinish();
@@ -496,24 +505,33 @@ internal sealed partial class Aura {
    var shell=Find<Border>("Shell");
    var baseColor=((SolidColorBrush)Paint(bg)).Color;
    var accent=sample==null?((SolidColorBrush)Paint(a.Accent)).Color:Color.FromRgb(sample.color.R,sample.color.G,sample.color.B);
+   int state=CurrentBackdropScene();
+   bool fade=state!=lastBackdropScene&&a.Effects&&!a.checking&&SystemParameters.ClientAreaAnimation;
+   lastBackdropScene=state;
+   if(skin==2){
+    double sat=look.N("Saturation",100,0,180)/100d;
+    baseColor=PanelFinish.Saturate(baseColor,sat);accent=PanelFinish.Saturate(accent,sat);
+   }
+   if(state!=0)baseColor=PanelFinish.Mix(baseColor,state==1?accent:Colors.Black,state==1?.17:.19);
    finish.Select(skin,baseColor,accent);
    // Keep the gaps hit-testable without adding a visible full-width background.
    if(floating){
     shell.Background=Paint(bg,1d/255);shell.BorderThickness=new Thickness(0);
-   }else finish.Apply(shell,Math.Max(1d/255,c.Density(key,"Shell",a.scene,bright)),true);
+   }else finish.Apply(shell,Math.Max(1d/255,FillDensity("Shell",bright)),true,fade);
    Grid.SetRowSpan(shell,floating?1:2);
    Find<RowDefinition>("BottomSpace").Height=new GridLength(gap);
    E("Strip").Opacity=c.Rule("Night")&&Profile.IsNight(DateTime.Now.Hour)?.8:1;
    foreach(string id in new[]{"Quick","Center","Tray"}){
     string prefix=key+":"+id+":";
     var plate=Find<Border>(id+"Plate");plate.Visibility=V(floating);
-    double amount=c.Density(key,id,a.scene,bright);
+    double amount=FillDensity(id,bright);
     plate.VerticalAlignment=VerticalAlignment.Center;
-    plate.Height=Profile.Number(c.studio,prefix+"height",c.BlockHeight,46,height);
-    plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",c.BlockRadius,0,32));
-    finish.Apply(plate,amount,false);
+    plate.Height=Profile.Number(c.studio,prefix+"height",look.BlockHeight,46,height);
+    plate.CornerRadius=new CornerRadius(Profile.Number(c.studio,prefix+"radius",look.Radius,0,32));
+    finish.Apply(plate,amount,false,fade);
     if(a.editing){plate.BorderThickness=new Thickness(1);plate.BorderBrush=Paint(a.Accent);}
    }
+   UpdateBackdrops();
   }
   internal void Style(){
    if(closed)return;
@@ -521,7 +539,7 @@ internal sealed partial class Aura {
    if(w.Resources["Accent"]!=accent){w.Resources["Accent"]=accent;w.Resources["Tint"]=Paint(a.Accent,.22);}
    if(w.Resources["Surface"]!=surface)w.Resources["Surface"]=surface;
    var scroll=Find<ScrollViewer>("AppScroll");
-   merged=c.Rule("Merge",true)&&scroll.ExtentWidth-scroll.ViewportWidth>1;
+   merged=look.Merge&&scroll.ExtentWidth-scroll.ViewportWidth>1;
    PaintBackground();
    if(a.page==0&&a.settings!=null&&a.displayList!=null&&a.screen==key&&a.separateSettings!=Separate)
     a.Defer("Фон экрана",110,()=>{if(!closed&&a.page==0&&a.settings!=null&&a.screen==key&&a.separateSettings!=Separate)a.RefreshPage();},true);
@@ -538,7 +556,8 @@ internal sealed partial class Aura {
    }
    E("Start").Margin=new Thickness(c.N("Gap",2,0,10),0, c.N("Gap",2,0,10),0);
    foreach(string id in Profile.Normal.Split(',','|').Concat(new[]{"Start","Apps"}))
-    Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null):c.Widget(primary,id)));
+    Show(id,!(a.windowsPanel&&Profile.SuppliedByWindows(id))&&(id=="PlayerCapsule"?c.PlayerVisible(primary,a.session!=null,key):c.Widget(primary,id,key)));
+   E("Apps").Resources["DockNeighbours"]=skin==4;
    Show("AppScroll",!a.windowsPanel||Find<Panel>("MiddleTools").Children.Cast<UIElement>().Any(x=>x.Visibility==Visibility.Visible));
    Show("Date",c.On(primary?"SeeDate":"ExtDate"));Show("DesktopSlash",AuraDesk.DesktopIconState()==0);
    Btn("Settings").Background=a.settings!=null?Paint(a.Accent,.32):Brushes.Transparent;
@@ -627,7 +646,7 @@ internal sealed partial class Aura {
   internal void Dispose(){
    if(openMenu!=null)openMenu.IsOpen=false;
    if(a.launchBar==this)a.CloseLauncher();
-   closed=true;if(a.traySource==this&&a.trayCancel!=null)a.trayCancel.Cancel();if(primary)AuraNative.DeregisterShellHookWindow(h);
+   closed=true;ClearBackdrops();if(a.traySource==this&&a.trayCancel!=null)a.trayCancel.Cancel();if(primary)AuraNative.DeregisterShellHookWindow(h);
    ReleaseArea();
    if(a.armed&&!primary&&!a.windowsPanel)AuraShell.Secondary(h,false);
    w.Close();

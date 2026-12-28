@@ -31,10 +31,38 @@ internal sealed class Profile {
  internal bool Rule(string key,bool def=false){return Flag(studio,key,def);}
  internal int N(string key,int def,int min,int max){return Number(options,key,def,min,max);}
  internal int Skin{get{return N("Skin",1,0,5);}}
- internal string HeightKey{get{return Skin==3?"CompactHeight":"BarHeight";}}
- internal int BarHeight{get{return N(HeightKey,Skin==3?48:64,48,76);}}
- internal int BlockHeight{get{return Math.Max(46,BarHeight-6);}}
- internal int BlockRadius{get{return N("PanelRadius",Skin==4?32:17,0,32);}}
+ // Compact and full heights are independent. Linked displays continue to
+ // resolve the main values until a local style is enabled.
+ internal struct ScreenStyle {
+  readonly Profile profile;
+  internal readonly Map Values;
+  internal readonly string Prefix;
+  internal ScreenStyle(Profile p,string screen){
+   profile=p;
+   bool local=screen!="main"&&p.Rule(screen+":independent");
+   Prefix=local?screen+":look:":"";
+   Values=local?p.studio:p.options;
+  }
+  internal int N(string key,int def,int min,int max){return Number(Values,Prefix+key,def,min,max);}
+  internal bool On(string key){return Flag(Values,Prefix+key,false);}
+  internal int Skin{get{return N("Skin",1,0,5);}}
+  internal string HeightKey{get{return Prefix+(Skin==3?"CompactHeight":"BarHeight");}}
+  internal int Height{get{return Number(Values,HeightKey,Skin==3?48:64,48,76);}}
+  internal int BlockHeight{get{return Math.Max(46,Height-6);}}
+  internal int Radius{get{return profile.N("PanelRadius",Skin==4?32:17,0,32);}}
+  internal bool Merge{get{return profile.Rule(Prefix+"Merge",true);}}
+  internal int Material{get{return Skin==2?N("Material",0,0,2):0;}}
+ }
+ internal ScreenStyle Look(string screen){return new ScreenStyle(this,screen);}
+ internal int BarHeight{get{return Look("main").Height;}}
+ internal void InitializeScreen(string screen){
+  var look=Look(screen);
+  if(look.Prefix==""||look.Values.ContainsKey(look.Prefix+"Skin"))return;
+  look.Values[look.Prefix+"Skin"]=Skin;
+  foreach(string key in new[]{"BarHeight","CompactHeight","BottomGap","Dynamic","Material","Strength","Saturation"})
+   if(options.ContainsKey(key))look.Values[look.Prefix+key]=options[key];
+  studio[look.Prefix+"Merge"]=Rule("Merge",true);
+ }
  internal static int StyleDensity(int skin){
   switch(skin){
    case 0:return 94;
@@ -53,7 +81,7 @@ internal sealed class Profile {
   }
  }
  internal int ScreenDensity(string screen){
-  return Rule(screen+":styleOpacity")?StyleDensity(Skin):DefaultDensity;
+  return Rule(screen+":styleOpacity")||!data.ContainsKey("opacity")?StyleDensity(Look(screen).Skin):DefaultDensity;
  }
  internal void RestoreDensity(string screen){
   foreach(string id in new[]{"Shell","Quick","Center","Tray"})studio.Remove(screen+":"+id+":alpha");
@@ -82,13 +110,13 @@ internal sealed class Profile {
  internal static string WidgetKey(bool primary,string id){
   return (primary?"See":"Ext")+(id=="PlayerCapsule"?"Media":id);
  }
- internal bool WidgetDefault(bool primary,string id){
-  if(Skin==3&&(id=="Stats"||id=="Add"||id=="Recycle"||id=="PlayerCapsule"))return false;
+ internal bool WidgetDefault(bool primary,string id,string screen="main"){
+  if(Look(screen).Skin==3&&(id=="Stats"||id=="Add"||id=="Recycle"||id=="PlayerCapsule"))return false;
   return primary?id!="Add"&&id!="Stats"&&id!="Recycle":
    id=="Weather"||id=="Start"||id=="Apps"||id=="Language"||id=="CalendarButton"||id=="Devices"||id=="Settings";
  }
- internal bool Widget(bool primary,string id){
-  return (primary&&id=="Settings")||On(WidgetKey(primary,id),WidgetDefault(primary,id));
+ internal bool Widget(bool primary,string id,string screen="main"){
+  return (primary&&id=="Settings")||On(WidgetKey(primary,id),WidgetDefault(primary,id,screen));
  }
  internal static int WheelSteps(ref int remainder,int delta){
   remainder+=delta;
@@ -96,8 +124,8 @@ internal sealed class Profile {
   remainder%=120;
   return steps;
  }
- internal bool PlayerVisible(bool primary,bool song){
-  return Widget(primary,"PlayerCapsule")&&(song||!On("SmartMedia")||!Widget(primary,"Weather"));
+ internal bool PlayerVisible(bool primary,bool song,string screen="main"){
+  return Widget(primary,"PlayerCapsule",screen)&&(song||!On("SmartMedia")||!Widget(primary,"Weather",screen));
  }
  internal static string ThemeSurface(string theme){
   return theme=="Ocean"?"#10232E":theme=="Rose"?"#271C29":"#171A25";
@@ -107,9 +135,9 @@ internal sealed class Profile {
  static readonly string[] appearanceKeys={"theme","iconSize","motion","opacity","zones"};
  static bool LocalOption(string key){
   switch(key){
-   case "City":case "RecentApps":case "StartSync":case "AutoArt":
+   case "City":case "RecentApps":case "SmartFolders":case "StartSync":case "AutoArt":
    case "AuraStart":case "WinLauncher":case "LowAlerts":case "AutoUpdates":
-   case "Economy":case "WindowSnap":case "CenterTrim":case "GameMode":
+   case "IdleSavings":case "TestReleases":case "CleanVersions":case "Economy":case "WindowSnap":case "CenterTrim":case "GameMode":
    case "ExtraScreens":case "ExtHideNative":case "MirrorClock":
    case "WheelVolume":case "PlayerWheel":case "DiscordButtons":return true;
   }

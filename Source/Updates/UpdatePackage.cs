@@ -12,20 +12,42 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed class UpdatePackage {
  // Internal build IDs keep portable restart and profile migration independent of public tags.
- internal const int Build=197;
- internal const string CurrentVersion="1.1.17";
+ internal const int Build=198;
+ internal const string CurrentVersion="1.2.0";
  internal const string Repo="Lerch4ik/VeloraBar";
  const int Limit=16*1024*1024;
  internal System.Version Version;
  internal string Url,Digest;
+ internal bool Preview;
+ internal string Label{get{return Version+(Preview?" · тестовая":"");}}
+ internal static UpdatePackage SelectList(string text,bool installed,bool previous){
+  var releases=new JavaScriptSerializer().Deserialize<Map[]>(text);
+  if(releases==null)throw new InvalidDataException("Пустой ответ GitHub.");
+  UpdatePackage best=null;
+  foreach(var item in releases){
+   if(item==null||!false.Equals(item["draft"])||previous&&!false.Equals(item["prerelease"]))continue;
+   try{
+    var match=Parse(item,installed,!previous,previous);
+    if(match!=null&&(best==null||match.Version>best.Version||match.Version==best.Version&&!match.Preview))best=match;
+   }catch(InvalidDataException){/* Skip legacy tags and incomplete packages. */}
+  }
+  return best;
+ }
  internal static UpdatePackage Select(string text,bool installed=false){
   var release=new JavaScriptSerializer().Deserialize<Map>(text);
-  if(!false.Equals(release["draft"])||!false.Equals(release["prerelease"]))throw new InvalidDataException("Версия не опубликована.");
+  return Parse(release,installed,false,false);
+ }
+ static UpdatePackage Parse(Map release,bool installed,bool testing,bool previous){
+  bool preview=true.Equals(release["prerelease"]);
+  if(!false.Equals(release["draft"])||!(false.Equals(release["prerelease"])||testing&&preview))throw new InvalidDataException("Версия не опубликована.");
   var tag=(string)release["tag_name"];
-  if(tag==null||!Regex.IsMatch(tag,@"\Av(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z"))
+  var core=tag;
+  if(preview&&tag!=null)core=Regex.Replace(tag,@"-(?:alpha|beta|rc)(?:\.?[0-9]{1,6})?\z","");
+  if(core==null||!Regex.IsMatch(core,@"\Av(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z"))
    throw new InvalidDataException("Неизвестная версия VeloraBar.");
-  var number=new System.Version(tag.Substring(1));
-  if(number<=new System.Version(CurrentVersion))return null;
+  var number=new System.Version(core.Substring(1));
+  var current=new System.Version(CurrentVersion);
+  if(previous?(number>=current||number<new Version(1,1,0)):number<=current)return null;
   var file=installed?"VeloraBar-Setup.exe":"VeloraBar-Portable.zip";
   foreach(Map asset in (System.Collections.IEnumerable)release["assets"]){
    if((string)asset["name"]!=file)continue;
@@ -33,7 +55,7 @@ internal sealed class UpdatePackage {
    if((string)asset["browser_download_url"]!=url||Convert.ToInt64(asset["size"])>Limit)break;
    var digest=asset["digest"] as string;
    if(digest==null||!Regex.IsMatch(digest,@"\Asha256:[0-9a-f]{64}\z"))break;
-   return new UpdatePackage{Version=number,Url=url,Digest=digest};
+   return new UpdatePackage{Version=number,Preview=preview,Url=url,Digest=digest};
   }
   throw new InvalidDataException("Не найден файл VeloraBar с контрольной суммой GitHub.");
  }
@@ -92,11 +114,15 @@ internal sealed class UpdatePackage {
   }
   throw new IOException("Слишком много перенаправлений.");
  }
- internal static async Task<UpdatePackage> Latest(bool installed){
+ internal static async Task<UpdatePackage> Latest(bool installed,bool testing=false,bool previous=false){
   var api="https://api.github.com/repos/"+Repo;
   var info=new JavaScriptSerializer().Deserialize<Map>(Encoding.UTF8.GetString(await Fetch(api,512*1024).ConfigureAwait(false)));
   if(Convert.ToInt64(((Map)info["owner"])["id"])!=163652303||!Repo.Equals(info["full_name"]))
    throw new InvalidDataException("Владелец репозитория изменился.");
+  if(testing||previous){
+   var bytes=await Fetch(api+"/releases?per_page=30",2*1024*1024).ConfigureAwait(false);
+   return SelectList(Encoding.UTF8.GetString(bytes),installed,previous);
+  }
   return Select(Encoding.UTF8.GetString(await Fetch(api+"/releases/latest",1024*1024).ConfigureAwait(false)),installed);
  }
  internal async Task<string> Download(string root,string[] files){

@@ -74,6 +74,7 @@ internal sealed partial class Aura {
   var note=Single(body,"",12);note.Visibility=Visibility.Collapsed;
   Action<string> message=text=>{note.Text=text;note.ToolTip=text;note.Visibility=V(text!="");};
   var fields=new Dictionary<string,Action<AuraAudio.Row>>();
+  var levels=new Dictionary<string,ScaleTransform>();
   bool sync=false;Action load=null;
   string micId=null;
   Action<bool> updateMic=toggle=>{
@@ -129,7 +130,7 @@ internal sealed partial class Aura {
   input.Click+=delegate{if(expanded==input)showList(null);else devices(true,true);};
   output.Click+=delegate{if(expanded==output)showList(null);else devices(false,true);};
   load=()=>{
-   fields.Clear();rows.Children.Clear();main.Children.Clear();mixerImages.Clear();message("");
+   fields.Clear();levels.Clear();rows.Children.Clear();main.Children.Clear();mixerImages.Clear();if(expanded==null)message("");
    try{
     var data=sample??AuraAudio.Open(AuraNative.ProcessFile);
     foreach(var r in data.OrderByDescending(x=>x.Key=="master").ThenByDescending(x=>x.Active).ThenBy(x=>x.Name)){
@@ -144,10 +145,16 @@ internal sealed partial class Aura {
      });
      DockPanel.SetDock(mute,Dock.Right);mute.Width=32;mute.Background=Brushes.Transparent;
      if(!master&&!system){
+      Button route=null;
+      route=Mini(row,"\uE7F6","Вывод и громкость · "+r.Name,()=>{
+       OutputChoices(deviceRows,r,sample!=null,()=>{showList(null);message("");},message);
+       showList(route);
+      });
+      route.Width=28;route.Background=Brushes.Transparent;route.Foreground=Paint("#CACEDB");DockPanel.SetDock(route,Dock.Right);
       var pick=Mini(row,"\uE9D9","Источник индикатора плеера",()=>{
        SelectMeterSource(r.Name);RefreshSong();if(settings!=null&&page==3)RefreshPage();load();
       });
-      pick.Width=31;DockPanel.SetDock(pick,Dock.Right);
+      pick.Width=28;DockPanel.SetDock(pick,Dock.Right);
       bool selected=String.Equals(Profile.Get(C.studio,"App"),r.Name,StringComparison.OrdinalIgnoreCase);
       pick.Background=selected?Paint(Accent,.23):Brushes.Transparent;
       pick.Foreground=selected?Paint(Accent):Paint("#A7ADBC");
@@ -169,6 +176,13 @@ internal sealed partial class Aura {
      var header=Child(stack,new DockPanel());
      var percentage=Single(header,"",12,true);percentage.MinWidth=36;percentage.TextAlignment=TextAlignment.Right;
      DockPanel.SetDock(percentage,Dock.Right);
+     if(!master){
+      var scale=new ScaleTransform(0,1);levels[key]=scale;
+      var track=Child(header,new Border{Width=39,Height=4,Background=Paint("#26FFFFFF"),CornerRadius=new CornerRadius(2),
+       Margin=new Thickness(6,0,3,0),VerticalAlignment=VerticalAlignment.Center,ToolTip="Уровень сигнала · "+r.Name});
+      DockPanel.SetDock(track,Dock.Right);
+      track.Child=new Border{Background=Paint("#76DFBB"),CornerRadius=track.CornerRadius,RenderTransform=scale};
+     }
      var name=Single(header,r.Name,master?14:13,master);name.ToolTip=r.Name;
      var slider=MediaSlider(stack,host,r.Name,100);slider.IsSnapToTickEnabled=true;slider.TickFrequency=1;
      var percentColor=Paint(Accent);
@@ -185,7 +199,7 @@ internal sealed partial class Aura {
      fields[key](r);
      slider.ValueChanged+=delegate{if(!sync)try{
       int level=(int)Math.Round(slider.Value);
-      if(sample==null)AuraAudio.SetLevel(key,level);
+      if(sample==null){AuraAudio.SetLevel(key,level);RememberMixerLevel(r.Identity,level);}
       r.Percent=level;percentage.Text=level+"%";
      }catch{message("Устройство недоступно");}};
     }
@@ -194,6 +208,17 @@ internal sealed partial class Aura {
   };
   load();if(sample!=null)return;
   updateMic(false);devices(true,false);devices(false,false);
+  var meter=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background,ui){
+   Interval=TimeSpan.FromMilliseconds(66)};
+  meter.Tick+=delegate{
+   if(card!=host||!host.IsVisible||expanded!=null)return;
+   foreach(var entry in levels){
+    var scale=entry.Value;
+    double peak=AuraAudio.Peak(entry.Key);
+    scale.ScaleX=peak<.001&&scale.ScaleX<.01?0:Math.Max(peak,scale.ScaleX*.68);
+   }
+  };
+  host.Closed+=delegate{meter.Stop();};meter.Start();
   int tickNumber=0;Action tick=null;tick=()=>{
    if(card!=host)return;
    if(!body.IsMouseCaptureWithin)try{

@@ -69,7 +69,12 @@ internal sealed partial class Aura {
    p=draft.Copy();
    try{if(!demo){if(startupBefore!=enableRun)Startup=enableRun;p.Save();}}
    catch{p=old;if(!demo&&startupBefore!=enableRun)Startup=startupBefore;throw;}
-   if(!demo&&!checking&&old.On("AutoUpdates")!=p.On("AutoUpdates"))ScheduleUpdates();
+   if(!demo&&!checking){
+    bool channel=old.On("TestReleases",false)!=p.On("TestReleases",false);
+    if(channel&&resetChannel!=null)resetChannel();
+    if(channel||old.On("AutoUpdates")!=p.On("AutoUpdates"))ScheduleUpdates();
+    if(!old.On("CleanVersions",false)&&p.On("CleanVersions",false))ScheduleCleanup();
+   }
    if(refreshLoginStatus!=null)refreshLoginStatus();
    if(importedPins.Count>0&&!checking&&!demo)StartChanged(false);
    importedPins.Clear();
@@ -191,20 +196,22 @@ internal sealed partial class Aura {
      MarkChoice(btn,screen==bar.key);
     }
     var selectedBar=bars.Find(b=>b.key==screen);
-    separateSettings=selectedBar!=null?selectedBar.Separate:Profile.SeparateBlocks(C.Skin,false,false);
-    int h=C.BarHeight;
+    var look=C.Look(screen);
+    separateSettings=selectedBar!=null?selectedBar.Separate:Profile.SeparateBlocks(look.Skin,false,false);
+    int h=look.Height;
     string prefix=screen+":"+(separateSettings?block:"Shell")+":";
     if(separateSettings){
      Heading("Фон блока",1);
      var keys=new[]{"Quick","Center","Tray"};
      Choice(new[]{"Слева","По центру","Справа"},Array.IndexOf(keys,block),n=>{block=keys[n];Page(0);});
-     SliderRow("Высота блока",s,prefix+"height",46,h,C.BlockHeight," пкс");
-     SliderRow("Скругление",s,prefix+"radius",0,32,C.BlockRadius," пкс");
+     SliderRow("Высота блока",s,prefix+"height",46,h,look.BlockHeight," пкс");
+     SliderRow("Скругление",s,prefix+"radius",0,32,look.Radius," пкс");
     }else{
      Heading("Фон панели",1);
      Hint("У этого стиля единый фон. Настройки отдельных блоков сохраняются.");
     }
-    Transparency(prefix,false);
+    if(separateSettings)Transparency(prefix,false);
+    else ActionButton(content,"Настроить прозрачность панели",()=>Navigate(0,0));
     Heading("Цвет по обоям",1);
     var adaptive=Toggle("Подстраивать цвет панели под обои","Adaptive",false,s);
     var wallRow=Child(content,new DockPanel());
@@ -222,15 +229,22 @@ internal sealed partial class Aura {
     var widgets=Child(content,new UniformGrid{Columns=2});
     for(int j=0;j<widgetNames.Length;j++){
      string name=widgetNames[j];if(name=="PowerBox"&&!devices.ContainsKey("computer")&&!checking)continue;if(name=="Settings"&&main||C.WindowsPanel&&Profile.SuppliedByWindows(name))continue;
-     var widget=Toggle(widgetLabels[j],Profile.WidgetKey(main,name),C.WidgetDefault(main,name),o,widgets);
+     var widget=Toggle(widgetLabels[j],Profile.WidgetKey(main,name),C.WidgetDefault(main,name,screen),o,widgets);
      widget.Margin=widgets.Children.Count%2==1?new Thickness(0,1,13,1):new Thickness(13,1,0,1);
     }
     Heading("Другие параметры экрана",2);
     Toggle("Скрывать в полноэкранных приложениях",main?"FullHide":"ExtFullHide");
     if(!main&&!C.WindowsPanel){Toggle("Закреплённые приложения","ExtPins");Toggle("Окна со всех мониторов","ExtAll");Toggle("Скрывать штатную панель второго экрана","ExtHideNative");}
     ActionButton(content,"Вернуть исходный порядок элементов",()=>{C.Zones=Profile.Normal;Changed();});
-    Heading("Стиль панели · все мониторы");
-    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},C.Skin,n=>{o["Skin"]=n;RefreshPage();});
+    Heading("Стиль панели");
+    if(!main&&selectedBar!=null){
+     var split=Toggle("Свой стиль и размеры на этом экране",screen+":independent",false,s);
+     split.Click+=delegate{C.InitializeScreen(screen);RefreshPage();};
+    }
+    bool linked=!main&&selectedBar!=null&&look.Prefix=="";
+    if(linked)Hint("Стиль и размеры повторяют основной монитор. Цвет и прозрачность можно менять отдельно.");
+    else{
+    Choice(new[]{"Сплошной","Плавающий","Стекло","Компактный","Док","По окну"},look.Skin,n=>{look.Values[look.Prefix+"Skin"]=n;RefreshPage();});
     Hint(new[]{
      "Единый фон до края экрана.",
      "Отдельные блоки со скруглёнными углами.",
@@ -238,15 +252,27 @@ internal sealed partial class Aura {
      "Низкая панель с отдельной настройкой высоты. Скрытые элементы можно включить во вкладке «Виджеты».",
      "Скруглённые блоки с акцентным контуром. При наведении двигаются и соседние значки, если включена анимация.",
      "Панель становится сплошной на мониторе с активным развёрнутым окном."
-    }[C.Skin]);
+    }[look.Skin]);
+    if(look.Skin==2){
+     Choice(new[]{"Градиент","Акрил","Слюда · Mica"},look.Material,n=>{look.Values[look.Prefix+"Material"]=n;RefreshPage();});
+     if(look.Material!=0){
+      Hint("Системный фон Windows 11 22H2 и новее. Если прозрачность недоступна, останется градиент.");
+      SliderRow("Видимость эффекта",look.Values,look.Prefix+"Strength",0,100,65,"%");
+     }
+     SliderRow("Насыщенность тона",look.Values,look.Prefix+"Saturation",0,180,100,"%");
+    }
+    Toggle("Менять фон на рабочем столе и в развёрнутом окне",look.Prefix+"Dynamic",false,look.Values);
+    }
     Heading("Прозрачность · выбранный монитор");
     Transparency(prefix,true);
     Hint("0 % — сплошной фон, 100 % — прозрачный. Для отдельных блоков открой «Фон и блоки».");
-    Heading("Размеры · все мониторы");
-    SliderRow("Высота панели",o,C.HeightKey,48,76,C.BarHeight," пкс");
-    if(C.Skin!=0&&C.Skin!=3){
-     SliderRow("Отступ снизу",o,"BottomGap",0,32,8," пкс");
-     Toggle("Объединять блоки, если мало места","Merge",true,s);
+    if(!linked){
+    Heading("Размеры");
+    SliderRow("Высота панели",look.Values,look.HeightKey,48,76,look.Height," пкс");
+    if(look.Skin!=0&&look.Skin!=3){
+     SliderRow("Отступ снизу",look.Values,look.Prefix+"BottomGap",0,32,8," пкс");
+     Toggle("Объединять блоки, если мало места",look.Prefix+"Merge",true,s);
+    }
     }
 
     Heading("Видимость панели",3);
@@ -321,6 +347,7 @@ internal sealed partial class Aura {
     Hint("Под закреплёнными приложениями");
     Choice(new[]{"Открытые окна","Все приложения","Скрыть"},C.N("StartSection",0,0,2),n=>o["StartSection"]=n);
     Toggle("Показывать недавно открытые приложения","RecentApps");
+    Toggle("Группировать все приложения по категориям","SmartFolders",false);
     Hint("Список хранится только на этом компьютере. Отключение удалит историю после сохранения. Для работы нужен учёт запусков приложений в Windows.");
     Heading("Папки приложений",3);
     ActionButton(content,"Добавить значки с панели задач Windows",()=>{ImportTaskbarPins();Hint("После сохранения будет закреплено приложений — "+Profile.List(C.data,"pins").Length);});
@@ -385,11 +412,11 @@ internal sealed partial class Aura {
     Heading("Предупреждения о разряде");
     Toggle("Уведомлять о низком заряде","LowAlerts");
     Hint("Порог задаётся отдельно для каждого обнаруженного устройства.");
-    foreach(var device in devices.Values)SliderRow(device.Name,s,"alert:"+device.Key,5,50,15,"%");
-    if(devices.Count==0)Hint("Пока нет данных о заряде. Подключи устройство и открой раздел ещё раз.");
+    BatteryThresholds();
     break;
    case 6:
-    Heading("Быстрые стили");
+    ProfileLibrary();
+    Heading("Цветовая тема");
     string[] themes={"Night","Ocean","Rose"};
     Choice(new[]{"Сирень","Лагуна","Роза"},Array.IndexOf(themes,Profile.Get(C.data,"theme","Night")),n=>{
      C.data["theme"]=themes[n];o.Remove("AccentHex");o.Remove("BaseHex");ThemeChanged();
@@ -427,9 +454,18 @@ internal sealed partial class Aura {
      if(!Installed)Hint("После обновления запускай VeloraBar из меню «Пуск». Исходная папка ZIP сохраняет прежнюю версию.");
      ActionButton(content,"Автозагрузка в Windows",()=>Open("ms-settings:startupapps"));
     }
+    Heading("Обновления");
     Toggle("Проверять обновления каждые 10 минут","AutoUpdates");
     Hint("При выходе новой версии появится уведомление. Установка начнётся только после нажатия «Обновиться».");
-    Toggle("Экономия ресурсов · без анимаций и индикатора","Economy",false);
+    Toggle("Получать и тестовые версии","TestReleases",false);
+    Toggle("Очищать старые файлы обновлений","CleanVersions",false);
+    Hint("Сохраняются текущая и предыдущая версии Portable. Файлы настроек и содержимое «Загрузок» остаются на месте.");
+    var back=ActionButton(content,"Вернуться к предыдущему выпуску…",()=>{if(requestRollback!=null)requestRollback();});
+    back.IsEnabled=!demo&&!checking;
+    Heading("Работа панели");
+    Toggle("Экономия ресурсов при бездействии","IdleSavings",true);
+    Hint("Через минуту без ввода панель приостанавливает анимации и реже проверяет устройства. Подключения по-прежнему отслеживаются.");
+    Toggle("Всегда отключать анимации и индикатор звука","Economy",false);
     Toggle("Учитывать панель при перемещении окон","WindowSnap");
     SliderRow("Поправка центра",o,"CenterTrim",-8,8,0," пкс");
     Heading("Диагностика",1);

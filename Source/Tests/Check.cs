@@ -290,6 +290,7 @@ internal sealed partial class Aura {
   host.CheckStartSync();
   host.CheckShell();
   host.CheckMediaControls();
+  host.CheckMixerFeatures();
   var view=Load("Depth");view.Close();
   var panel=new Bar(host,AuraDesk.Displays().First(m=>(m.Flags&1)!=0));host.bars.Add(panel);
   panel.Style();panel.Apps();panel.Music();panel.Time();
@@ -312,7 +313,11 @@ internal sealed partial class Aura {
   }
   panel.Music();host.Progress();
   host.CheckWidgets(panel);
+  host.CheckAgenda(panel);
+  host.CheckControlCenter(panel);
+  host.CheckProfiles();
   host.CheckBatteryConnections(panel);
+  host.CheckBatteryHistory(panel);
   host.CheckTileStyles(panel);
   string report=host.TestUI(panel);
   var meter=host.memory.NewInterval();

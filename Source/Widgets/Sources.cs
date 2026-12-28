@@ -172,7 +172,7 @@ internal sealed partial class Aura {
   parent.Children.Add(results);
  }
  enum BatteryProvider { Direct,Windows,Hid,Vxe }
- sealed class Device {public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
+ sealed class Device {internal BatteryRecord Record;public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
  readonly Dictionary<string,Device> devices=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
  readonly HashSet<string> alerts=new HashSet<string>(),workers=new HashSet<string>();
  StackPanel deviceList;
@@ -193,8 +193,10 @@ internal sealed partial class Aura {
   scanning=false;lastScan=DateTime.UtcNow;ScanStatus();
   if(pendingScan){pendingScan=false;Defer("Отложенный поиск",150,ScanDevices,true);}
  }
- void ForgetBattery(string id){
-  devices.Remove(id);alerts.Remove(id);
+ void ForgetBattery(string id,bool disconnect=true){
+  Device old;
+  if(disconnect&&devices.TryGetValue(id,out old))BatteryInfo(old).Interrupted=true;
+  devices.Remove(id);alerts.Remove(id);notedBattery.Remove(id);
   if(toast!=null&&toastKey==id)toast.Close();
  }
  bool HasHidReading(ControllerBattery.Pad pad){
@@ -263,13 +265,15 @@ internal sealed partial class Aura {
    if(id.StartsWith("bt:",StringComparison.OrdinalIgnoreCase)){
     if(native!=null)return;
    }else{
-    ForgetBattery(bt.Key);
+    ForgetBattery(bt.Key,false);
     if(native!=null)id=native;
    }
    if(!String.IsNullOrWhiteSpace(bt.Name))name=bt.Name;
    source=bt.Ble?"Bluetooth LE":"Bluetooth";
   }
   devices[id]=new Device{Key=id,Provider=provider,Endpoint=bt==null?null:bt.Key,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging,Updated=DateTime.UtcNow};
+  RecordBattery(devices[id]);
+  if(BatteryInfo(devices[id]).Hidden)return;
   int limit=Profile.Threshold(p.studio,id);
   if(AuraSystemBattery.Rearm(value.Value,limit,charging))alerts.Remove(id);
   if(toast!=null&&toastKey==id&&!AuraSystemBattery.Low(value.Value,limit,charging))toast.Close();
@@ -295,7 +299,7 @@ internal sealed partial class Aura {
   else{
    ForgetBattery("computer");
   }
-  if(toast!=null&&(game||toastKey!=null&&!p.On("LowAlerts")))toast.Close();
+  if(toast!=null&&(game||toastKey!=null&&toastKey!=AgendaToastKey&&!p.On("LowAlerts")))toast.Close();
   foreach(var bar in bars)if(!bar.closed)bar.Battery();
   bool badgeVisible=bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices"));
   if(deviceList!=null||deviceEvent||badgeVisible||(!game&&(C.On("LowAlerts")||C.Rule("Info")))){
@@ -328,10 +332,10 @@ internal sealed partial class Aura {
   }
   if(workers.Count>0){scanning=true;ScanStatus();}else CompleteScan();
   SetBadges();DrawDevices();
-  Defer("Заряд",deviceList!=null?20000:game?120000:C.On("Economy",false)?120000:60000,ScanDevices,true);
+  Defer("Заряд",deviceList!=null?20000:idleSavings?180000:game?120000:C.On("Economy",false)?120000:60000,ScanDevices,true);
  }
  void SetBadges(){
-  var badge=devices.Values.OrderBy(x=>x.Key=="computer"?1:0).ThenBy(x=>x.Value).FirstOrDefault();
+  var badge=devices.Values.Where(x=>!BatteryInfo(x).Hidden).OrderBy(x=>x.Key=="computer"?1:0).ThenBy(x=>x.Value).FirstOrDefault();
   charge=badge==null?"—":badge.Value+"%";
   foreach(var b in bars){
    if(b.closed)continue;
@@ -342,9 +346,9 @@ internal sealed partial class Aura {
    b.Txt("DeviceChargeText").Text=charge;
    double desired=duplicate||badge==null?36:72;
    if(b.Btn("Devices").Width!=desired){b.Btn("Devices").Width=desired;b.Fit();}
-   b.Btn("Devices").ToolTip=badge==null?"Заряд устройств":badge.Name+"   ·   "+charge;
+   b.Btn("Devices").ToolTip=badge==null?"Заряд устройств":DeviceName(badge)+"   ·   "+charge;
    var host=b.Find<Viewbox>("DevicePictureHost");
-   string kind=badge==null?"battery":badge.Key=="computer"?"computer":BatteryKind(badge.Kind,badge.Name);
+   string kind=badge==null?"battery":DeviceIcon(badge);
    if(!Equals(host.Tag,kind)){
     host.Tag=kind;
     host.Child=new System.Windows.Shapes.Path{Data=Geometry.Parse(BatteryShape(kind)),Width=24,Height=24,Stroke=Brushes.White,StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round};

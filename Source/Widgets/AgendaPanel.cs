@@ -1,0 +1,285 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+internal sealed partial class Aura {
+ sealed class AgendaPanel {
+  readonly Aura app;
+  readonly Window host;
+  readonly StackPanel root;
+  readonly DispatcherTimer pulse;
+  AgendaState data{get{return app.agenda;}}
+  DateTime selected=DateTime.Today;
+  int tab;
+  bool editing;
+  TextBlock digits;
+  internal AgendaPanel(Aura owner,Window w,StackPanel body){
+   app=owner;host=w;root=body;
+   pulse=new DispatcherTimer(DispatcherPriority.Background,app.ui);
+   pulse.Tick+=delegate{TickDisplay();};
+   app.agendaRefresh=Refresh;
+   host.Closed+=delegate{pulse.Stop();if(app.agendaRefresh==Refresh)app.agendaRefresh=null;};
+   host.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&editing){e.Handled=true;Draw();}};
+   Draw();
+  }
+  void Refresh(){
+   if(editing||tab==3||tab==2&&digits==null)return;
+   Draw();
+  }
+  void Save(){
+   app.PersistAgenda();app.AgendaTick();Draw();
+  }
+  Button Small(Panel box,string text,Action click,bool highlight=false){
+   var b=ActionButton(box,text,click);b.Padding=new Thickness(9,5,9,5);b.FontSize=13;
+   if(highlight){b.Background=Paint(app.Accent);b.Foreground=Paint("#18172B");b.FontWeight=FontWeights.SemiBold;}
+   return b;
+  }
+  TextBlock Hint(string text){
+   var t=Label(root,text,12);t.Opacity=.7;return t;
+  }
+  StackPanel List(double max){
+   var content=new StackPanel();
+   Child(root,new ScrollViewer{Content=content,MaxHeight=max,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Template=(ControlTemplate)host.FindResource("SettingsScroll")});
+   return content;
+  }
+  void Draw(){
+   pulse.Stop();digits=null;editing=false;root.Children.Clear();
+   var tabs=Child(root,new UniformGrid{Columns=5,Margin=new Thickness(0,0,0,8)});
+   string[] glyphs={"\uE787","\uE91A","\uE916","\uE917","\uE81C"};
+   string[] names={"Дата","Будильник","Таймер","Секундомер","История"};
+   for(int i=0;i<names.Length;i++){
+    int page=i;
+    var b=ActionButton(tabs,"",()=>{tab=page;Draw();});b.Padding=new Thickness(0,8,0,6);b.Margin=new Thickness(1);
+    var face=new StackPanel();b.Content=face;
+    Child(face,Glyph(glyphs[i],16));
+    var name=Single(face,names[i],11,true);name.Margin=new Thickness(0,4,0,0);name.TextAlignment=TextAlignment.Center;
+    b.Background=tab==i?Paint(app.Accent,.19):Brushes.Transparent;b.Foreground=tab==i?Paint(app.Accent):Paint("#D7D8EC");
+    AutomationProperties.SetName(b,names[i]);
+    if(i==4)b.ToolTip="История уведомлений VeloraBar";
+   }
+   if(app.agendaSaveFailed)Hint("Не удалось записать календарь. Изменения доступны до выхода из программы.").Foreground=Paint("#FFAC9B");
+   if(tab==0)Month();
+   else if(tab==1)Entries(true);
+   else if(tab==2)Countdown();
+   else if(tab==3)StopwatchPage();
+   else History();
+  }
+  void Month(){
+   var month=new DateTime(selected.Year,selected.Month,1);
+   var head=Child(root,new DockPanel{Margin=new Thickness(1,0,1,6)});
+   var next=Mini(head,"\uE76C","Следующий месяц",()=>{selected=selected.AddMonths(1);Draw();});
+   next.Width=29;next.IsEnabled=month.Year<9998;DockPanel.SetDock(next,Dock.Right);
+   var prev=Mini(head,"\uE76B","Предыдущий месяц",()=>{selected=selected.AddMonths(-1);Draw();});
+   prev.Width=29;prev.IsEnabled=month.Year>2;DockPanel.SetDock(prev,Dock.Right);
+   var today=Small(head,"Сегодня",()=>{selected=DateTime.Today;Draw();});DockPanel.SetDock(today,Dock.Right);
+   today.Background=Brushes.Transparent;today.Foreground=Paint(app.Accent);
+   Label(head,agendaCulture.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",agendaCulture)),17,true);
+   var week=Child(root,new UniformGrid{Columns=7});
+   foreach(var day in "Пн Вт Ср Чт Пт Сб Вс".Split(' ')){
+    var label=Label(week,day,12);label.TextAlignment=TextAlignment.Center;label.Opacity=.64;
+   }
+   var grid=Child(root,new UniformGrid{Columns=7,Margin=new Thickness(0,0,0,8)});
+   var first=month.AddDays(-((int)month.DayOfWeek+6)%7);
+   var dates=data.Items.Where(x=>!x.Alarm).Select(x=>x.Local.Date).Distinct().ToList();
+   for(int i=0;i<42;i++){
+    var date=first.AddDays(i);
+    var b=ActionButton(grid,"",()=>{selected=date;Draw();});
+    b.MinHeight=0;b.Height=34;b.Width=40;b.Margin=new Thickness(0,1,0,1);b.Padding=new Thickness(0);
+    var face=new Grid{Width=40,Height=34};b.Content=face;
+    var number=Label(face,date.Day.ToString(),14,date==selected||date==DateTime.Today);
+    number.TextAlignment=TextAlignment.Center;number.Margin=new Thickness(0);
+    b.ToolTip=date.ToString("dddd, d MMMM yyyy",agendaCulture);AutomationProperties.SetName(b,(string)b.ToolTip);
+    b.Opacity=date.Month==month.Month?1:.42;
+    b.Background=date==selected?Paint(app.Accent):date==DateTime.Today?Paint(app.Accent,.19):Brushes.Transparent;
+    b.Foreground=date==selected?Paint("#17162A"):date==DateTime.Today?Paint(app.Accent):Brushes.White;
+    if(dates.Contains(date))Child(face,new Border{Background=date==selected?b.Foreground:Paint(app.Accent),Width=4,Height=4,
+     CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,3)});
+   }
+   Child(root,new Border{Height=1,Background=Paint("#FFFFFF",.09),Margin=new Thickness(3,0,3,7)});
+   Entries(false);
+  }
+  void Entries(bool alarms){
+   var head=Child(root,new DockPanel());
+   var add=Small(head,alarms?"+  Будильник":"+  Событие",()=>Editor(alarms,null));DockPanel.SetDock(add,Dock.Right);
+   add.Foreground=Paint(app.Accent);add.Background=Paint(app.Accent,.15);
+   Label(head,alarms?"Будильники":selected.ToString("d MMMM, dddd",agendaCulture),15,true);
+   var rows=data.Items.Where(x=>alarms?x.Alarm:!x.Alarm&&x.Local.Date==selected).OrderBy(x=>x.Local).ToArray();
+   if(rows.Length==0)Hint(alarms?"Добавь разовый или ежедневный будильник.":"На этот день событий нет.");
+   else{
+    var list=List(alarms?260:138);
+    foreach(var item in rows){
+     var entry=Child(list,new DockPanel{Margin=new Thickness(0,3,0,1)});
+     var del=Mini(entry,"\uE74D","Удалить · "+item.Title,()=>{data.Items.Remove(item);Save();});
+     del.Width=32;DockPanel.SetDock(del,Dock.Right);
+     var open=ActionButton(entry,"",()=>Editor(alarms,item));open.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+     open.Padding=new Thickness(10,6,9,6);AutomationProperties.SetName(open,"Изменить · "+item.Title);
+     var box=new DockPanel();open.Content=box;
+     var time=Label(box,item.Local.ToString("HH:mm"),17,true);time.Foreground=Paint(app.Accent);
+     time.Margin=new Thickness(0,0,12,0);
+     var details=Child(box,new StackPanel());
+     Single(details,item.Title,14,true).ToolTip=item.Title;
+     var note=alarms?(item.Daily?"Ежедневно":item.Local.ToString("d MMMM",agendaCulture)):
+      item.Fired?"Напоминание отправлено":item.Lead<0?"Без напоминания":item.Lead==0?"В момент начала":"За "+item.Lead+" мин до начала";
+     Single(details,note,11.5).Opacity=.7;
+    }
+   }
+   if(alarms)Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Сигнал прозвучит при работающей VeloraBar. В тихом режиме он останется в истории.");
+  }
+  static TextBox Field(Panel box,string name,string text,int limit){
+   var field=Child(box,new TextBox{Text=text,MaxLength=limit,VerticalContentAlignment=VerticalAlignment.Center,Height=38,ToolTip=name});
+   AutomationProperties.SetName(field,name);return field;
+  }
+  void Editor(bool alarm,AgendaItem existing){
+   root.Children.Clear();editing=true;
+   var top=Child(root,new DockPanel());
+   Mini(top,"\uE72B","Назад",Draw).Width=32;
+   Label(top,alarm?"Будильник":selected.ToString("d MMMM yyyy",agendaCulture),16,true);
+   var now=DateTime.Now;
+   var proposed=existing!=null?existing.Local:alarm?DateTime.Today.AddHours(7):
+    selected==now.Date?now.AddMinutes(15).Date==selected?now.AddMinutes(15):selected.AddDays(1).AddMinutes(-1):selected.AddHours(10);
+   Hint("Название");
+   var title=Field(root,"Название",existing!=null?existing.Title:alarm?"Будильник":"",90);
+   Hint("Время в 24-часовом формате");
+   var clock=Field(root,"Время",proposed.ToString("HH:mm"),5);
+   CheckBox daily=null;
+   int lead=existing==null?0:existing.Lead;
+   if(alarm){
+    daily=Child(root,new CheckBox{Content="Каждый день",IsChecked=existing!=null&&existing.Daily});
+    Hint("Ближайшее указанное время, сегодня или завтра.");
+   }else{
+    Hint("Напомнить");
+    var row=Child(root,new UniformGrid{Columns=4});
+    if(existing==null&&selected<now.Date)lead=-1;
+    var amounts=new[]{-1,0,15,60};
+    Action mark=()=>{for(int j=0;j<row.Children.Count;j++)app.MarkChoice((Button)row.Children[j],amounts[j]==lead);};
+    foreach(var n in amounts)Small(row,n<0?"Нет":n==0?"В начале":n==15?"За 15 мин":"За час",()=>{lead=n;mark();}).Padding=new Thickness(2,5,2,5);
+    mark();Hint("Напоминания срабатывают, пока запущена VeloraBar.");
+   }
+   var error=Hint("");error.Foreground=Paint("#FFAEA2");
+   Action accept=()=>{
+    TimeSpan time;
+    if(!ParseAgendaTime(clock.Text,false,out time)){error.Text="Укажи время в формате ЧЧ:ММ, например 09:30.";return;}
+    if(String.IsNullOrWhiteSpace(title.Text)){error.Text="Укажи название.";return;}
+    var at=(alarm?DateTime.Today:selected)+time;
+    if(alarm&&at<=DateTime.Now)at=at.AddDays(1);
+    if(TimeZoneInfo.Local.IsInvalidTime(at)){error.Text="Это время пропускается при переводе часов. Выбери другое.";return;}
+    if(!alarm&&lead>=0&&at.AddMinutes(-lead)<=DateTime.Now){
+     error.Text="Время напоминания уже прошло. Выбери другое время или «Нет».";return;
+    }
+    var item=existing??new AgendaItem();
+    item.LocalTicks=at.Ticks;item.Alarm=alarm;item.Daily=alarm&&daily.IsChecked==true;
+    item.Title=title.Text.Trim();item.Lead=alarm?0:lead;item.Fired=false;
+    if(existing==null)data.Items.Add(item);
+    Save();
+   };
+   var buttons=Child(root,new UniformGrid{Columns=2});
+   Small(buttons,"Отмена",Draw);Small(buttons,"Сохранить",accept,true).IsDefault=true;
+   title.Focus();title.SelectAll();
+  }
+  void LargeTime(){
+   digits=Label(root,"",38,true);digits.TextAlignment=TextAlignment.Center;digits.Foreground=Paint(app.Accent);
+   digits.Margin=new Thickness(4,17,4,17);Typography.SetNumeralAlignment(digits,FontNumeralAlignment.Tabular);
+   TickDisplay();
+  }
+  void TickDisplay(){
+   if(digits==null)return;
+   if(tab==2){
+    var seconds=Math.Ceiling(data.Left(DateTime.UtcNow)/(double)TimeSpan.TicksPerSecond);
+    digits.Text=AgendaDuration(TimeSpan.FromSeconds(seconds));
+   }else{
+    var elapsed=app.elapsedWatch.Elapsed;
+    digits.Text=AgendaDuration(elapsed)+elapsed.ToString(@"\.ff");
+   }
+  }
+  void Countdown(){
+   bool running=data.TimerEnd!=0,active=running||data.TimerPaused!=0;
+   TextBox field=null;
+   if(active){
+    LargeTime();
+    if(running){pulse.Interval=TimeSpan.FromMilliseconds(250);pulse.Start();}
+   }else{
+    Hint("Часы, минуты и секунды");
+    field=Field(root,"Длительность таймера",AgendaDuration(TimeSpan.FromSeconds(data.Duration)),8);
+    field.Height=66;field.FontSize=30;field.TextAlignment=TextAlignment.Center;
+    var presets=Child(root,new UniformGrid{Columns=4});
+    foreach(int mins in new[]{5,15,30,60})Small(presets,mins==60?"1 час":mins+" мин",()=>field.Text=AgendaDuration(TimeSpan.FromMinutes(mins)));
+   }
+   var actions=Child(root,new UniformGrid{Columns=2,Margin=new Thickness(0,12,0,4)});
+   Small(actions,"Сбросить",()=>{data.TimerPaused=data.TimerEnd=0;Save();}).IsEnabled=active;
+   var status=Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Таймер работает при закрытом календаре, пока запущена VeloraBar.");
+   Small(actions,running?"Пауза":active?"Продолжить":"Запустить",()=>{
+    if(!active){
+     TimeSpan duration;
+     if(!ParseAgendaTime(field.Text,true,out duration)){status.Text="Укажи длительность от 00:00:01 до 23:59:59.";status.Foreground=Paint("#FFAEA2");return;}
+     data.Duration=(int)duration.TotalSeconds;
+    }
+    if(running){
+     if(data.TimerEnd<=DateTime.UtcNow.Ticks){app.AgendaTick();return;}
+     data.Pause(DateTime.UtcNow);
+    }else data.Resume(DateTime.UtcNow);
+    Save();
+   },true);
+  }
+  void StopwatchPage(){
+   var watch=app.elapsedWatch;
+   LargeTime();
+   if(watch.IsRunning){pulse.Interval=TimeSpan.FromMilliseconds(50);pulse.Start();}
+   var commands=Child(root,new UniformGrid{Columns=3});
+   Small(commands,"Сбросить",()=>{watch.Reset();app.watchLaps.Clear();Draw();}).IsEnabled=watch.ElapsedTicks>0;
+   Small(commands,"Круг",()=>{app.watchLaps.Insert(0,watch.Elapsed);if(app.watchLaps.Count>30)app.watchLaps.RemoveAt(30);Draw();}).IsEnabled=watch.IsRunning;
+   Small(commands,watch.IsRunning?"Пауза":"Старт",()=>{if(watch.IsRunning)watch.Stop();else watch.Start();Draw();},true);
+   if(app.watchLaps.Count==0)return;
+   var list=List(210);int n=app.watchLaps.Count;
+   foreach(var time in app.watchLaps){
+    var line=Child(list,new DockPanel{Margin=new Thickness(5,2,5,0)});
+    Label(line,"Круг "+n--,13).Opacity=.7;
+    Label(line,AgendaDuration(time)+time.ToString(@"\.ff"),14,true).TextAlignment=TextAlignment.Right;
+   }
+  }
+  void History(){
+   var head=Child(root,new DockPanel());
+   bool confirm=false;
+   Button clear=null;
+   clear=Small(head,"Очистить",()=>{
+    if(!confirm){confirm=true;clear.Content="Подтвердить";clear.Foreground=Paint("#FFA394");return;}
+    data.ClearHistory();Save();
+   });
+   clear.IsEnabled=data.History.Count!=0;DockPanel.SetDock(clear,Dock.Right);
+   Label(head,"Уведомления VeloraBar",15,true);
+   var quiet=Child(root,new CheckBox{Content="Тихий режим",IsChecked=data.Silent,Style=(Style)host.FindResource("SettingsSwitch")});
+   quiet.Click+=delegate{
+    data.Silent=quiet.IsChecked==true;
+    if(data.Silent){
+     if(app.toast!=null)app.toast.Close();
+     while(app.agendaQueue.Count>0)app.agendaQueue.Dequeue().Missed=true;
+    }
+    Save();
+   };
+   quiet.ToolTip="Сохранять уведомления и сигналы VeloraBar в истории без звука и всплывающих окон";
+   if(data.Silent)Hint("Все уведомления, включая будильник, сохраняются здесь без звука и всплывающих окон.");
+   if(data.History.Count==0){Hint("Уведомлений пока нет.");return;}
+   var list=List(300);
+   foreach(var notice in data.History.OrderByDescending(x=>x.UtcTicks)){
+    var tile=Child(list,new Border{Padding=new Thickness(12,9,12,9),Margin=new Thickness(3,2,3,3),CornerRadius=new CornerRadius(12),
+     Background=Paint(notice.Missed?app.Accent:"#FFFFFF",notice.Missed?.12:.06)});
+    var box=new StackPanel();tile.Child=box;
+    var title=Child(box,new DockPanel());
+    var time=new DateTime(notice.UtcTicks,DateTimeKind.Utc).ToLocalTime();
+    var stamp=Single(title,time.ToString(time.Date==DateTime.Today?"HH:mm":"dd.MM  HH:mm"),12);
+    stamp.Opacity=.7;stamp.ToolTip=time.ToString("g",agendaCulture);DockPanel.SetDock(stamp,Dock.Right);
+    Single(title,notice.Title,14,true);
+    Label(box,notice.Detail,13).Margin=new Thickness(0,3,0,0);
+    if(notice.Missed)Single(box,"Пропущено",11.5,true).Foreground=Paint(app.Accent);
+   }
+   Hint("Последние "+AgendaState.Limit+" уведомлений хранятся на этом компьютере.");
+  }
+ }
+}

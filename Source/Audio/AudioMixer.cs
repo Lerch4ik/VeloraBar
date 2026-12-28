@@ -26,6 +26,8 @@ public static partial class AuraAudio {
  [ComImport,Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IManager {
   [PreserveSig] int GetAudioSessionControl(ref Guid id,uint flags,out IntPtr control);[PreserveSig] int GetSimpleAudioVolume(ref Guid id,uint flags,out IntPtr volume);
   [PreserveSig] int GetSessionEnumerator(out ISessions sessions);
+  [PreserveSig] int RegisterSessionNotification(INewSession receiver);
+  [PreserveSig] int UnregisterSessionNotification(INewSession receiver);
  }
  [ComImport,Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISessions {
   [PreserveSig] int GetCount(out int count);[PreserveSig] int GetSession(int index,[MarshalAs(UnmanagedType.IUnknown)]out object session);
@@ -389,110 +391,139 @@ public static partial class AuraAudio {
   return String.Equals(name,process,StringComparison.OrdinalIgnoreCase);
  }
  // Sets the player's own volume when desired is 0..100; returns it, or -1 without a session.
- public static int MediaVolume(string source,int desired){
+ public static int MediaVolume(string source,int desired,Action<string,int> changed){
   if(String.IsNullOrEmpty(source))return -1;
   bool packaged=source.IndexOf('!')>=0;
-  IEnum audio=null;IDevice device=null;object manager=null;ISessions sessions=null;
+  int result=-1;bool active=false;
   try{
-   audio=(IEnum)new Enumerator();
-   if(audio.GetDefaultAudioEndpoint(0,1,out device)<0)return -1;
-   Guid id=typeof(IManager).GUID,context=Guid.Empty;
-   if(device.Activate(ref id,23,IntPtr.Zero,out manager)<0)return -1;
-   if(((IManager)manager).GetSessionEnumerator(out sessions)<0)return -1;
-   int count,result=-1;sessions.GetCount(out count);
-   for(int i=0;i<count;i++){
-    object session=null;
-    try{
-     if(sessions.GetSession(i,out session)<0)continue;
-     var control=(IControl)session;uint pid;int state;
-     if(control.GetState(out state)<0||state==2||control.GetProcessId(out pid)!=0||pid==0)continue;
-     string appId=packaged?AuraNative.ProcessAppId(pid):"";
-     if(appId!=""){
-      if(!MediaProcess(source,null,appId))continue;
-     }else using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))continue;
-     var volume=(IVolume)session;float level;
-     if(desired>=0){
-      Marshal.ThrowExceptionForHR(volume.SetMasterVolume(Math.Min(100,desired)/100f,ref context));
-      if(desired>0)volume.SetMute(false,ref context);
-     }
-     if(volume.GetMasterVolume(out level)>=0)result=Math.Max(result,(int)Math.Round(level*100));
-    }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(COMException){}
-    finally{Release(session);}
-   }
+   AppSessions((pid,volume,state)=>{
+    string appId=packaged?AuraNative.ProcessAppId(pid):"";
+    if(appId!=""){
+     if(!MediaProcess(source,null,appId))return;
+    }else using(var proc=Process.GetProcessById((int)pid))if(!MediaProcess(source,proc.ProcessName))return;
+    if(desired>=0){
+     Guid context=Guid.Empty;
+     Marshal.ThrowExceptionForHR(volume.SetMasterVolume(Math.Min(100,desired)/100f,ref context));
+     if(desired>0)volume.SetMute(false,ref context);
+     if(changed!=null)changed(Identity(pid),Math.Min(100,desired));
+    }
+    float level;
+    if((!active||state==1)&&volume.GetMasterVolume(out level)>=0){
+     if(!active&&state==1){result=-1;active=true;}
+     result=Math.Max(result,(int)Math.Round(level*100));
+    }
+   });
    return result;
   }catch{return -1;}
-  finally{Release(sessions);Release(manager);Release(device);Release(audio);}
  }
  // Independent of the mixer. Match the executable path, including browser audio processes.
  public static int AppSound(string path,int desired) {
   if(String.IsNullOrEmpty(path))return -1;
-  IEnum audio=null;IDevice device=null;object manager=null;ISessions sessions=null;
-  try {
-   audio=(IEnum)new Enumerator();
-   if(audio.GetDefaultAudioEndpoint(0,1,out device)<0)return -1;
-   Guid id=typeof(IManager).GUID,context=Guid.Empty;
-   if(device.Activate(ref id,23,IntPtr.Zero,out manager)<0)return -1;
-   if(((IManager)manager).GetSessionEnumerator(out sessions)<0)return -1;
-   int count; sessions.GetCount(out count);
-   bool any=false,all=true;
-   for(int i=0;i<count;i++){
-    object session=null;
-    try{
-     if(sessions.GetSession(i,out session)<0)continue;
-     var control=(IControl)session;uint pid;int state;
-     if(control.GetState(out state)<0 || state==2 || control.IsSystemSoundsSession()!=1 ||
-        control.GetProcessId(out pid)!=0 || pid==0)continue;
-     using(var proc=Process.GetProcessById((int)pid)){
-      if(!String.Equals(proc.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase))continue;
-     }
-     var volume=(IVolume)session;bool muted;
-     if(desired==0 || desired==1)Marshal.ThrowExceptionForHR(volume.SetMute(desired==1,ref context));
-     if(volume.GetMute(out muted)<0)return -1;
-     any=true;all&=muted;
-    }catch(ArgumentException){}catch(System.ComponentModel.Win32Exception){}
-    finally{Release(session);}
-   }
+  bool any=false,all=true;
+  try{
+   AppSessions((pid,volume,state)=>{
+    if(!String.Equals(AuraNative.ProcessFile(pid),path,StringComparison.OrdinalIgnoreCase))return;
+    bool muted;Guid context=Guid.Empty;
+    if(desired==0||desired==1)Marshal.ThrowExceptionForHR(volume.SetMute(desired==1,ref context));
+    if(volume.GetMute(out muted)>=0){any=true;all&=muted;}
+   });
    return any?(all?1:0):-1;
   }catch{return -1;}
-  finally{Release(sessions);Release(manager);Release(device);Release(audio);}
  }
- public class Row {public string Key,Name,Path,IconPath;public uint Pid;public int Percent;public bool Muted,Active;}
+ public class Row {public string Key,Name,Path,IconPath,Identity;public uint Pid;public int Percent;public bool Muted,Active;}
  public static string SessionKey(bool system,uint pid,string path){
   if(system)return "system";
   // A single executable can have multiple processes and multiple WASAPI sessions.
   return string.IsNullOrEmpty(path)?"pid:"+pid:"file:"+path.ToLowerInvariant();
  }
- static object endpointObject,mixerManager;
- // Called only by the open mixer. Ignore volume changes and session order.
- public static bool SessionsChanged(){
-  if(mixerManager==null)return true;
+ static object endpointObject;
+ static readonly Dictionary<string,IManager> mixerManagers=new Dictionary<string,IManager>(StringComparer.OrdinalIgnoreCase);
+ // A routed app can be absent on the default render endpoint.
+ static void RenderEndpoints(Action<IDevice,string> visit){
+  IEnum audio=null;ICollection devices=null;
+  try{
+   audio=(IEnum)new Enumerator();
+   Marshal.ThrowExceptionForHR(audio.EnumAudioEndpoints(0,1,out devices));
+   uint count;Marshal.ThrowExceptionForHR(devices.GetCount(out count));
+   for(uint i=0;i<count;i++){
+    IDevice dev=null;
+    try{
+     if(devices.Item(i,out dev)>=0)visit(dev,DeviceId(dev));
+    }catch(COMException){}finally{Release(dev);}
+   }
+  }finally{Release(devices);Release(audio);}
+ }
+ static IManager Manager(IDevice device){
+  Guid iid=typeof(IManager).GUID;object value;
+  Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out value));
+  return (IManager)value;
+ }
+ // Returning true transfers the session reference to the visitor.
+ static void VisitSessions(IManager manager,Func<IControl,int,bool> visit){
   ISessions sessions=null;
   try{
-   Marshal.ThrowExceptionForHR(((IManager)mixerManager).GetSessionEnumerator(out sessions));
+   Marshal.ThrowExceptionForHR(manager.GetSessionEnumerator(out sessions));
    int n;Marshal.ThrowExceptionForHR(sessions.GetCount(out n));
-   int seen=0;
    for(int i=0;i<n;i++){
     object session=null;
     try{
-     if(sessions.GetSession(i,out session)<0)continue;
-     int state;
-     if(((IControl)session).GetState(out state)<0 || state==2)continue;
-     if(!held.Contains(session))return true;
-     seen++;
-    }finally{Release(session);}
+     if(sessions.GetSession(i,out session)<0||session==null)continue;
+     int state;var control=(IControl)session;
+     if(control.GetState(out state)>=0&&state!=2&&visit(control,state))session=null;
+    }catch(COMException){}catch(InvalidCastException){}
+    finally{Release(session);}
    }
-   return seen!=held.Count;
   }finally{Release(sessions);}
+ }
+ static void AppSessions(Action<uint,IVolume,int> visit){
+  RenderEndpoints((device,id)=>{
+   IManager manager=null;
+   try{
+    manager=Manager(device);
+    VisitSessions(manager,(control,state)=>{
+     uint pid;
+     try{
+      if(control.GetProcessId(out pid)==0&&pid!=0&&control.IsSystemSoundsSession()==1)visit(pid,(IVolume)control,state);
+     }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+     return false;
+    });
+   }finally{Release(manager);}
+  });
+ }
+ // Called only by the open mixer. Ignore volume changes and session order.
+ public static bool SessionsChanged(){
+  bool changed=false;int count=0,seen=0;
+  RenderEndpoints((device,id)=>{
+   IManager manager;
+   if(!mixerManagers.TryGetValue(id,out manager)){changed=true;return;}
+   VisitSessions(manager,(session,state)=>{
+    if(!held.Contains(session))changed=true;
+    seen++;return false;
+   });
+   count++;
+  });
+  return changed||count!=mixerManagers.Count||seen!=held.Count;
+ }
+ internal static double PeakScale(float peak){
+  return peak>0&& !Single.IsInfinity(peak)?Math.Sqrt(Math.Min(1,peak)):0;
+ }
+ internal static double Peak(string key){
+  List<IVolume> volumes;float peak=0;
+  if(groups.TryGetValue(key,out volumes))foreach(var v in volumes)try{
+   var meter=v as IMeter;float value;bool muted;
+   if(meter!=null&&v.GetMute(out muted)>=0&&!muted&&meter.GetPeakValue(out value)>=0&&value>peak)peak=value;
+  }catch(COMException){}
+  return PeakScale(peak);
  }
  static readonly List<object> held=new List<object>();
  static readonly Dictionary<string,List<IVolume>> groups=new Dictionary<string,List<IVolume>>();
  static void Release(object value){if(value!=null && Marshal.IsComObject(value))Marshal.ReleaseComObject(value);}
- public static void Close(){mixerId=null;Release(mixerManager);mixerManager=null;groups.Clear();foreach(object value in held)Release(value);held.Clear();Release(endpointObject);endpointObject=null;}
+ public static void Close(){mixerId=null;foreach(var manager in mixerManagers.Values)Release(manager);mixerManagers.Clear();groups.Clear();foreach(object value in held)Release(value);held.Clear();Release(endpointObject);endpointObject=null;}
  public static Row[] Open() {return Open(true);}
  public static Row[] Open(Func<uint,string> resolve) {return Open(true,resolve);}
  public static Row[] OpenMaster() {return Open(false);}
  static Row[] Open(bool enumerateSessions,Func<uint,string> resolve=null) {
-  Close();IEnum enumerator=null;IDevice device=null;object managerObject=null;ISessions sessions=null;
+  Close();IEnum enumerator=null;IDevice device=null;
   try {
    enumerator=(IEnum)new Enumerator();int hr=enumerator.GetDefaultAudioEndpoint(0,1,out device);Marshal.ThrowExceptionForHR(hr);
    Guid id=typeof(IEndpoint).GUID;Marshal.ThrowExceptionForHR(device.Activate(ref id,23,IntPtr.Zero,out endpointObject));
@@ -502,15 +533,10 @@ public static partial class AuraAudio {
    Marshal.ThrowExceptionForHR(((IEndpoint)endpointObject).GetMute(out mute));
    var rows=new List<Row>();rows.Add(new Row{Key="master",Name="Общая громкость",Percent=(int)Math.Round(level*100),Muted=mute});
    if(!enumerateSessions)return rows.ToArray();
-   id=typeof(IManager).GUID;Marshal.ThrowExceptionForHR(device.Activate(ref id,23,IntPtr.Zero,out managerObject));
-   Marshal.ThrowExceptionForHR(((IManager)managerObject).GetSessionEnumerator(out sessions));
-   int count;Marshal.ThrowExceptionForHR(sessions.GetCount(out count));var info=new Dictionary<string,Row>();
-   for(int i=0;i<count;i++) {
-    object session=null;
-    try {
-     if(sessions.GetSession(i,out session)<0||session==null)continue;
-     var control=(IControl)session;int state;
-     if(control.GetState(out state)<0||state==2)continue;
+   var info=new Dictionary<string,Row>();
+   RenderEndpoints((dev,output)=>{
+    IManager manager=Manager(dev);mixerManagers.Add(output,manager);
+    VisitSessions(manager,(control,state)=>{
      uint pid;control.GetProcessId(out pid);bool system=control.IsSystemSoundsSession()==0;
      string name=system?"Системные звуки":"Приложение "+pid,path=null;
      string sessionIcon=null;
@@ -526,20 +552,21 @@ public static partial class AuraAudio {
       }catch{}
      }
      string key=SessionKey(system,pid,path);
-     var volume=(IVolume)session;
+     var volume=(IVolume)control;
      if(!groups.ContainsKey(key)){groups[key]=new List<IVolume>();info[key]=new Row{Key=key,Name=name,Path=path,Pid=pid};}
      if(String.IsNullOrEmpty(info[key].IconPath))info[key].IconPath=sessionIcon;
-     groups[key].Add(volume);info[key].Active|=state==1;held.Add(session);session=null;
-    }catch(COMException){}catch(InvalidCastException){}
-    finally{Release(session);}
-   }
+     if(state==1&&!info[key].Active)info[key].Pid=pid;
+     groups[key].Add(volume);info[key].Active|=state==1;held.Add(control);return true;
+    });
+   });
    foreach(var pair in groups) {
     var current=ReadLevel(pair.Key);if(current==null)continue;
-    var row=info[pair.Key];row.Percent=current.Percent;row.Muted=current.Muted;rows.Add(row);
+    var row=info[pair.Key];
+    if(row.Key!="system"&&row.Pid!=0)row.Identity=MixerIdentity(row.Path,AuraNative.ProcessAppId(row.Pid));
+    row.Percent=current.Percent;row.Muted=current.Muted;rows.Add(row);
    }
-   mixerManager=managerObject;managerObject=null;
    return rows.ToArray();
-  }catch{Close();throw;}finally{Release(sessions);Release(managerObject);Release(device);Release(enumerator);}
+  }catch{Close();throw;}finally{Release(device);Release(enumerator);}
  }
  public static Row ReadLevel(string key){
   float level;bool muted;

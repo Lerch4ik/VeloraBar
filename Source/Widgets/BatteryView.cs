@@ -4,6 +4,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 internal sealed partial class Aura {
  internal static string BatteryKind(string kind,string name){
@@ -25,12 +27,18 @@ internal sealed partial class Aura {
    default:return "M 2,7 H 20 V 17 H 2 Z M 23,10 V 14 M 6,10 V 14 M 10,10 V 14";
   }
  }
+ static readonly string[] batteryIcons={"","mouse","keyboard","audio","pad","computer","battery"};
+ Action batteryPage;
+ Button hiddenDevices;
+ ScrollViewer deviceScroll;
  void BatteryCard(FrameworkElement target){
   var origin=bars.FirstOrDefault(b=>!b.closed&&b.w==Window.GetWindow(target));
   var box=Card(target,"Заряд устройств",384,null,head=>{
    var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=28;DockPanel.SetDock(close,Dock.Right);
    var settingsButton=Mini(head,"\uE713","Пороги уведомлений",()=>{CloseCard();Settings(5);});
    settingsButton.Width=28;DockPanel.SetDock(settingsButton,Dock.Right);
+   hiddenDevices=Mini(head,"\uE7B3","Скрытые устройства",HiddenDevices);
+   hiddenDevices.Width=28;DockPanel.SetDock(hiddenDevices,Dock.Right);
    if(origin!=null&&!C.Widget(origin.primary,"Devices")){
     var pin=Mini(head,"\uE718","Показывать заряд на панели",()=>{
      C.options[Profile.WidgetKey(origin.primary,"Devices")]=true;
@@ -46,7 +54,7 @@ internal sealed partial class Aura {
   if(box==null)return;
   var host=card;
   deviceList=new StackPanel();
-  Child(box,new ScrollViewer{Content=deviceList,MaxHeight=344,Template=(ControlTemplate)host.FindResource("SettingsScroll"),
+  deviceScroll=Child(box,new ScrollViewer{Content=deviceList,MaxHeight=344,Template=(ControlTemplate)host.FindResource("SettingsScroll"),
    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   var actions=Child(box,new DockPanel{Margin=new Thickness(2,8,2,0)});
   var bluetooth=ActionButton(actions,"Bluetooth",()=>{
@@ -60,14 +68,21 @@ internal sealed partial class Aura {
   });
   scanButton.Width=34;scanButton.Height=33;scanButton.Background=Paint(Accent,.18);scanButton.Foreground=Paint(Accent);
   scanStatus=Single(actions,"",12);scanStatus.Opacity=.76;scanStatus.Margin=new Thickness(9,0,2,0);
-  host.Closed+=delegate{deviceList=null;scanButton=null;scanStatus=null;};
+  host.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&batteryPage!=null){e.Handled=true;BatteryBack();}};
+  host.Closed+=delegate{deviceList=null;scanButton=null;scanStatus=null;batteryPage=null;hiddenDevices=null;deviceScroll=null;};
   ScanStatus();DrawDevices();
   if(!checking)ScanDevices();
  }
- void DeviceRow(string name,string kind,string detail,string label,string color,int? percent){
-  var tile=Child(deviceList,new Border{CornerRadius=new CornerRadius(14),Background=Paint(color,.075),
-   Margin=new Thickness(2,3,2,3),Padding=new Thickness(13,11,13,11)});
-  var line=new DockPanel();tile.Child=line;
+ void DeviceRow(BatteryRecord record,string original,string kind,string detail,string label,string color,int? percent){
+  if(record.Hidden)return;
+  string name=record.Title(original);
+  kind=record.Shape(kind);
+  var tile=Child(deviceList,new Border{CornerRadius=new CornerRadius(14),Background=Paint(color,.075),Margin=new Thickness(2,3,2,3)});
+  var edit=ActionButton(null,"",()=>BatteryDetails(record,original));
+  HintButton(edit,name+" · История и настройки");
+  edit.Background=Brushes.Transparent;edit.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+  edit.Padding=new Thickness(13,11,13,11);edit.Margin=new Thickness(0);
+  var line=new DockPanel();tile.Child=edit;edit.Content=line;
   var icon=new System.Windows.Shapes.Path{Width=24,Height=24,Data=Geometry.Parse(BatteryShape(kind)),
     Stroke=Paint(color),StrokeThickness=1.7,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
   Child(line,new Border{Width=40,Height=40,Child=icon,CornerRadius=new CornerRadius(12),Background=Paint(color,.14),Margin=new Thickness(0,0,12,0)});
@@ -85,6 +100,8 @@ internal sealed partial class Aura {
  }
  void DrawDevices(){
   if(deviceList==null)return;
+  if(hiddenDevices!=null)hiddenDevices.Visibility=V(BatteryRecords.Values.Any(x=>x.Hidden));
+  if(batteryPage!=null){batteryPage();return;}
   deviceList.Children.Clear();
   var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(var device in devices.Values.OrderBy(x=>x.Key!="computer").ThenBy(x=>x.Value).ThenBy(x=>x.Name)){
@@ -96,25 +113,149 @@ internal sealed partial class Aura {
    if(low)detail+="  ·  Низкий заряд";
    if(device.ChargingNow||(!computer&&device.Charging))detail+="  ·  Заряжается";
    if(stale)detail+="  ·  Данные на "+device.Updated.ToLocalTime().ToShortTimeString();
-   DeviceRow(device.Name,kind,detail,device.Value+"%",stale?"#BDC1D4":low?"#FF929D":device.Charging?"#70DFBC":Accent,device.Value);
+   var record=BatteryInfo(device);
+   string estimate=record.Estimate(BatteryRecord.Minute(DateTime.UtcNow));
+   if(!stale&&!device.Charging&&estimate!="")detail=estimate+"  ·  "+detail;
+   DeviceRow(record,device.Name,kind,detail,device.Value+"%",stale?"#BDC1D4":low?"#FF929D":device.Charging?"#70DFBC":Accent,device.Value);
    names.Add(device.Name);
   }
   foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&x.Charging&&!x.Percent.HasValue))
-   if(names.Add(receiver.Name))DeviceRow(receiver.Name,"pad","Питание подключено","Заряжается",Accent,null);
+   if(names.Add(receiver.Name))DeviceRow(BatteryInfo(receiver.Id),receiver.Name,"pad","Питание подключено","Заряжается",Accent,null);
   foreach(var pad in controllers){
    if(pad.Percent.HasValue||HasHidReading(pad)||(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level)))continue;
-   if(names.Add(pad.Name))DeviceRow(pad.Name,"pad","Геймпад",pad.Charging?"Заряжается":pad.Level,Accent,null);
+   if(names.Add(pad.Name))DeviceRow(BatteryInfo(pad.Key),pad.Name,"pad","Геймпад",pad.Charging?"Заряжается":pad.Level,Accent,null);
   }
   foreach(var bt in accessories.Values.Where(x=>!String.IsNullOrWhiteSpace(x.Name))
    .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.OrderByDescending(x=>x.Ble).First()).OrderBy(x=>x.Name)){
    if(devices.Values.Any(x=>x.Endpoint==bt.Key)||bt.Address==null&&!names.Add(bt.Name))continue;
-   DeviceRow(bt.Name,BatteryKind(null,bt.Name),"Bluetooth · Подключено",workers.Contains(bt.Key)?"Проверяю…":"Нет данных","#B3BACE",null);
+   DeviceRow(BatteryInfo(bt.Key),bt.Name,BatteryKind(null,bt.Name),"Bluetooth · Подключено",workers.Contains(bt.Key)?"Проверяю…":"Нет данных","#B3BACE",null);
   }
   if(deviceList.Children.Count==0){
    var empty=Child(deviceList,new StackPanel{Margin=new Thickness(12,21,12,21)});
    Child(empty,Glyph("\uE83F",28)).Foreground=Paint(Accent);
    Label(empty,scanning?"Ищу устройства…":"Пока нет данных о заряде",15,true).TextAlignment=TextAlignment.Center;
-   Label(empty,"Подключи устройство или выведи его из спящего режима. Список обновится автоматически.",12).TextAlignment=TextAlignment.Center;
+   if(BatteryRecords.Values.Any(x=>x.Hidden))ActionButton(empty,"Скрытые устройства",HiddenDevices);
+   else Label(empty,"Подключи устройство или выведи его из спящего режима. Список обновится автоматически.",12).TextAlignment=TextAlignment.Center;
   }
+ }
+
+ void BatteryBack(){
+  batteryPage=null;
+  if(deviceScroll!=null)deviceScroll.ScrollToTop();
+  DrawDevices();
+ }
+ void DevicePageTitle(string name){
+  deviceList.Children.Clear();
+  if(deviceScroll!=null)deviceScroll.ScrollToTop();
+  var head=Child(deviceList,new DockPanel{Margin=new Thickness(2,0,2,5)});
+  Mini(head,"\uE72B","Назад",BatteryBack).Width=28;
+  var title=Single(head,name,14,true);
+  title.ToolTip=name;title.Margin=new Thickness(8,0,0,0);
+ }
+ void RestoreDevices(Panel parent,bool preferences){
+  foreach(var record in BatteryRecords.Values.Where(x=>x.Hidden).OrderBy(x=>x.Title(x.HiddenName))){
+   var button=ActionButton(parent,"",()=>{
+    if(!preferences)batteryPage=null;
+    SetBatteryHidden(record,null,false);
+    if(preferences)RefreshPage();
+   });
+   string name=record.Title(String.IsNullOrEmpty(record.HiddenName)?"Устройство":record.HiddenName);
+   HintButton(button,"Показать · "+name);
+   button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+   var line=new DockPanel();button.Content=line;
+   var show=Single(line,"Показать",12,true);show.Margin=new Thickness(8,0,0,0);
+   show.Foreground=Paint(Accent);DockPanel.SetDock(show,Dock.Right);
+   Single(line,name,13);
+  }
+ }
+ void HiddenDevices(){
+  DevicePageTitle("Скрытые устройства");
+  batteryPage=delegate{};
+  RestoreDevices(deviceList,false);
+ }
+ void BatteryThresholds(){
+  var visible=devices.Values.Where(x=>!BatteryInfo(x).Hidden).ToList();
+  foreach(var device in visible)SliderRow(DeviceName(device),C.studio,"alert:"+device.Key,5,50,15,"%");
+  if(visible.Count==0)Hint("Пока нет данных о заряде. Подключи устройство и открой раздел ещё раз.");
+  Hint("Нажми на устройство в окне заряда, чтобы посмотреть график за сутки, изменить имя или значок.");
+  if(BatteryRecords.Values.Any(x=>x.Hidden)){
+   Label(content,"Скрытые устройства",15,true);
+   RestoreDevices(content,true);
+  }
+ }
+ void BatteryDetails(BatteryRecord record,string original){
+  DevicePageTitle(original);
+  var status=Single(deviceList,"",12,true);
+  status.Foreground=Paint(Accent);status.Margin=new Thickness(6,0,6,6);
+  var chart=Child(deviceList,new StackPanel());
+  batteryPage=delegate{
+   var current=devices.Values.FirstOrDefault(x=>BatteryInfo(x)==record);
+   int now=BatteryRecord.Minute(DateTime.UtcNow);
+   string estimate=record.Estimate(now);
+   status.Text=current==null?"Нет текущего показания":current.Value+"%  ·  "+(current.Charging?"Питание подключено":
+    (DateTime.UtcNow-current.Updated).TotalMinutes>3?"Показание устарело":estimate!=""?"Осталось "+estimate:"Оценка появится по мере разряда");
+   DrawBatteryChart(chart,record,now);
+  };
+  batteryPage();
+  Label(deviceList,"Название и значок",12,true).Margin=new Thickness(5,5,5,1);
+  var input=Child(deviceList,new TextBox{MaxLength=40,Text=record.Title(original),Padding=new Thickness(8,5,8,5),
+   ToolTip="Очисти поле, чтобы вернуть исходное название"});
+  System.Windows.Automation.AutomationProperties.SetName(input,"Название устройства");
+  var choices=Child(deviceList,new UniformGrid{Rows=1});
+  string selected=record.Icon;
+  string[] names={"Автоматически","Мышь","Клавиатура","Наушники","Геймпад","Ноутбук","Батарея"};
+  for(int i=0;i<batteryIcons.Length;i++){
+   string kind=batteryIcons[i];
+   var pick=ActionButton(choices,"Авто",()=>{
+    selected=kind;
+    foreach(Button b in choices.Children)MarkChoice(b,Equals(b.Tag,selected));
+   });
+   pick.FontSize=11;pick.Margin=new Thickness(2);pick.Padding=new Thickness(0);
+   pick.Tag=kind;HintButton(pick,names[i]);MarkChoice(pick,kind==selected);
+   if(kind!="")pick.Content=new System.Windows.Shapes.Path{Width=24,Height=24,Data=Geometry.Parse(BatteryShape(kind)),
+    Stroke=Brushes.White,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+  }
+  var row=Child(deviceList,new UniformGrid{Rows=1,Margin=new Thickness(0,6,0,0)});
+  var hide=ActionButton(row,"Скрыть",()=>{batteryPage=null;SetBatteryHidden(record,original,true);});
+  hide.ToolTip="Скрыть в списке и на значке устройств, отключить предупреждения";
+  var save=ActionButton(row,"Сохранить",()=>{
+   string value=input.Text.Trim();
+   record.Alias=value==original?"":value;record.Icon=selected;
+   WriteBatteryRecords();BatteryBack();SetBadges();
+  });
+  save.Background=Paint(Accent,.24);
+  input.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
+ }
+ void DrawBatteryChart(StackPanel parent,BatteryRecord record,int now){
+  parent.Children.Clear();
+  var samples=record.Points.Where(x=>x.Minute>=now-BatteryRecord.Day&&x.Minute<=now).ToArray();
+  var graph=Child(parent,new Border{CornerRadius=new CornerRadius(10),Margin=new Thickness(3,0,3,0),
+   Background=Paint(Accent,.07),Padding=new Thickness(10,8,10,8),Height=96});
+  if(samples.Length<2){
+   graph.Child=Label(null,"График за последние сутки появится после нескольких измерений.",12);
+   return;
+  }
+  var stack=new StackPanel();graph.Child=stack;
+  var plot=Child(stack,new Canvas{Height=56,Margin=new Thickness(1,2,1,1)});
+  int from=samples[0].Minute,to=samples[samples.Length-1].Minute;
+  var dates=Child(stack,new DockPanel());
+  Func<int,string> local=min=>new DateTime(min*TimeSpan.TicksPerMinute,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
+  var end=Single(dates,local(to),11);DockPanel.SetDock(end,Dock.Right);
+  Single(dates,local(from),11);Single(dates,"Заряд за сутки",11).TextAlignment=TextAlignment.Center;
+  plot.SizeChanged+=delegate{
+   plot.Children.Clear();
+   for(int i=0;i<=2;i++)Child(plot,new System.Windows.Shapes.Line{X2=plot.ActualWidth,Y1=i*28,Y2=i*28,Stroke=Paint("#FFFFFF",.09)});
+   var line=new StreamGeometry();var dots=new GeometryGroup();
+   using(var context=line.Open()){
+    foreach(var point in samples){
+     var pos=new Point((point.Minute-from)*plot.ActualWidth/Math.Max(1,to-from),56*(1-point.Level/100d));
+     if(point.Break||point==samples[0])context.BeginFigure(pos,false,false);else context.LineTo(pos,true,false);
+     if(point.Break||point==samples[0]||point==samples[samples.Length-1])dots.Children.Add(new EllipseGeometry(pos,2.4,2.4));
+    }
+   }
+   line.Freeze();dots.Freeze();
+   Child(plot,new System.Windows.Shapes.Path{Data=line,Stroke=Paint(Accent),StrokeThickness=2,StrokeLineJoin=PenLineJoin.Round});
+   Child(plot,new System.Windows.Shapes.Path{Data=dots,Fill=Paint(Accent)});
+  };
  }
 }

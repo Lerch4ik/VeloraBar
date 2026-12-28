@@ -173,6 +173,7 @@ internal sealed partial class Aura {
    var before=slot>=0&&slot<a.items.Count?a.items[slot]:null;
    Action section=()=>menu.Items.Add(new Separator{Style=(Style)w.Resources["PanelMenuRule"]});
    Menu(menu,"Редактировать панель",()=>a.Settings(0,this),"\uE70F");
+   Menu(menu,"Профили оформления",()=>a.Settings(6,this),"\uE790");
    Menu(menu,"Закрепить приложение…",a.AddPin,"\uE718");
    Menu(menu,"Добавить разделитель",()=>a.Divider(before,false),"\uE8A7");
    section();
@@ -243,7 +244,7 @@ internal sealed partial class Aura {
     if(a.SettingsVisible&&a.page==0&&a.part==1&&!a.emptySearch&&Separate){
      string part=E("QuickWrap").IsMouseOver?"Quick":E("TrayWrap").IsMouseOver?"Tray":"Center";
      string prop=key+":"+part+":height";
-     c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,c.BlockHeight,46,height)+Math.Sign(e.Delta)));
+     c.studio[prop]=Math.Max(46,Math.Min(height,Profile.Number(c.studio,prop,look.BlockHeight,46,height)+Math.Sign(e.Delta)));
      Style();a.SelectBlock(this,part);e.Handled=true;return;
     }
     bool player=E("PlayerCapsule").IsMouseOver;

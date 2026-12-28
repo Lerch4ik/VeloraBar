@@ -331,7 +331,7 @@
           <Path Data="M 1,7 L 6,2 L 11,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" VerticalAlignment="Center"/>
         </Button>
         <Button x:Name="Language" ClickMode="Release" Content="··" FontSize="11" Width="32" Focusable="False" ToolTip="Следующая раскладка • Правая кнопка — параметры языка"/>
-        <Button x:Name="CalendarButton" ToolTip="Календарь" Width="80" Height="40">
+        <Button x:Name="CalendarButton" ToolTip="Календарь, таймер и уведомления" Width="80" Height="40">
           <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="Clock" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="White" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Center"/>
             <TextBlock x:Name="Date" Width="78" TextAlignment="Center" Typography.NumeralAlignment="Tabular" Foreground="#CDD0E1" FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>

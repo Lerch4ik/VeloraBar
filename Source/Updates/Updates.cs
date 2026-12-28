@@ -113,39 +113,57 @@ internal sealed partial class Aura {
   return "Сбой на этапе «"+stage+"». Подробности в журнале.";
  }
  bool updating;
+ Action requestRollback;
+ Action resetChannel;
+ static string PortableRoot{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");}}
  void BindUpdate(Window owner,Button button,TextBlock status,Action commit){
   Action readyForClick=delegate{
    var release=available;
    button.Content=release==null?"Проверить":"Обновиться";
-   button.ToolTip=release==null?"Проверить наличие обновлений":"Установить "+release.Version+", сохранить настройки и перезапустить VeloraBar";
+   button.ToolTip=release==null?"Проверить наличие обновлений":"Установить "+release.Label+", сохранить настройки и перезапустить VeloraBar";
    button.IsEnabled=!demo&&!checking&&!updating;
   };
   refreshUpdate=delegate{
    readyForClick();
    status.ToolTip=null;
-   status.Text=available==null?"Установлена последняя версия "+UpdatePackage.CurrentVersion:"Доступна версия "+available.Version;
+   status.Text=available==null?"Установлена последняя версия "+UpdatePackage.CurrentVersion:"Доступна версия "+available.Label;
   };
-  owner.Closed+=delegate{refreshUpdate=null;};
+  resetChannel=delegate{
+   lookup=null;announced=null;SetAvailable(null,false);readyForClick();
+   status.Text="Канал изменён. Проверь обновления.";
+  };
+  owner.Closed+=delegate{refreshUpdate=null;requestRollback=null;resetChannel=null;};
   if(available==null)readyForClick();else refreshUpdate();
-  button.Click+=async delegate{
+  Action<bool> run=async rollback=>{
    if(updating||ending||checking||demo||settings!=owner)return;
+   bool testing=p.On("TestReleases",false);
+   if(!rollback&&C.On("TestReleases",false)!=testing){status.Text="Сначала сохрани выбранный канал кнопкой «Готово».";return;}
    updating=true;button.IsEnabled=false;button.ToolTip=null;status.ToolTip=null;
    string stage="проверка";
    try{
     var release=available;
-    if(release==null){
+    if(rollback){
+     button.Content="Поиск…";status.Text="Ищу предыдущий выпуск…";
+     release=await Task.Run(()=>UpdatePackage.Latest(Installed,false,true));
+     if(ending||settings!=owner)return;
+     if(release==null){status.Text="Нет предыдущего совместимого выпуска.";return;}
+     status.Text="Доступен возврат к "+release.Label;
+     if(MessageBox.Show(owner,"Вернуться к VeloraBar "+release.Label+"? Программа перезапустится с настройками прежней версии. Настройки "+UpdatePackage.CurrentVersion+" останутся на этом ПК.","Возврат к предыдущему выпуску",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+    }else if(release==null){
      button.Content="Проверяю…";status.Text="Ищу обновления на GitHub…";
-     var result=await LatestRelease();
-     if(!ending)SetAvailable(result,settings==owner);
+     var request=LatestRelease();
+     var result=await request;
+     if(!ending&&lookup==request)SetAvailable(result,settings==owner);
      return;
     }
-    announced=release.Version;
+    if(!rollback)announced=release.Version;
     if(toast!=null&&toastKey==null)toast.Close();
     stage="загрузка";button.Content="Загрузка…";status.Text="Скачиваю версию "+release.Version;
-    var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VeloraBar");
+    var root=PortableRoot;
     if(Installed){
      var setup=await Task.Run(()=>release.DownloadInstaller(Path.Combine(Profile.Home,"Updates")));
-     if(ending||settings!=owner){File.Delete(setup);return;}
+     if(ending||settings!=owner||!rollback&&C.On("TestReleases",false)!=testing){File.Delete(setup);return;}
+     RecordPackage(setup,true);
      stage="сохранение настроек";commit();stage="запуск обновления";
      using(var installer=Process.Start(new ProcessStartInfo(setup,"/UPDATE="+Pid){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(setup)})){
       if(installer==null)throw new IOException("Не удалось запустить установщик.");
@@ -153,16 +171,20 @@ internal sealed partial class Aura {
      Quit();return;
     }
     var target=await Task.Run(()=>release.Download(root,RuntimeFiles()));
-    if(ending||settings!=owner){Directory.Delete(target,true);return;}
+    if(ending||settings!=owner||!rollback&&C.On("TestReleases",false)!=testing){Directory.Delete(target,true);return;}
     stage="сохранение настроек";commit();stage="запуск обновления";
-    string args="-Updated "+Pid+" "+UpdatePackage.Build+" \""+Exe+"\"";
+    RecordPackage(target,false);
+    // 1.1.x accepts the portable handoff only with an older source ID.
+    // 128 is the first protocol version. Only PID and path identify the old instance.
+    int protocol=rollback?128:UpdatePackage.Build;
+    string args="-Updated "+Pid+" "+protocol+" \""+Exe+"\"";
     using(var next=Process.Start(new ProcessStartInfo(Path.Combine(target,"VeloraBar.exe"),args){UseShellExecute=false,WorkingDirectory=target})){
      if(next==null)throw new IOException("Не удалось запустить обновление.");
     }
     Quit();
    }catch(Exception e){
     // A withdrawn or replaced asset must be checked again before retry.
-    if(stage=="загрузка")available=null;
+    if(!rollback&&stage=="загрузка")available=null;
     Log(new Exception("Обновление VeloraBar · "+stage,e));
     if(!ending&&settings==owner){
      status.Text=UpdateError(e,stage);
@@ -174,6 +196,8 @@ internal sealed partial class Aura {
     else if(!ending&&refreshUpdate!=null)refreshUpdate();
    }
   };
+  requestRollback=()=>run(true);
+  button.Click+=delegate{run(false);};
  }
  Window news;
  void ReleaseNotes(bool automatic){

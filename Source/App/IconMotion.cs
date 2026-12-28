@@ -125,7 +125,8 @@ public static class AuraIconMotion {
     }
     static void Neighbours(FrameworkElement b,bool hover) {
         Panel row=b.Parent as Panel;
-        if(!dock || !enabled || effect==5 || row==null || row.Name!="Apps")return;
+        if(!enabled || effect==5 || row==null || row.Name!="Apps")return;
+        if(row.Resources.Contains("DockNeighbours")?!true.Equals(row.Resources["DockNeighbours"]):!dock)return;
         int pos=row.Children.IndexOf(b);
         if(pos<0)return;
         for(int i=pos-1;i<=pos+1;i+=2){

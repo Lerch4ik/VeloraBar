@@ -13,7 +13,10 @@ internal sealed partial class Aura {
  // Both entry points run on the dispatcher. Share a pending request, but
  // never let the background timer initiate a download or a restart.
  Task<UpdatePackage> LatestRelease(){
-  if(lookup==null||lookup.IsCompleted)lookup=Task.Run(()=>UpdatePackage.Latest(Installed));
+  if(lookup==null||lookup.IsCompleted){
+   bool testing=p.On("TestReleases",false);
+   lookup=Task.Run(()=>UpdatePackage.Latest(Installed,testing));
+  }
   return lookup;
  }
  void ScheduleUpdates(){
@@ -29,8 +32,9 @@ internal sealed partial class Aura {
   Defer(UpdateJob,UpdateInterval,PollUpdates);
   if(updating||lookup!=null&&!lookup.IsCompleted)return;
   try{
-   var result=await LatestRelease();
-   if(!AutoCheck||updating)return;
+   var request=LatestRelease();
+   var result=await request;
+   if(!AutoCheck||updating||lookup!=request)return;
    SetAvailable(result,false);
    DispatchNotices();
   }catch(Exception ex){

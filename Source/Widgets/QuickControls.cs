@@ -72,13 +72,15 @@ internal sealed partial class Aura {
   }catch(Exception ex){Log(ex);}
  }
  void QuickControls(FrameworkElement target){
-  Button back=null,reload=null,powerSwitch=null;
+  Button back=null,reload=null,powerSwitch=null,edit=null,display=null;
   var thumb=new Border{Width=14,Height=14,CornerRadius=new CornerRadius(7),Margin=new Thickness(3,0,3,0)};
   var track=new Border{Child=thumb,Width=38,Height=20,CornerRadius=new CornerRadius(10)};
   TextBlock caption=null;
   var root=Card(target,"Быстрые настройки",392,null,head=>{
    back=Mini(head,"\uE72B","Назад",()=>{});back.Width=30;back.Visibility=Visibility.Collapsed;
    var close=Mini(head,"\uE8BB","Закрыть",CloseCard);close.Width=29;DockPanel.SetDock(close,Dock.Right);
+   edit=Mini(head,"\uE70F","Изменить плитки",()=>{});edit.Width=30;DockPanel.SetDock(edit,Dock.Right);
+   display=Mini(head,"\uE7F4","Управление экраном",()=>{});display.Width=30;DockPanel.SetDock(display,Dock.Right);
    reload=Mini(head,"\uE72C","Обновить список",()=>{});reload.Width=30;reload.Visibility=Visibility.Collapsed;DockPanel.SetDock(reload,Dock.Right);
    powerSwitch=Child(head,new Button{Content=track,Width=48,Height=28,Padding=new Thickness(0),Background=Brushes.Transparent,
     Tag="RadioSwitch",Visibility=Visibility.Collapsed});
@@ -114,24 +116,49 @@ internal sealed partial class Aura {
    if(selectedRadio!=null&&!pending&&!picker.Busy&&selectedRadio.state.HasValue)
     selectedRadio.button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   };
+  Action closeDisplay=null;
+  Action disposePage=()=>{
+   if(closeDisplay!=null){closeDisplay();closeDisplay=null;}
+   picker.Stop();
+  };
+  Action<string> enter=title=>{
+   body.Visibility=display.Visibility=edit.Visibility=Visibility.Collapsed;
+   page.Visibility=back.Visibility=Visibility.Visible;caption.Text=title;back.Focus();
+  };
   Action leave=()=>{
    selectedRadio=null;powerSwitch.Visibility=Visibility.Collapsed;
-   picker.Stop();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
+   disposePage();page.Visibility=back.Visibility=reload.Visibility=Visibility.Collapsed;
+   display.Visibility=edit.Visibility=Visibility.Visible;
    caption.Text="Быстрые настройки";body.Visibility=Visibility.Visible;
   };
   back.Click+=delegate{leave();};
-  host.Closed+=delegate{picker.Stop();};
+  host.Closed+=delegate{disposePage();};
   host.PreviewKeyDown+=(s,e)=>{
    if(e.Key!=System.Windows.Input.Key.Escape)return;
    e.Handled=true;if(page.IsVisible)leave();else CloseCard();
   };
   reload.Click+=delegate{picker.Refresh();};
-  var grid=Child(body,new UniformGrid{Columns=2});
-  var titles=new[]{"Wi-Fi","Bluetooth","Режим полёта","Энергосбережение"};
-  var codes=new[]{"\uE701","\uE702","\uE709"};
+  var grid=Child(body,new Grid());
+  grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());
+  var layoutTiles=new QuickLayout(Profile.Get(p.data,"quickTiles",QuickLayout.Default));
+  var cells=new Grid[quickIds.Length];
+  edit.Click+=delegate{
+   enter("Плитки");
+   EditQuickTiles(page,layoutTiles,updated=>{
+    layoutTiles=updated;
+    p.data["quickTiles"]=updated.Save();
+    if(draft!=null)draft.data["quickTiles"]=updated.Save();
+    Save();layoutTiles.Arrange(grid,cells);leave();
+   });
+  };
   var urls=new[]{"network-wifi","bluetooth","network-airplanemode","powersleep"};
   var tiles=new SwitchTile[4];
   Action<string> system=uri=>{if(!demo&&host==card){CloseCard();Open("ms-settings:"+uri);}};
+  Action<bool> screenPage=rate=>{
+   enter("Экран");
+   closeDisplay=QuickDisplayPage(page,host,target,rate,system);
+  };
+  display.Click+=delegate{screenPage(false);};
   Action refresh=()=>{
    for(int i=0;i<2;i++){
     var radio=tiles[i].radio;
@@ -144,17 +171,15 @@ internal sealed partial class Aura {
   };
   for(int n=0;n<4;n++){
    int index=n;
-   var tile=tiles[n]=new SwitchTile{title=titles[n],uri=urls[n]};
-   var cell=Child(grid,new Grid());
+   var tile=tiles[n]=new SwitchTile{title=quickNames[n],uri=urls[n]};
+   var cell=cells[n]=new Grid();
    var b=tile.button=Child(cell,new Button{Height=78,Padding=new Thickness(12,9,n<2?49:12,9),HorizontalContentAlignment=HorizontalAlignment.Stretch});
    if(n<2){
     var arrow=Mini(cell,"\uE76C",n==0?"Сети Wi-Fi":"Устройства Bluetooth",()=>{
      if(pending)return;
-     body.Visibility=Visibility.Collapsed;
-     page.Visibility=back.Visibility=reload.Visibility=Visibility.Visible;
-     caption.Text=index==0?"Сети Wi-Fi":"Bluetooth";
+     enter(index==0?"Сети Wi-Fi":"Bluetooth");reload.Visibility=Visibility.Visible;
      selectedRadio=tile;shown=tile.state;powerSwitch.Visibility=Visibility.Visible;
-     syncRadio();picker.Show(index,tile);back.Focus();
+     syncRadio();picker.Show(index,tile);
     });
     arrow.Width=36;arrow.Height=66;arrow.HorizontalAlignment=HorizontalAlignment.Right;
     arrow.Margin=new Thickness(0,0,9,0);arrow.Background=Paint("#FFFFFF",.06);
@@ -165,7 +190,7 @@ internal sealed partial class Aura {
    DockPanel.SetDock(tile.dot,Dock.Right);
    var symbol=Child(top,new ContentControl{HorizontalAlignment=HorizontalAlignment.Left,Height=18,Width=19});
    tile.glyph=symbol;
-   if(n<3)symbol.Content=Glyph(codes[n],17);
+   if(n<3)symbol.Content=Glyph(quickGlyphs[n],17);
    else{
     var leaf=new System.Windows.Shapes.Path{
      Data=Geometry.Parse("M 4,14 C -1,5 8,5 16,1 C 17,11 14,17 4,14 M 1,17 L 11,8"),
@@ -173,7 +198,7 @@ internal sealed partial class Aura {
     leaf.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=symbol});
     symbol.Content=leaf;
    }
-   Single(layout,titles[n],13,true).Margin=new Thickness(0,5,0,0);
+   Single(layout,quickNames[n],13,true).Margin=new Thickness(0,5,0,0);
    tile.status=Single(layout,"",11);tile.status.Opacity=.78;
    PaintSwitch(tile,demo?(bool?)(n<2):null,!demo);
    b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;system(tile.uri);};
@@ -203,6 +228,20 @@ internal sealed partial class Aura {
     finally{pending=false;page.IsEnabled=true;syncRadio();ReadNetwork();}
    };
   }
+  for(int n=4;n<cells.Length;n++){
+   int index=n;
+   var cell=cells[n]=new Grid();
+   var button=ActionButton(cell,"",()=>{if(index==6)system("nightlight");else screenPage(index==5);});
+   button.Height=78;button.Padding=new Thickness(12,9,12,9);button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+   var layout=new StackPanel();button.Content=layout;
+   var top=Child(layout,new DockPanel());
+   Child(top,Glyph(quickGlyphs[n],17)).Foreground=Paint(Accent);
+   var arrow=Child(top,Glyph(n==6?"\uE8A7":"\uE76C",12));arrow.HorizontalAlignment=HorizontalAlignment.Right;
+   Single(layout,quickNames[n],13,true).Margin=new Thickness(0,5,0,0);
+   Single(layout,n==6?"Параметры Windows":"Этот монитор",11).Opacity=.78;
+   HintButton(button,quickNames[n]);
+  }
+  layoutTiles.Arrange(grid,cells);
   var sound=Child(body,new DockPanel{Margin=new Thickness(4,11,5,10)});
   bool muted=false,sync=false;
   var speaker=Mini(sound,"\uE767","Выключить или включить звук",()=>{});speaker.Width=34;speaker.Height=32;

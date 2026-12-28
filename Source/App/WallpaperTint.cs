@@ -57,7 +57,7 @@ internal sealed partial class Aura {
  }
  void RefreshWall(){
   if(!C.Rule("Adaptive"))return;
-  if(game&&!SettingsVisible){Defer("Оттенок обоев",20000,RefreshWall,true);return;}
+  if((game||idleSavings)&&!SettingsVisible){Defer("Оттенок обоев",20000,RefreshWall,true);return;}
   UpdateWall();
  }
  static class WallpaperSampler {

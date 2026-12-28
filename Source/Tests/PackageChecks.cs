@@ -44,6 +44,16 @@ internal sealed partial class Aura {
   };
   string json=release(next.ToString(),data);
   foreach(bool installed in new[]{false,true}){
+   string beta=release(next+"-beta.1",data).Replace("\"prerelease\":false","\"prerelease\":true");
+   string stable=release("1.1.17",data);
+   string list="["+stable+","+beta+","+release("1.1.16",data)+"]";
+   var test=UpdatePackage.SelectList(list,installed,false);
+   var rollback=UpdatePackage.SelectList(list,installed,true);
+   check(test!=null&&test.Preview&&test.Version==next&&test.Url.Contains("-beta.1/"),"тестовый канал");
+   check(rollback!=null&&!rollback.Preview&&rollback.Version.ToString()=="1.1.17","предыдущий выпуск");
+   reject(()=>UpdatePackage.Select(beta,installed),"стабильный канал");
+   check(UpdatePackage.SelectList(list.Replace("\"draft\":false","\"draft\":true"),installed,false)==null,"черновики");
+   check(UpdatePackage.SelectList(list.Replace("github.com","example.org"),installed,true)==null,"проверка адреса при возврате");
    var package=UpdatePackage.Select(json,installed);
    check(package!=null&&package.Version==next&&package.Url==prefix+next+"/"+(installed?setup:portable)&&
     package.Digest==SampleDigest(installed?installer:data),"выбор пакета "+(installed?setup:portable));
@@ -65,6 +75,12 @@ internal sealed partial class Aura {
    var target=update.Extract(data,root,files);
    check(Path.GetDirectoryName(target)==root&&Directory.GetFiles(target,"*",SearchOption.AllDirectories).Length==files.Length&&
     files.All(file=>File.ReadAllText(Path.Combine(target,file))==file),"содержимое и состав распакованной версии");
+   string prior=update.Extract(data,root,files),modified=update.Extract(data,root,files);
+   string older=update.Extract(data,root,files),untracked=update.Extract(data,root,files);
+   foreach(string item in new[]{prior,modified,older,target})RecordPackage(item,false);
+   File.AppendAllText(Path.Combine(modified,"README.txt"),"custom");
+   PrunePackages(root,target,prior,new Version(next.Major+1,0,0));
+   check(!Directory.Exists(older)&&Directory.Exists(prior)&&Directory.Exists(modified)&&Directory.Exists(untracked)&&Directory.Exists(target),"безопасная очистка");
   }finally{Directory.Delete(root,true);}
   Console.WriteLine("PASS: update versions, setup and portable assets, integrity, failed extraction cleanup and runtime files");
  }

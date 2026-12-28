@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.17.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.17.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -203,12 +203,13 @@ internal sealed partial class Aura {
   ReadNetwork();
   try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged+=NetworkUpdated;}catch(Exception e){Log(e);}
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=NetworkForWeather;}catch(Exception e){Log(e);}
-  WatchBatteries();StartMedia();ScanDevices();Weather();Report();
+  StartAgenda();WatchBatteries();StartMedia();StartMixerLevels();ScanDevices();Weather();Report();
   Defer("Проверка заряда после запуска",5500,()=>{
    if(!devices.Keys.Any(k=>k!="computer")&&bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices")))ScanDevices();
   },true);
   ScheduleUpdates();
   if(loginLaunch)ConfirmLogin();
+  ScheduleCleanup();
   if(!demo&&!checking){
    Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});
   }
@@ -230,7 +231,7 @@ internal sealed partial class Aura {
   if(autoIcons)try{if(AuraDesk.DesktopIconState()==0)AuraDesk.ToggleDesktopIcons();MarkIcons(false);}catch(Exception ex){Log(ex);}
   if(restored&&snapshot!=null&&File.Exists(State))try{if(File.ReadAllText(State)==snapshot)File.Delete(State);}catch{}
   if(armed)Write();
-  try{CloseCard();StopMedia();AuraAudio.Close();AuraDepth.Stop();AuraNative.StopIcons();}catch(Exception ex){Log(ex);}
+  try{CloseCard();StopMedia();StopMixerLevels();AuraAudio.Close();AuraDepth.Stop();AuraNative.StopIcons();}catch(Exception ex){Log(ex);}
   if(guard!=null)guard.Dispose();
   Application.Current.Shutdown();
  }
