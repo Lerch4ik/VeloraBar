@@ -58,12 +58,39 @@ internal sealed partial class Aura {
    Navigate(0);TestChoice("Сплошной",()=>!bar.Separate);
    draft=null;p=new Profile(Profile.Json.Serialize(p.data));bar.Style();
    check(bar.Separate&&C.Skin==2&&Surface=="#271C29"&&center.Background.Opacity==.6&&center.Height==61,"сохранение, отмена и повторная загрузка");
+   CheckWindowShape(bar);
    if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1")RenderPanelStyles(bar);
   }finally{
    rail.MinWidth=0;p=saved;draft=previous;Navigate(0);
    bar.Position();bar.Style();bar.Apps();bar.Music();bar.Time();
   }
   Console.WriteLine("PASS: live WPF panel styles, merged and separate glass, custom sizing, theme, save, discard and reload");
+ }
+
+ void CheckWindowShape(Bar bar){
+  var old=active;var saved=p;
+  var probe=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
+   Width=300,Height=180,ShowActivated=false,AllowsTransparency=true,Opacity=0};
+  try{
+   p=p.Copy();C.options["Skin"]=5;C.studio["Merge"]=false;
+   var d=bar.d;
+   probe.Show();active=new WindowInteropHelper(probe).Handle;
+   bar.Style();
+   Action<int,int,int,int,bool> check=(x,y,width,height,solid)=>{
+    if(!AuraDesk.Place(active,x,y,width,height))throw new InvalidDataException("Позиция окна");
+    RefreshWindowStyles();
+    if(bar.Separate==solid||bar.E("CenterPlate").IsVisible==solid||
+       Grid.GetRowSpan(bar.E("Shell"))!=(solid?2:1))
+     throw new InvalidDataException("По окну "+width+"x"+height+" solid="+solid);
+   };
+   int w=d.Right-d.Left,h=d.Bottom-d.Top;
+   check(d.Left,d.Top,w/2,h,false);
+   check(d.WorkLeft,d.WorkTop,d.WorkRight-d.WorkLeft,d.WorkBottom-d.WorkTop,true);
+   check(d.Left+30,d.Top+30,w-60,h-60,false);
+   check(d.Left,d.Top,w,h,true);
+   check(d.Left,d.Top,w/2,h/2,false);
+   Console.WriteLine("PASS: adaptive panel islands, work area, normal window, fullscreen and restore");
+  }finally{active=old;p=saved;probe.Close();bar.Style();}
  }
 
  void RenderPanelStyles(Bar bar){

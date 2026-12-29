@@ -71,6 +71,7 @@ internal sealed partial class Aura {
    if(!b.hidden&&b.w.WindowState==WindowState.Minimized)b.w.WindowState=WindowState.Normal;
    if(!b.hidden&&!AuraNative.IsWindowVisible(b.h))AuraNative.ShowWindowAsync(b.h,8);
    if(!positioning)b.CheckEdge();
+   if(!positioning&&!b.hidden&&b.skin==5)b.RefreshWindowStyle();
    if(b.hidden&&(b.cover==IntPtr.Zero||!b.CoverStillValid()||
       b.primary&&foreground!=IntPtr.Zero&&b.cover!=foreground))refresh=true;
    // Focus and capture notifications can be missed while a game takes back the mouse.
@@ -104,11 +105,17 @@ internal sealed partial class Aura {
   if(AuraShell.IsWindowVisible(h))ShellChanged();
   return true;
  }
+ void RefreshWindowStyles(){
+  foreach(var bar in bars)if(!bar.hidden)bar.RefreshWindowStyle();
+ }
  void InitHooks(){
   ConfigureWin();
   listener=delegate(IntPtr _,uint ev,IntPtr h,int obj,int child,uint thread,uint tick){
    if(ending||obj!=0||child!=0)return;
-   if(ev==0x800B&&h!=active&&!nativeBars.Contains(h)&&!bars.Any(b=>b.cover==h))return;
+   if(ev==0x800B&&h!=active&&!nativeBars.Contains(h)&&!bars.Any(b=>b.cover==h)){
+    if(bars.Any(b=>b.skin==5))Defer("Размер окна на мониторе",100,RefreshWindowStyles);
+    return;
+   }
    if(ev>=0x8000&&ev!=0x8001&&AuraNative.GetAncestor(h,2)!=h)return;
    if(HandleTaskbarEvent(ev,h))return;
    if(peek!=null&&(ev==3||((ev==0x8001||ev==0x8003)&&peek.MenuOwner==h))){
@@ -124,6 +131,8 @@ internal sealed partial class Aura {
    if(ev==11||ev==32)Defer("Перенос",70,()=>Tasks(true));
    else if(ev!=0x800B)Defer("Окна",65,()=>Tasks(false));
    Defer("Фокус",ev==3?1:24,UpdateActive);
+   if((ev==3||ev==11||ev==22||ev==23||ev==0x800B)&&bars.Any(b=>b.skin==5))
+    Defer("После анимации окна",220,RefreshWindowStyles,true);
   };
   foreach(uint ev in new uint[]{3,11,22,23,32,0x8001,0x8002,0x8003,0x800B,0x800C}){
    var h=SetWinEventHook(ev,ev,IntPtr.Zero,listener,0,0,2);if(h!=IntPtr.Zero)hooks.Add(h);
@@ -558,12 +567,21 @@ internal sealed partial class Aura {
    foreach(string id in new[]{"QuickWrap","TrayWrap"})E(id).Opacity=rest&&c.Rule("Minimal")?0:1;
    UpdateBackdrops();
   }
-  internal bool Separate{get{return Profile.SeparateBlocks(skin,merged,skin==5&&AuraDesk.Maximized(a.active)&&AuraShell.SameScreen(h,a.active));}}
+  bool solidByWindow;
+  bool WindowIsExpanded(){
+   return AuraDesk.SolidPanel(h,a.active,Pid,(int)Math.Ceiling(8*scale));
+  }
+  internal void RefreshWindowStyle(){
+   if(closed||skin!=5||WindowIsExpanded()==solidByWindow)return;
+   Style();Align();
+  }
+  internal bool Separate{get{return Profile.SeparateBlocks(skin,merged,solidByWindow);}}
   readonly PanelFinish finish=new PanelFinish();
   internal void PaintBackground(){
    if(closed)return;
    string[] hues={a.Surface,"#252147","#103341","#422239","#123929","#282A32"};
    var bg=hues[Profile.Number(c.studio,key+":hue",0,0,5)];
+   solidByWindow=skin==5&&WindowIsExpanded();
    bool floating=Separate;
    var sample=c.Rule("Adaptive")?tone:null;
    bool bright=sample!=null&&sample.Bright;

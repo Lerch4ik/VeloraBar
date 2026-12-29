@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    branches: ['release/v1.2.9']
+    branches: ['release/v1.2.10']
   workflow_dispatch:
 permissions:
   contents: read

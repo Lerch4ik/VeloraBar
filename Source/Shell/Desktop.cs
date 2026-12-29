@@ -95,6 +95,43 @@ public static class AuraDesk {
   return result;
  }
  public static bool Maximized(IntPtr h){return IsZoomed(h);}
+ // A normal foreground window takes priority over a maximized window behind it.
+ // Null means the window is not a suitable source for this display.
+ static bool? WindowShape(IntPtr window,IntPtr monitor,MonitorInfo info,int tolerance){
+  if(window==IntPtr.Zero||!IsWindowVisible(window)||IsIconic(window)||
+     MonitorFromWindow(window,0)!=monitor||(GetWindowLongW(window,-20)&0x080000A0)!=0)return null;
+  var name=new System.Text.StringBuilder(128);GetClassName(window,name,128);
+  switch(name.ToString()){
+   case "WorkerW":case "Progman":case "Shell_TrayWnd":case "Shell_SecondaryTrayWnd":
+   case "Windows.UI.Composition.DesktopWindowContentBridge":case "XamlExplorerHostIslandWindow":
+   case "tooltips_class32":case "#32768":case "TaskListThumbnailWnd":return null;
+  }
+  int cloaked;
+  if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return null;
+  if(IsZoomed(window))return true;
+  Rect r;
+  if((DwmGetWindowAttribute(window,9,out r,16)!=0||r.r<=r.l||r.b<=r.t)&&!GetWindowRect(window,out r))return null;
+  var area=info.work;var bounds=info.bounds;
+  if(FillsWork(r.l,r.t,r.r,r.b,area.l,area.t,area.r,area.b,tolerance)||
+     FillsWork(r.l,r.t,r.r,r.b,bounds.l,bounds.t,bounds.r,bounds.b,tolerance))return true;
+  if(r.r-r.l<120||r.b-r.t<80||GetWindow(window,4)!=IntPtr.Zero)return null;
+  return false;
+ }
+ [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
+ internal static bool SolidPanel(IntPtr panel,IntPtr foreground,uint pid,int tolerance){
+  var monitor=MonitorFromWindow(panel,0);
+  var info=new MonitorInfo();info.size=Marshal.SizeOf(typeof(MonitorInfo));
+  if(monitor==IntPtr.Zero||!GetMonitorInfo(monitor,ref info))return false;
+  bool? solid=WindowShape(foreground,monitor,info,tolerance);
+  if(solid.HasValue)return solid.Value;
+  // Focus may be on another display, a popup, or the taskbar itself.
+  EnumWindows(delegate(IntPtr window,IntPtr unused){
+   if(window==foreground||Owner(window)==pid||!IsWindowVisible(window)||IsIconic(window))return true;
+   solid=WindowShape(window,monitor,info,tolerance);
+   return !solid.HasValue;
+  },IntPtr.Zero);
+  return solid==true;
+ }
  public static int MapAxis(int value,int start,int span,int size,int target,int targetSpan){
   int room=Math.Max(0,targetSpan-size);
   double fraction=span>size ? Math.Max(0,Math.Min(1,(value-start)/(double)(span-size))) : 0.5;

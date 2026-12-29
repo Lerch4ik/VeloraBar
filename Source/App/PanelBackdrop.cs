@@ -118,6 +118,7 @@ internal sealed partial class Aura {
   int lastBackdropScene;
   int CurrentBackdropScene(){
    if(!look.On("Dynamic"))return 0;
+   if(skin==5)return solidByWindow?2:a.scene=="Desktop"?1:0;
    if(a.scene=="Desktop")return 1;
    return AuraDesk.Maximized(a.active)&&AuraShell.SameScreen(h,a.active)?2:0;
   }
