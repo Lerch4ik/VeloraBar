@@ -366,7 +366,7 @@ internal sealed partial class Aura {
     a.ShellChanged();a.Defer("Перезапуск Проводника",220,a.ReconnectShell,true);
    }
    if(msg==0x2e0||(!a.positioning&&(msg==0x7e||(msg==AppBar&&wp.ToInt32()==1))))a.Defer("Мониторы",130,a.Displays,true);
-   if(primary&&msg==0x219)a.DeviceChanged();
+   if(primary&&msg==0x219){a.batteryRevision++;a.DeviceChanged();}
    if(msg==0x51)a.Defer("Язык",40,()=>Lang());
    return IntPtr.Zero;
   }

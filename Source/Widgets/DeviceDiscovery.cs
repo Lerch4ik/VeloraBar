@@ -55,7 +55,9 @@ internal sealed partial class Aura {
    accessories.Remove(id);
   }else if(next==null)return false;
   if(next!=null)accessories[id]=next;
+  if(old!=null&&old.Ble&&!accessories.Values.Any(x=>x.Ble&&x.Key==old.Key))chargingOnly.Remove("bas:"+old.Key);
   if(old!=null&&!accessories.Values.Any(x=>x.Key==old.Key)){
+   foreach(var key in chargingOnly.Values.Where(x=>x.Endpoint==old.Key).Select(x=>x.Key).ToArray())chargingOnly.Remove(key);
    foreach(var key in devices.Values.Where(x=>x.Endpoint==old.Key).Select(x=>x.Key).ToArray())ForgetBattery(key);
   }
   batteryRevision++;
@@ -166,37 +168,77 @@ internal sealed partial class Aura {
   return devices.Values.Where(x=>x.Endpoint==device.Key&&!x.Key.StartsWith("bt:",StringComparison.OrdinalIgnoreCase))
    .Select(x=>x.Key).FirstOrDefault();
  }
- static async Task<int?> BlePercent(string id){
-  // Read only the standard Battery Level of an already connected, paired device.
+ // Bluetooth SIG Battery Service 1.1, Battery Level Status (0x2BED).
+ // A cable being present (bits 1-2) is not itself proof of charging.
+ static readonly Guid levelStatusUuid=new Guid("00002bed-0000-1000-8000-00805f9b34fb");
+ internal static AuraSystemBattery.Reading BatteryStatusPacket(byte[] bytes){
+  if(bytes==null||bytes.Length<3||(bytes[0]&0xf8)!=0||(bytes[1]&1)==0)return null;
+  int levelOffset=(bytes[0]&1)!=0?5:3;
+  bool level=(bytes[0]&2)!=0;
+  if(bytes.Length!=levelOffset+(level?1:0)+((bytes[0]&4)!=0?1:0))return null;
+  return new AuraSystemBattery.Reading{Charging=(bytes[1]&0x60)==0x20,
+   Percent=level&&bytes[levelOffset]<=100?(int?)bytes[levelOffset]:null};
+ }
+ static async Task<byte[]> BatteryBytes(GattDeviceService service,Guid uuid){
+  var chars=await Await(service.GetCharacteristicsForUuidAsync(uuid));
+  if(chars.Status!=GattCommunicationStatus.Success)return null;
+  foreach(var characteristic in chars.Characteristics){
+   if((characteristic.CharacteristicProperties&GattCharacteristicProperties.Read)==0)continue;
+   var read=await Await(characteristic.ReadValueAsync(BluetoothCacheMode.Uncached));
+   if(read.Status!=GattCommunicationStatus.Success||read.Value==null||read.Value.Length==0||read.Value.Length>7)continue;
+   using(var data=DataReader.FromBuffer(read.Value)){
+    byte[] bytes=new byte[read.Value.Length];data.ReadBytes(bytes);return bytes;
+   }
+  }
+  return null;
+ }
+ static async Task<AuraSystemBattery.Reading> BleReport(string id,bool needLevel){
   using(var peer=await Await(BluetoothLEDevice.FromIdAsync(id))){
    if(peer==null||peer.ConnectionStatus!=BluetoothConnectionStatus.Connected||!peer.DeviceInformation.Pairing.IsPaired)return null;
    var result=await Await(peer.GetGattServicesForUuidAsync(GattServiceUuids.Battery));
    if(result.Status!=GattCommunicationStatus.Success)return null;
    try{
     foreach(var service in result.Services){
-     var chars=await Await(service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel));
-     if(chars.Status!=GattCommunicationStatus.Success)continue;
-     foreach(var characteristic in chars.Characteristics){
-      if((characteristic.CharacteristicProperties&GattCharacteristicProperties.Read)==0)continue;
-      var read=await Await(characteristic.ReadValueAsync(BluetoothCacheMode.Uncached));
-      if(read.Status!=GattCommunicationStatus.Success||read.Value==null||read.Value.Length!=1)continue;
-      using(var data=DataReader.FromBuffer(read.Value)){
-       byte value=data.ReadByte();if(value<=100)return value;
-      }
+     AuraSystemBattery.Reading status=null;
+     try{status=BatteryStatusPacket(await BatteryBytes(service,levelStatusUuid));}
+     catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
+     if(status!=null&&(!needLevel||status.Percent.HasValue))return status;
+     if(!needLevel)continue;
+     // Keep the existing 0x2A19 fallback, on this same battery service.
+     var data=await BatteryBytes(service,GattCharacteristicUuids.BatteryLevel);
+     if(data!=null&&data.Length==1&&data[0]<=100){
+      if(status==null)status=new AuraSystemBattery.Reading();
+      status.Percent=data[0];return status;
      }
+     if(status!=null&&status.Charging)return status;
     }
    }finally{foreach(var service in result.Services)service.Dispose();}
   }
   return null;
  }
+ void ApplyBleReport(Accessory device,AuraSystemBattery.Reading report){
+  Accessory current;
+  if(ending||!accessories.TryGetValue(device.Id,out current)||current!=device)return;
+  string key="bas:"+device.Key;
+  chargingOnly.Remove(key);
+  if(report==null){
+   Device old;
+   if(devices.TryGetValue(device.Key,out old)&&old.Charging)ForgetBattery(device.Key);
+   return;
+  }
+  if(report.Charging){
+   chargingOnly[key]=new Device{Key=key,Endpoint=device.Key,Name=device.Name,Charging=true,ChargingNow=true,Updated=DateTime.UtcNow};
+   if(toast!=null&&devices.Values.Any(x=>x.Endpoint==device.Key&&x.Key==toastKey))toast.Close();
+  }
+  if(NativeBatteryKey(device)!=null)return;
+  if(report.Percent.HasValue)Reading(device.Key,device.Name,report.Percent,report.Charging,"Bluetooth LE");
+  else ForgetBattery(device.Key);
+ }
  async Task ReadBluetooth(Accessory device){
-  device.ReadAfter=DateTime.UtcNow.AddMinutes(2);
+  device.ReadAfter=DateTime.UtcNow.AddSeconds(deviceList==null?120:30);
   try{
-   var percent=await BlePercent(device.Id);
-   Accessory current;
-   if(ending||!accessories.TryGetValue(device.Id,out current)||current!=device)return;
-   if(percent.HasValue&&NativeBatteryKey(device)==null)
-    Reading(device.Key,device.Name,percent,false,"Bluetooth LE");
+   var report=await BleReport(device.Id,NativeBatteryKey(device)==null);
+   ApplyBleReport(device,report);
   }catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
  }
 }

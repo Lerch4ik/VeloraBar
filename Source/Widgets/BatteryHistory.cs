@@ -138,7 +138,7 @@ internal sealed partial class Aura {
   if(kind!="battery")record.LastKind=kind;
   else if(record.LastKind!=null)device.Kind=record.LastKind;
   bool recovered=record.CheckRecovery(device.Value,Profile.Threshold(p.studio,device.Key),device.Updated);
-  if((record.Observe(BatteryRecord.Minute(device.Updated),device.Value,device.Charging)||recovered)&&!checking&&!demo)
+  if((record.Observe(BatteryRecord.Minute(device.Updated),device.Value,IsCharging(device))||recovered)&&!checking&&!demo)
    Defer("История заряда",1800,WriteBatteryRecords);
  }
  void WriteBatteryRecords(){

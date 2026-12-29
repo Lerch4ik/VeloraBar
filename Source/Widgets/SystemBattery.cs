@@ -48,6 +48,7 @@ public static class AuraSystemBattery {
  public sealed class Reading {
   public string Name,Id,Source,Status,Kind;
   internal BluetoothLink Link;
+  internal string UsbId;
   public int? Percent;
   public bool Charging;
  }
@@ -133,6 +134,27 @@ public static class AuraSystemBattery {
   }
   return null;
  }
+ // Use the physical USB instance (including its serial or port), not just VID/PID.
+ // Stop before crossing a Bluetooth radio, a virtual bus or the host battery.
+ internal static string UsbParent(string id){
+  uint node;
+  if(String.IsNullOrEmpty(id)||CM_Locate_DevNodeW(out node,id,0)!=0)return null;
+  for(int i=0;i<8;i++){
+   string key=id.ToUpperInvariant();
+   if(key.StartsWith(@"USB\VID_")){
+    int end=key.IndexOf('\\',4);
+    if(end<0)return null;
+    if(!key.Substring(4,end-4).Contains("&MI_"))return key;
+   }else if(!key.StartsWith(@"HID\")&&!key.StartsWith(@"USBSTOR\")&&!key.StartsWith(@"WPD\")&&
+     !key.StartsWith(@"SWD\WPDBUSENUM\")&&!key.StartsWith(@"UMB\"))return null;
+   uint parent;
+   if(CM_Get_Parent(out parent,node,0)!=0)return null;
+   var path=new StringBuilder(256);
+   if(CM_Get_Device_IDW(parent,path,256,0)!=0)return null;
+   node=parent;id=path.ToString();
+  }
+  return null;
+ }
  static Reading[] Devices(){
   const uint present=0x100;
   uint count;
@@ -152,7 +174,7 @@ public static class AuraSystemBattery {
    if(!n.HasValue && cls!="mouse" && cls!="keyboard" && id.IndexOf("VID_3554",StringComparison.OrdinalIgnoreCase)<0 && id.IndexOf("VID_373B",StringComparison.OrdinalIgnoreCase)<0)continue;
    string name=Text(node,Friendly,buffer);
    if(name=="")name=Text(node,Description,buffer);
-   rows.Add(new Reading{Name=name==""?"USB-устройство":name,Id=id,Percent=n,Source="Windows PnP",Link=n.HasValue?BluetoothParent(id,node):null,
+   rows.Add(new Reading{Name=name==""?"USB-устройство":name,Id=id,Percent=n,UsbId=n.HasValue?UsbParent(id):null,Source="Windows PnP",Link=n.HasValue?BluetoothParent(id,node):null,
     Status=n.HasValue?"Заряд устройства":"Windows не сообщает заряд.",
     Kind=cls=="audioendpoint"?"audio":cls=="keyboard"||cls=="mouse"?cls:"unknown"});
   }

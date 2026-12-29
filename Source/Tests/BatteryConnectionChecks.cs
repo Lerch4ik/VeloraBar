@@ -121,6 +121,49 @@ internal sealed partial class Aura {
   model.ApplyHidReadings(false,new AuraBatteryHid.Reading[0]);model.DrawDevices();
   check(rows()==0,"отключение геймпада");
   Console.WriteLine("PASS: GameSir USB, last measurement, live charging, no duplicate receiver, unplug");
+  check(AuraBatteryHid.BatteryLevel(6,0,255,128)==50&&AuraBatteryHid.BatteryLevel(6,0,1000,995)==100&&
+   AuraBatteryHid.BatteryLevel(0x85,0,100,0)==0&&AuraBatteryHid.BatteryLevel(0x85,0,100,255)==null&&
+   AuraBatteryHid.BatteryLevel(0x85,0,255,255)==null&&AuraBatteryHid.BatteryLevel(6,-1,255,32)==null,"шкалы HID");
+  const string port=@"USB\VID_1001&PID_1234\one";
+  var keyboard=new AuraBatteryHid.Reading{Id="keys",UsbId=port,Kind="keyboard",Name="Keyboard",Percent=8};
+  var flag=new AuraBatteryHid.Reading{Id="status",UsbId=port,Charging=true};
+  var batch=new UsbScan{Hid=new[]{keyboard,flag},Pnp=new[]{new AuraSystemBattery.Reading{
+   Source="Windows PnP",UsbId=port,Id="pnp",Percent=100}}};
+  model.ApplyUsb(batch);model.DrawDevices();model.SetBadges();
+  check(rows()==1&&model.devices[port].Value==8&&model.devices[port].ChargingNow&&Equals(picture.Tag,"keyboard")&&
+   model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"разные интерфейсы USB и отсутствие ложной тревоги");
+  keyboard.Percent=null;batch.Pnp=new AuraSystemBattery.Reading[0];
+  model.ApplyUsb(batch);model.DrawDevices();model.SetBadges();
+  check(rows()==1&&model.devices.Count==0&&model.BatteryInfo(port).Points.Single().Level==8&&
+   panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed&&model.ChargingWithoutLevel().Single().Key==port,
+   "зарядка без нулевого замера");
+  model.BatteryInfo(port).Hidden=true;model.DrawDevices();check(rows()==0,"скрытая клавиатура при зарядке");
+  model.BatteryInfo(port).Hidden=false;
+  batch.Power=new[]{new AuraSystemBattery.Reading{Source="USB",UsbId=port,Id="usb",Name="Keyboard",Percent=57},
+   new AuraSystemBattery.Reading{Source="USB",UsbId=port+"2",Id="usb2",Name="Keyboard",Percent=80},
+   new AuraSystemBattery.Reading{Source="USB",UsbId=null,Id="internal",Name="ACPI",Percent=50}};
+  model.ApplyUsb(batch);model.DrawDevices();
+  check(rows()==2&&model.devices[port].Value==57&&model.devices[port].Charging&&!model.devices[port+"2"].Charging,
+   "одинаковые модели и отдельная батарея компьютера");
+  model.ApplyUsb(new UsbScan());model.DrawDevices();
+  check(rows()==0&&model.chargingOnly.Count==0&&model.devices.Count==0,"отключение кабеля");
+  var status=BatteryStatusPacket(new byte[]{7,0x23,0,10,0,58,0});
+  check(status!=null&&status.Percent==58&&status.Charging&&BatteryStatusPacket(new byte[]{0,3,0}).Charging==false&&
+   BatteryStatusPacket(new byte[]{2,0x21,0})==null&&BatteryStatusPacket(new byte[]{0,0x20,0})==null&&
+   BatteryStatusPacket(new byte[]{2,0x21,0,255}).Percent==null,"пакеты Bluetooth Battery Level Status");
+  model.EndpointChanged(le.Id,le);model.ApplyBleReport(le,status);model.DrawDevices();
+  check(rows()==1&&model.devices.Values.Single().Value==58,"зарядка Bluetooth LE");
+  audio.Percent=6;model.ApplyWindowsReadings(stored);model.DrawDevices();
+  check(rows()==1&&model.IsCharging(model.devices[audio.Id])&&model.PendingBatteryNotices(DateTime.UtcNow).Length==0,
+   "показания Windows и статус Bluetooth без дубля");
+  model.ApplyBleReport(le,BatteryStatusPacket(new byte[]{0,3,0}));
+  check(!model.IsCharging(model.devices[audio.Id]),"кабель подключён без зарядки");
+  model.ApplyWindowsReadings(new AuraSystemBattery.Reading[0]);
+  model.ApplyBleReport(le,BatteryStatusPacket(new byte[]{0,0x21,0}));model.DrawDevices();
+  check(rows()==1&&model.ChargingWithoutLevel().Count()==1,"гарнитура без процентов");
+  model.EndpointChanged(le.Id,null);model.ApplyBleReport(le,status);model.DrawDevices();
+  check(rows()==0&&model.chargingOnly.Count==0,"ответ Bluetooth после отключения");
+  Console.WriteLine("PASS: HID ranges, composite USB, independent batteries, charging without level, BLE status and detach");
   SetBadges();
   Console.WriteLine("PASS: live Bluetooth presence, late results, reconnection, battery rows, badge, alerts and USB receivers");
  }

@@ -29,7 +29,7 @@ internal sealed partial class Aura {
  }
  Device[] PendingBatteryNotices(DateTime utc){
   return p.On("LowAlerts")?devices.Values.Where(x=>!BatteryInfo(x).Hidden&&!BatteryInfo(x).Alerted&&
-    AuraSystemBattery.Low(x.Value,Profile.Threshold(p.studio,x.Key),x.Charging)&&
+    AuraSystemBattery.Low(x.Value,Profile.Threshold(p.studio,x.Key),IsCharging(x))&&
     (utc-x.Updated).TotalMinutes<3).OrderBy(x=>x.Value).ToArray():new Device[0];
  }
  void DispatchNotices(){
