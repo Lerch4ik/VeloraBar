@@ -43,6 +43,7 @@ internal sealed partial class Aura {
   screen=b.key;block=id;search.Clear();Navigate(0,part==2?2:1);
  }
  bool SettingsVisible{get{return settings!=null&&settings.IsVisible&&settings.WindowState!=WindowState.Minimized;}}
+ bool CanYieldSettings{get{return SettingsVisible&&!settings.IsActive&&settings.IsEnabled&&settings.OwnedWindows.Count==0;}}
  void OpenSettings(Bar origin){
   if(settings!=null&&settings.WindowState==WindowState.Minimized){
    CloseLauncher();CloseCard();settings.WindowState=WindowState.Normal;
@@ -91,12 +92,17 @@ internal sealed partial class Aura {
   w.StateChanged+=delegate{
    if(ending||settings!=w)return;
    editing=SettingsVisible&&page==0&&part==2&&!emptySearch;
-   foreach(var bar in bars){bar.Style();bar.Music();}
+   foreach(var bar in bars){
+    if(!SettingsVisible)bar.EndEditingHold();
+    bar.Style();bar.Music();
+   }
    Defer("Видимость настроек",1,UpdateActive,true);
   };
   w.Closed+=delegate{
    refreshLoginStatus=null;importedPins.Clear();wallInfo=null;tabs=null;groups=null;displayList=null;settings=null;draft=null;editing=false;nav=null;content=null;view=null;search=null;scope=null;pageTitle=null;
+   if(!ending)foreach(var bar in bars)bar.EndEditingHold();
    ApplySettings();
+   Defer("Возврат из настроек",90,UpdateActive,true);
   };
   Navigate(section,initial);w.Show();w.Activate();foreach(var b in bars){b.Style();b.Music();}
  }

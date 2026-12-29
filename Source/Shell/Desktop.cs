@@ -518,10 +518,14 @@ public static class AuraDesk {
   if(window==IntPtr.Zero || window==GetShellWindow() || window==GetDesktopWindow() || IsIconic(window)||!IsWindowVisible(window))return false;
   int cloaked;
   if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return false;
-  if(IsZoomed(window) && (GetWindowLongW(window,-16)&0x00C00000)==0x00C00000)return false;
+  int caption=GetWindowLongW(window,-16)&0x00C00000;
+  if(IsZoomed(window)&&caption==0x00C00000)return false;
   Rect r;var origin=new ClientPoint();
-  return GetClientRect(window,out r) && ClientToScreen(window,ref origin) &&
-    CoversMonitor(origin.x,origin.y,r.r-r.l,r.b-r.t,x,y,w,h);
+  if(!GetClientRect(window,out r)||!ClientToScreen(window,ref origin))return false;
+  int width=r.r-r.l,height=r.b-r.t;
+  if(CoversMonitor(origin.x,origin.y,width,height,x,y,w,h))return true;
+  // Only borderless clients get the same rounding tolerance as secondary displays.
+  return caption==0&&MonitorCoverage(origin.x,origin.y,origin.x+width,origin.y+height,x,y,w,h)==1;
  }
  [StructLayout(LayoutKind.Sequential)] class Memory {
   public uint size=64,load; public ulong total,free,page,available,virt,unused,extended;

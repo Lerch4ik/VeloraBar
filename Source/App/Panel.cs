@@ -63,17 +63,23 @@ internal sealed partial class Aura {
  void WatchPanels(){
   if(!ready||ending)return;
   HideNative();
-  bool refresh=false,language=false;
+  bool refresh=false,language=false,resize=false;
+  var foreground=AuraNative.GetForegroundWindow();
+  bool external=foreground!=IntPtr.Zero&&AuraNative.ProcessId(foreground)!=Pid;
   foreach(var b in bars){
    if(b.closed)continue;
    if(!b.hidden&&b.w.WindowState==WindowState.Minimized)b.w.WindowState=WindowState.Normal;
    if(!b.hidden&&!AuraNative.IsWindowVisible(b.h))AuraNative.ShowWindowAsync(b.h,8);
    if(!positioning)b.CheckEdge();
    if(b.hidden&&(b.cover==IntPtr.Zero||!AuraDesk.StillCovered(b.cover,b.d.Left,b.d.Top,
-      b.d.Right-b.d.Left,b.d.Bottom-b.d.Top,!b.primary)||b.primary&&b.cover!=AuraNative.GetForegroundWindow()))refresh=true;
+      b.d.Right-b.d.Left,b.d.Bottom-b.d.Top,!b.primary)||b.primary&&foreground!=IntPtr.Zero&&b.cover!=foreground))refresh=true;
+   // Focus and capture notifications can be missed while a game takes back the mouse.
+   if(external&&!b.hidden&&b.NeedsFullscreenRefresh(foreground))refresh=true;
+   if(b.pendingArea&&!b.GameCoversMonitor())resize=true;
    language|=!b.hidden&&!windowsPanel&&C.Widget(b.primary,"Language");
   }
-  if(refresh)UpdateActive();
+  if(resize&&!positioning)Displays();
+  else if(refresh)UpdateActive();
   else if(language&&!languageBusy)RefreshLanguage();
   Defer("Панель Windows",750,WatchPanels);
  }
@@ -208,9 +214,11 @@ internal sealed partial class Aura {
   if(waiting||p.Rule("AutoIcons")||autoIcons)Defer("Ярлыки",autoIcons?600:idleSavings?1500:5000,Idle,true);
  }
  void UpdateActive(){
-  var previousActive=active;
   var fg=AuraNative.GetForegroundWindow();
-  bool external=fg!=IntPtr.Zero&&AuraNative.ProcessId(fg)!=Pid;
+  UpdateForeground(fg,fg!=IntPtr.Zero&&AuraNative.ProcessId(fg)!=Pid);
+ }
+ void UpdateForeground(IntPtr fg,bool external){
+  var previousActive=active;
   if(external&&fg!=previousActive){
    var cls=AuraNative.WindowClass(fg);
    if(cls=="WorkerW"||cls=="Progman")Defer("Слой часов",160,AuraDepth.RepairDesktop,true);
@@ -229,13 +237,18 @@ internal sealed partial class Aura {
      launcher=AuraNative.StartHost(fg)!=IntPtr.Zero||AuraShell.LauncherVisible();break;
    }
   }
+  // Minimize first so the same foreground event can also hide the bar.
+  if(external&&!launcher&&CanYieldSettings&&bars.Any(b=>b.CoveredBy(fg)))
+   settings.WindowState=WindowState.Minimized;
   foreach(var b in bars){
    var d=b.d;
-   bool full=external&&!launcher&&AuraDesk.Full(fg,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top);
+   bool full=external&&!launcher&&b.CoveredBy(fg);
+   // A null foreground is common for one event during Alt+Tab.
+   if(fg==IntPtr.Zero&&b.hidden&&!SettingsVisible&&b.GameCoversMonitor())full=true;
    gaming|=full;
-   if(full){b.lastGame=fg;b.lastGamePid=AuraNative.ProcessId(fg);}
-   b.cover=full?fg:b.primary||!C.On("ExtFullHide")?IntPtr.Zero:AuraDesk.SecondaryCover(d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top,Pid,fg);
-   bool hide=b.cover!=IntPtr.Zero&&C.On(b.primary?"FullHide":"ExtFullHide")&&!SettingsVisible;
+   if(full&&external){b.lastGame=fg;b.lastGamePid=activeOwner;}
+   b.cover=full?b.lastGame:b.primary||!C.On("ExtFullHide")?IntPtr.Zero:AuraDesk.SecondaryCover(d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top,Pid,fg);
+   bool hide=b.cover!=IntPtr.Zero&&b.FullHide&&!SettingsVisible;
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
@@ -244,8 +257,6 @@ internal sealed partial class Aura {
    if(prev!=scene||b.skin==5)b.Style();else b.DynamicChanged();
    b.Align();
   }
-  if(gaming&&SettingsVisible&&!settings.IsActive&&settings.IsEnabled&&settings.OwnedWindows.Count==0)
-   settings.WindowState=WindowState.Minimized;
   gaming&=C.On("GameMode")&&C.Rule("QuietGame",true);
   if(gaming!=game){
    game=gaming;if(game&&toast!=null)toast.Close();Motion();
@@ -269,6 +280,7 @@ internal sealed partial class Aura {
   bool tucked,merged;
   string zones;
   int reserved;
+  internal bool pendingArea;
   AuraShell.Rect rect;
   string placement;
   Profile.ScreenStyle look{get{return c.Look(key);}}
@@ -383,6 +395,13 @@ internal sealed partial class Aura {
     a.Defer("Повтор размещения "+key,500,()=>{if(!closed&&placementFailure>=0)a.Displays();});
    }
   }
+  // ABM_SETPOS broadcasts a work-area change. Some borderless games resize
+  // to that area even when the editor only previews a different bar height.
+  bool UpdateReservation(int reserve,string signature){
+   bool change=reserved!=reserve||placement!=signature||d.WorkBottom!=rect.Top;
+   pendingArea=change&&reserved>0&&placement==signature&&GameCoversMonitor();
+   return change&&!pendingArea;
+  }
   void PlacePanel(){
    if(closed)return;
    double dpi=scale;
@@ -394,7 +413,7 @@ internal sealed partial class Aura {
     int reserve=c.On("AutoHide",false)?2:size;
     bool atEdge=placedAtEdge=OwnEdge;
     var signature=String.Join("/",new[]{d.Left,d.Right,d.Top,d.Bottom,atEdge?1:0});
-    if(reserved!=reserve||placement!=signature||d.WorkBottom!=rect.Top){
+    if(UpdateReservation(reserve,signature)){
      var box=AuraShell.ReserveSecondary(h,d.Left,d.Top,d.Right,d.Bottom,reserve,atEdge);
      if(box.Right<=box.Left||box.Bottom<=box.Top)throw new IOException("Недоступна рабочая область "+d.Name);
      rect=box;reserved=reserve;placement=signature;
@@ -428,6 +447,30 @@ internal sealed partial class Aura {
   }
   internal IntPtr lastGame;
   internal uint lastGamePid;
+  internal bool FullHide{get{return c.On(primary?"FullHide":"ExtFullHide");}}
+  internal bool CoveredBy(IntPtr window){
+   return AuraDesk.Full(window,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top);
+  }
+  internal bool GameCoversMonitor(){
+   return lastGame!=IntPtr.Zero&&lastGamePid!=0&&AuraNative.ProcessId(lastGame)==lastGamePid&&CoveredBy(lastGame);
+  }
+  internal bool NeedsFullscreenRefresh(IntPtr foreground){
+   if(a.SettingsVisible&&!a.CanYieldSettings)return false;
+   if(!a.SettingsVisible&&(!FullHide||a.launchBar==this||a.traySource==this))return false;
+   if(!CoveredBy(foreground))return false;
+   if(a.CanYieldSettings)return true;
+   // A button-up can go to the game. Release only this panel's stale capture.
+   if(w.IsMouseCaptureWithin&&a.drag==null&&!OwnsFlyout()&&!AuraShell.TrayMouse())
+    System.Windows.Input.Mouse.Capture(null);
+   return !HoldForSwitch();
+  }
+  internal void EndEditingHold(){
+   if(closed)return;
+   if(w.IsMouseCaptured)w.ReleaseMouseCapture();
+   if(a.launchBar==this||a.traySource==this||a.drag!=null||OwnsFlyout())return;
+   holdUntil=launcherUntil=0;
+   interacting=false;
+  }
   long holdUntil,launcherUntil;
   internal bool ConsumeLauncher(){
    bool recent=a.life.ElapsedMilliseconds<launcherUntil;
@@ -474,7 +517,7 @@ internal sealed partial class Aura {
    bool clicked=down&&!trayMouseDown;
    trayMouseDown=down;
    if(PointerOver(E("Strip"))||PointerOver(Btn("TrayArrow"))||
-      (!clicked&&pointer==trayClosePointer)){
+      (!clicked&&pointer==trayClosePointer&&a.life.ElapsedMilliseconds<holdUntil)){
     a.Defer("Курсор трея "+key,100,CheckTrayPointer,true);
     return;
    }
@@ -490,7 +533,8 @@ internal sealed partial class Aura {
   internal bool HoldForSwitch(){
    // Only retain an already revealed bar. Hover alone must never expose a hidden monitor.
    if(a.life.ElapsedMilliseconds<holdUntil)return true;
-   if(!hidden&&(OwnsFlyout()||w.IsMouseCaptureWithin||interacting&&w.IsMouseOver))return true;
+   if(!hidden&&(OwnsFlyout()||a.drag!=null||w.IsMouseCaptureWithin||
+      interacting&&w.IsMouseOver&&PointerOver(E("Strip"))))return true;
    interacting=false;
    return false;
   }
@@ -658,7 +702,7 @@ internal sealed partial class Aura {
   }
   internal void ReleaseArea(){
    if(registered)AuraShell.Remove(h);
-   registered=false;reserved=0;placement=null;
+   registered=false;reserved=0;placement=null;pendingArea=false;
   }
   internal void Dispose(){
    if(openMenu!=null)openMenu.IsOpen=false;

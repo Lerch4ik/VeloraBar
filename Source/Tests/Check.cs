@@ -101,6 +101,7 @@ internal sealed partial class Aura {
   Settings(0);
   CheckSettings();
   CheckSettingsCommit();
+  CheckFullscreenReturn(bar);
   CheckPanelStyles(bar);
 
   C.studio["Merge"]=false;screen="check";Page(0);

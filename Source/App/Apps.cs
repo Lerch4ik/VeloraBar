@@ -399,7 +399,12 @@ internal sealed partial class Aura {
     b.ReleaseMouseCapture();a.CloseCard();a.drag=source;
     foreach(var bar in a.bars){bar.Show("ScreenDrop",bar!=this&&a.drag.windows.Count!=0);bar.Wings();}
     try{DragDrop.DoDragDrop(b,new DataObject("VeloraBar.Item",source.id),DragDropEffects.Move);}
-    finally{a.drag=null;foreach(var bar in a.bars){bar.Show("DropLayer",false);bar.Show("ScreenDrop",false);bar.Wings();}a.Tasks(true);}
+    finally{
+     a.drag=null;
+     foreach(var bar in a.bars){bar.Show("DropLayer",false);bar.Show("ScreenDrop",false);bar.Wings();}
+     a.Defer("После перетаскивания",40,a.UpdateActive,true);
+     a.Tasks(true);
+    }
    };
   }
   void WireInsertion(){
