@@ -154,4 +154,29 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key="LaunchFolders" TargetType="MenuItem" BasedOn="{StaticResource LaunchAction}">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+   <Grid>
+    <Border x:Name="MenuFace" Background="Transparent" CornerRadius="9" Margin="0,1" MinHeight="34" Padding="11,7">
+     <DockPanel>
+      <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="15" Width="27" VerticalAlignment="Center"/>
+      <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="16,0,0,0" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
+     </DockPanel>
+    </Border>
+    <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" Placement="Right"
+           IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent},Mode=OneWay}">
+     <Border Background="{DynamicResource Surface}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="14" Padding="6" MinWidth="204" MaxWidth="330">
+      <ScrollViewer MaxHeight="332" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+       <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+      </ScrollViewer>
+     </Border>
+    </Popup>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+    <Trigger Property="IsSubmenuOpen" Value="True"><Setter TargetName="MenuFace" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
 </ResourceDictionary>

@@ -91,7 +91,7 @@ internal sealed partial class Aura {
    click("Очистить");check(agenda.History.Count==2,"подтверждение очистки");
    click("Подтвердить");check(agenda.History.Count==0&&agenda.Silent,"тихий режим и очистка");
   }finally{
-   CloseCard();elapsedWatch.Reset();watchLaps.Clear();notedUpdate=null;notedBattery.Clear();agenda=original;
+   CloseCard();elapsedWatch.Reset();watchLaps.Clear();notedUpdate=null;agenda=original;
   }
   check(agendaRefresh==null,"закрытие календаря");
   Console.WriteLine("PASS: calendar editing, alarms, timer, stopwatch, persistence and quiet notification history");

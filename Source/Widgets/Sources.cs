@@ -174,7 +174,8 @@ internal sealed partial class Aura {
  enum BatteryProvider { Direct,Windows,Hid,Vxe }
  sealed class Device {internal BatteryRecord Record;public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value;public bool Charging,ChargingNow;public DateTime Updated;}
  readonly Dictionary<string,Device> devices=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
- readonly HashSet<string> alerts=new HashSet<string>(),workers=new HashSet<string>();
+ readonly HashSet<string> workers=new HashSet<string>();
+ Device waitingMouse;
  StackPanel deviceList;
  Button scanButton;
  TextBlock scanStatus;
@@ -196,7 +197,7 @@ internal sealed partial class Aura {
  void ForgetBattery(string id,bool disconnect=true){
   Device old;
   if(disconnect&&devices.TryGetValue(id,out old))BatteryInfo(old).Interrupted=true;
-  devices.Remove(id);alerts.Remove(id);notedBattery.Remove(id);
+  devices.Remove(id);
   if(toast!=null&&toastKey==id)toast.Close();
  }
  bool HasHidReading(ControllerBattery.Pad pad){
@@ -234,10 +235,17 @@ internal sealed partial class Aura {
  void ApplyHidReadings(bool special,AuraBatteryHid.Reading[] results){
   if(!special)ApplyHidPads(results.Where(r=>r.Source=="Gamepad HID"||r.Source=="GameSir").ToList());
   var provider=special?BatteryProvider.Vxe:BatteryProvider.Hid;
+  // Keep the receiver's identity when the mouse sleeps, never publish a
+  // stale percentage or retain the receiver after a successful empty scan.
+  if(special){
+   waitingMouse=null;
+   var idle=results.FirstOrDefault(r=>!r.Percent.HasValue&&!String.IsNullOrEmpty(r.Id)&&AuraBatteryHid.IsVxe(r.Id));
+   if(idle!=null)waitingMouse=new Device{Key=idle.Id,Kind="mouse",Name=idle.Name??"Мышь"};
+  }
   ReplaceReadings(provider,()=>{
    foreach(var r in results){
     if(r.Source=="Gamepad HID"||r.Source=="GameSir")continue;
-    Reading(r.Id,r.Name,r.Percent,r.Charging,special?"USB":"HID",r.Kind,r.Link,provider);
+    Reading(r.Id,r.Name,r.Percent,r.Charging,special?"USB":"HID",special?"mouse":r.Kind,r.Link,provider);
    }
   });
  }
@@ -275,9 +283,8 @@ internal sealed partial class Aura {
   RecordBattery(devices[id]);
   if(BatteryInfo(devices[id]).Hidden)return;
   int limit=Profile.Threshold(p.studio,id);
-  if(AuraSystemBattery.Rearm(value.Value,limit,charging))alerts.Remove(id);
   if(toast!=null&&toastKey==id&&!AuraSystemBattery.Low(value.Value,limit,charging))toast.Close();
-  if(AuraSystemBattery.Low(value.Value,limit,charging)&&!alerts.Contains(id))
+  if(AuraSystemBattery.Low(value.Value,limit,charging)&&!BatteryInfo(devices[id]).Alerted)
    Defer("Предупреждение о заряде",250,DispatchNotices);
  }
  string toastKey;
@@ -334,8 +341,18 @@ internal sealed partial class Aura {
   SetBadges();DrawDevices();
   Defer("Заряд",deviceList!=null?20000:idleSavings?180000:game?120000:C.On("Economy",false)?120000:60000,ScanDevices,true);
  }
+ Device WaitingMouse(){
+  if(waitingMouse!=null&&!BatteryInfo(waitingMouse).Hidden)return waitingMouse;
+  foreach(var bt in accessories.Values){
+   var record=BatteryInfo(bt.Key);
+   if(!record.Hidden&&(record.LastKind=="mouse"||BatteryKind(null,bt.Name)=="mouse"))
+    return new Device{Key=bt.Key,Name=bt.Name,Kind="mouse",Record=record};
+  }
+  return null;
+ }
  void SetBadges(){
   var badge=devices.Values.Where(x=>!BatteryInfo(x).Hidden).OrderBy(x=>x.Key=="computer"?1:0).ThenBy(x=>x.Value).FirstOrDefault();
+  var standby=badge==null?WaitingMouse():null;
   charge=badge==null?"—":badge.Value+"%";
   foreach(var b in bars){
    if(b.closed)continue;
@@ -346,9 +363,10 @@ internal sealed partial class Aura {
    b.Txt("DeviceChargeText").Text=charge;
    double desired=duplicate||badge==null?36:72;
    if(b.Btn("Devices").Width!=desired){b.Btn("Devices").Width=desired;b.Fit();}
-   b.Btn("Devices").ToolTip=badge==null?"Заряд устройств":DeviceName(badge)+"   ·   "+charge;
+   b.Btn("Devices").ToolTip=badge!=null?DeviceName(badge)+"   ·   "+charge:
+    standby!=null?DeviceName(standby)+" · Жду данные о заряде":"Заряд устройств";
    var host=b.Find<Viewbox>("DevicePictureHost");
-   string kind=badge==null?"battery":DeviceIcon(badge);
+   string kind=badge!=null?DeviceIcon(badge):standby!=null?DeviceIcon(standby):"battery";
    if(!Equals(host.Tag,kind)){
     host.Tag=kind;
     host.Child=new System.Windows.Shapes.Path{Data=Geometry.Parse(BatteryShape(kind)),Width=24,Height=24,Stroke=Brushes.White,StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round};

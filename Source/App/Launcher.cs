@@ -93,7 +93,7 @@ internal sealed partial class Aura {
   menu.Resources["Accent"]=Paint(Accent);menu.Resources["Surface"]=Paint(Surface);menu.Resources["Tint"]=Paint(Accent,.2);
   return menu;
  }
- static void LaunchAction(ContextMenu menu,string glyph,string title,Action run){
+ static void LaunchAction(ItemsControl menu,string glyph,string title,Action run){
   var opt=new MenuItem{Header=title,Tag=glyph,Style=menu.ItemContainerStyle};
   opt.Click+=delegate{try{run();}catch(Exception e){Log(e);Error(e.Message);}};
   menu.Items.Add(opt);
@@ -686,6 +686,32 @@ internal sealed partial class Aura {
   // Only one app menu can be open at a time. Rebuild its actions for
   // the clicked tile, including any folder and pin changes since last use.
   var ctx=LaunchMenu(w);
+  Func<Entry,bool> prepareMenu=entry=>{
+   bool doc=StartDocument(entry.path);
+   ctx.Items.Clear();
+   var app=resolve(entry);if(app==null)return false;
+   var pin=saved.FirstOrDefault(x=>SameApp(x,app));
+   LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
+   AddAdminAction(ctx,entry);
+   if(!entry.missing&&StartPath(entry.path)&&StartShortcut(entry.path))
+    LaunchAction(ctx,"\uE8B7","Показать ярлык в Проводнике",()=>{CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");});
+   if(entry.missing&&pin!=null)LaunchAction(ctx,"\uE8B7",doc?"Выбрать файл…":"Указать новый ярлык…",()=>repair(pin));
+   if(!entry.missing&&doc)LaunchAction(ctx,"\uE8B7","Показать в Проводнике",()=>{
+    if(ReadStartDocument(entry.path)==null){rescan();return;}
+    CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");
+   });
+   if(!entry.missing&&Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
+   LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
+    if(pin!=null)saved.Remove(pin);else AssignFolder(saved,app,"");
+    commit();if(doc)IndexLaunch(true);
+   });
+   if(entry.recent)LaunchAction(ctx,"\uE711","Убрать из недавних",()=>{
+    recentApps.Remove(entry.path);SaveRecent();refreshLaunch();
+   });
+   FolderActions(ctx,folders,pin==null?"":pin.folder,()=>editFolder("",app),
+    dest=>{AssignFolder(saved,app,dest);commit();});
+   return true;
+  };
   Action<Panel,Entry,bool> add=(parent,entry,wide)=>{
    if(first==null)first=entry;
    var btn=ActionButton(parent,"",()=>{if(!choosing)run(entry);});
@@ -723,31 +749,7 @@ internal sealed partial class Aura {
    }
    if(entry.handle==IntPtr.Zero||Profile.SafePin(entry.path)){
     wire(btn,entry,wide&&homeSection==1&&home);
-    btn.ContextMenuOpening+=(sender,e)=>{
-     ctx.Items.Clear();
-     var app=resolve(entry);if(app==null){e.Handled=true;return;}
-     var pin=saved.FirstOrDefault(x=>SameApp(x,app));
-     LaunchAction(ctx,"\uE8E5",entry.missing?"Обновить":entry.handle==IntPtr.Zero?"Открыть":"Перейти к окну",()=>run(entry));
-     if(!entry.missing&&StartPath(entry.path)&&StartShortcut(entry.path))
-      LaunchAction(ctx,"\uE8B7","Показать ярлык в Проводнике",()=>{CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");});
-     if(entry.missing&&pin!=null)LaunchAction(ctx,"\uE8B7",doc?"Выбрать файл…":"Указать новый ярлык…",()=>repair(pin));
-     if(!entry.missing&&doc)LaunchAction(ctx,"\uE8B7","Показать в Проводнике",()=>{
-      if(ReadStartDocument(entry.path)==null){rescan();return;}
-      CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");
-     });
-     if(!entry.missing&&Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
-     LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
-      if(pin!=null)saved.Remove(pin);else AssignFolder(saved,app,"");
-      commit();if(doc)IndexLaunch(true);
-     });
-     if(entry.recent)LaunchAction(ctx,"\uE711","Убрать из недавних",()=>{
-      recentApps.Remove(entry.path);SaveRecent();refreshLaunch();
-     });
-     if(pin!=null&&pin.folder!="")LaunchAction(ctx,"\uE74A","Вернуть в «Закреплено»",()=>{AssignFolder(saved,app,"");commit();});
-     LaunchAction(ctx,"\uE8F4","В новую папку…",()=>editFolder("",app));
-     foreach(var dest in folders.Where(x=>pin==null||x!=pin.folder))
-      LaunchAction(ctx,"\uE8B7","В папку «"+dest+"»",()=>{AssignFolder(saved,app,dest);commit();});
-    };
+    btn.ContextMenuOpening+=(sender,e)=>{if(!prepareMenu(entry))e.Handled=true;};
     btn.ContextMenu=ctx;
    }else btn.ToolTip=entry.title+"\nWindows не предоставила путь запуска для закрепления.";
   };
@@ -1046,6 +1048,7 @@ internal sealed partial class Aura {
    input.Clear();w.UpdateLayout();
    CheckSearchDrag(input,layers,homeScroll,()=>tiles,bounds,beginDrag,dropTile);
    CheckStartLayout(input,homeScroll,()=>tiles,pinFiles,dismiss);
+   CheckStartActions(ctx,prepareMenu,tiles[0].Key,folders);
   }
 
  }

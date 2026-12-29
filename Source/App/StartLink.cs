@@ -57,7 +57,7 @@ internal sealed partial class Aura {
    if(item!=IntPtr.Zero)Marshal.FreeCoTaskMem(item);
   }
  }
- static string ReadLinkTarget(string path,out string arguments,bool includeVirtual=false){
+ static string ReadLinkTarget(string path,out string arguments,bool includeVirtual=false,StringBuilder directory=null){
   var link=(IStartLink)(object)new ShellLinkObject();
   try{
    ((IPersistFile)link).Load(path,0);
@@ -66,6 +66,7 @@ internal sealed partial class Aura {
    // Read only. Resolving a missing target can search the network or prompt.
    link.GetPath(dest,dest.Capacity,IntPtr.Zero,4);
    link.GetArguments(args,args.Capacity);
+   if(directory!=null)link.GetWorkingDirectory(directory,directory.Capacity);
    arguments=args.ToString();
    if(includeVirtual&&dest.Length==0){
     string target=VirtualStartTarget(link);

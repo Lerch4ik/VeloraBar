@@ -87,7 +87,7 @@ internal static class LogicTests {
   Check(!AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading),"GameSir input frame");
   for(int threshold=5;threshold<=50;threshold++){
    Check(AuraSystemBattery.Low(threshold,threshold,false)&&!AuraSystemBattery.Low(threshold,threshold,true)&&!AuraSystemBattery.Low(threshold+1,threshold,false),"alert threshold and external power");
-   Check(!AuraSystemBattery.Rearm(threshold+1,threshold,false)&&AuraSystemBattery.Rearm(threshold+2,threshold,false)&&AuraSystemBattery.Rearm(0,threshold,true),"alert hysteresis");
+   Check(!AuraSystemBattery.Rearm(threshold+1,threshold)&&AuraSystemBattery.Rearm(threshold+2,threshold)&&!AuraSystemBattery.Rearm(0,threshold),"alert hysteresis");
   }
   var draft=p.Copy();draft.options["SeeAdd"]=true;
   Check(!p.On("SeeAdd")&&draft.On("SeeAdd")&&p.N("BarHeight",45,48,76)==64,"profile copy");

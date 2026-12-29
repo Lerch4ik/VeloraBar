@@ -29,7 +29,7 @@ internal sealed partial class Aura {
    string file=Path.Combine(root,name+".lnk");
    var shell=(IStartLink)(object)new ShellLinkObject();
    try{
-    shell.SetPath(exe);shell.SetArguments(args);
+    shell.SetPath(exe);shell.SetArguments(args);shell.SetWorkingDirectory(root);
     ((System.Runtime.InteropServices.ComTypes.IPersistFile)shell).Save(file,true);
    }finally{ReleaseStartObject(shell);}
    return ReadStartFile(file);
@@ -61,6 +61,13 @@ internal sealed partial class Aura {
   var two=link("Редактор",client,"");
   var profile=link("Профиль",client,"--profile=Game");
   var second=link("Другой профиль",client,"--profile=game");
+  var admin=AdminCommand(profile);
+  check(admin!=null&&admin.UseShellExecute&&admin.Verb=="runas"&&admin.Arguments=="--profile=Game"&&
+   String.Equals(admin.FileName,client,StringComparison.OrdinalIgnoreCase)&&String.Equals(admin.WorkingDirectory,root,StringComparison.OrdinalIgnoreCase),
+   "запуск от имени администратора с параметрами ярлыка");
+  check(AdminCommand(activation)==null&&AdminCommand(application)==null&&AdminCommand(new Entry{path=client,missing=true})==null&&
+   AdminCommand(new Entry{path=@"C:\Фото.jpg"})==null&&AdminCommand(new Entry{path=@"C:\Игра.url"})==null,
+   "повышение прав доступно только для программ");
   check(StartApps(new[]{one,two,profile,second},"").Count()==3&&StartApps(new[]{one,two},"Редактор").Single()==one,"ярлыки одной программы и разные аргументы");
   check(RunningPin(new List<Entry>{folder},new List<Entry>(),Profile.Id(ExplorerExecutable),ExplorerExecutable,"explorer",x=>Profile.Id(ExplorerExecutable)).path==ExplorerExecutable,"окно Проводника не берёт путь папки");
 

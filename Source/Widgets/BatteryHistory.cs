@@ -14,7 +14,25 @@ internal sealed partial class Aura {
  }
  sealed class BatteryRecord {
   public string Alias="",Icon="",HiddenName="";
-  public bool Hidden;
+  public bool Hidden,Alerted;
+  // A low-charge episode belongs to the physical device, not a particular
+  // scan or Windows interface. Only the delivered latch survives a restart.
+  internal bool Noted;
+  internal DateTime Recovery;
+  internal string LastKind;
+  internal void Acknowledge(){
+   Alerted=true;Noted=true;Recovery=DateTime.MinValue;
+  }
+  internal bool CheckRecovery(int level,int limit,DateTime utc){
+   if(!Alerted&&!Noted)return false;
+   if(!AuraSystemBattery.Rearm(level,limit)){
+    Recovery=DateTime.MinValue;return false;
+   }
+   // Ignore a lone spike and multiple reports from one scan.
+   if(Recovery==DateTime.MinValue||utc<Recovery)Recovery=utc;
+   if((utc-Recovery).TotalSeconds<10)return false;
+   Alerted=Noted=false;Recovery=DateTime.MinValue;return true;
+  }
   public List<BatteryPoint> Points=new List<BatteryPoint>();
   internal bool Interrupted;
   internal const int Day=1440,Limit=360;
@@ -82,6 +100,7 @@ internal sealed partial class Aura {
    if(record.Alias==null||record.Alias.Length>40)record.Alias="";
    if(record.HiddenName==null||record.HiddenName.Length>120)record.HiddenName="";
    record.Trim(now);
+   if(record.Points.Count==0)record.Alerted=false;
    if(record.Custom||record.Points.Count!=0)result[pair.Key]=record;
   }
   return result;
@@ -109,9 +128,17 @@ internal sealed partial class Aura {
  }
  string DeviceName(Device item){return BatteryInfo(item).Title(item.Name);}
  string DeviceIcon(Device item){return BatteryInfo(item).Shape(item.Key=="computer"?"computer":BatteryKind(item.Kind,item.Name));}
+ void AcknowledgeBattery(Device device){
+  BatteryInfo(device).Acknowledge();
+  if(!checking&&!demo)Defer("История заряда",1800,WriteBatteryRecords);
+ }
  void RecordBattery(Device device){
   var record=BatteryInfo(device);
-  if(record.Observe(BatteryRecord.Minute(device.Updated),device.Value,device.Charging)&&!checking&&!demo)
+  string kind=BatteryKind(device.Kind,device.Name);
+  if(kind!="battery")record.LastKind=kind;
+  else if(record.LastKind!=null)device.Kind=record.LastKind;
+  bool recovered=record.CheckRecovery(device.Value,Profile.Threshold(p.studio,device.Key),device.Updated);
+  if((record.Observe(BatteryRecord.Minute(device.Updated),device.Value,device.Charging)||recovered)&&!checking&&!demo)
    Defer("История заряда",1800,WriteBatteryRecords);
  }
  void WriteBatteryRecords(){
@@ -133,7 +160,6 @@ internal sealed partial class Aura {
   record.Hidden=hidden;record.Interrupted=true;
   record.HiddenName=hidden&&!String.IsNullOrWhiteSpace(name)?name.Substring(0,Math.Min(120,name.Length)):"";
   foreach(var item in devices.Values.Where(d=>BatteryInfo(d)==record)){
-   alerts.Remove(item.Key);notedBattery.Remove(item.Key);
    if(hidden&&toast!=null&&toastKey==item.Key)toast.Close();
   }
   WriteBatteryRecords();SetBadges();DrawDevices();

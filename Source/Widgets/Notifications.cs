@@ -11,12 +11,11 @@ using System.Windows.Threading;
 internal sealed partial class Aura {
  // History is written when an event occurs, even while popups are suppressed.
  // Queued deliveries must not create another history row when quiet mode ends.
- readonly HashSet<string> notedBattery=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  Version notedUpdate;
  void RememberNotices(Device[] low,Version update,bool quiet,DateTime utc){
   bool changed=false;
-  notedBattery.RemoveWhere(id=>!low.Any(x=>x.Key==id));
-  foreach(var item in low)if(notedBattery.Add(item.Key)){
+  foreach(var item in low)if(!BatteryInfo(item).Noted){
+   BatteryInfo(item).Noted=true;
    agenda.Record("Низкий заряд",DeviceName(item)+"  ·  "+item.Value+"%",utc,quiet);changed=true;
   }
   if(update!=null&&notedUpdate!=update){
@@ -28,12 +27,15 @@ internal sealed partial class Aura {
    if(agendaRefresh!=null)agendaRefresh();
   }
  }
+ Device[] PendingBatteryNotices(DateTime utc){
+  return p.On("LowAlerts")?devices.Values.Where(x=>!BatteryInfo(x).Hidden&&!BatteryInfo(x).Alerted&&
+    AuraSystemBattery.Low(x.Value,Profile.Threshold(p.studio,x.Key),x.Charging)&&
+    (utc-x.Updated).TotalMinutes<3).OrderBy(x=>x.Value).ToArray():new Device[0];
+ }
  void DispatchNotices(){
   if(ending||demo||checking)return;
   var utc=DateTime.UtcNow;
-  var low=p.On("LowAlerts")?devices.Values.Where(x=>!BatteryInfo(x).Hidden&&!alerts.Contains(x.Key)&&
-    AuraSystemBattery.Low(x.Value,Profile.Threshold(p.studio,x.Key),x.Charging)&&
-    (utc-x.Updated).TotalMinutes<3).OrderBy(x=>x.Value).ToArray():new Device[0];
+  var low=PendingBatteryNotices(utc);
   bool update=PendingUpdate();
   bool expired=false;
   while(agendaQueue.Count>0&&utc.Ticks-agendaQueue.Peek().UtcTicks>TimeSpan.FromMinutes(5).Ticks){
@@ -41,13 +43,13 @@ internal sealed partial class Aura {
   }
   if(expired){PersistAgenda();if(agendaRefresh!=null)agendaRefresh();}
   var reminder=agendaQueue.Count>0?agendaQueue.Peek():null;
-  if(low.Length==0&&!update&&reminder==null){notedBattery.Clear();return;}
+  if(low.Length==0&&!update&&reminder==null)return;
   try{
    bool quiet=agenda.Silent||game||AuraDesk.QuietMode();
    RememberNotices(low,update?available.Version:null,quiet,utc);
    if(agenda.Silent){
     if(update)announced=available.Version;
-    foreach(var muted in low){alerts.Add(muted.Key);notedBattery.Remove(muted.Key);}
+    foreach(var muted in low)AcknowledgeBattery(muted);
     return;
    }
    if(toast!=null||game)return;
@@ -60,7 +62,7 @@ internal sealed partial class Aura {
    if(reminder!=null){
     agendaQueue.Dequeue();
     System.Media.SystemSounds.Exclamation.Play();
-   }else if(item!=null){alerts.Add(item.Key);notedBattery.Remove(item.Key);}
+   }else if(item!=null)AcknowledgeBattery(item);
    else announced=available.Version;
   }catch(Exception e){Log(e);}
  }

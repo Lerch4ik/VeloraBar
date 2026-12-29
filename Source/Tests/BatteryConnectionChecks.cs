@@ -26,16 +26,19 @@ internal sealed partial class Aura {
   model.EndpointChanged(classic.Id,classic);model.EndpointChanged(le.Id,le);
   model.ApplyWindowsReadings(stored);model.DrawDevices();model.SetBadges();
   check(rows()==1&&panel.Txt("DeviceChargeText").Text=="7%","заряд подключённой гарнитуры");
-  model.alerts.Add(audio.Id);
+  model.AcknowledgeBattery(model.devices[audio.Id]);
   model.EndpointChanged(le.Id,null);
   check(rows()==1&&model.devices.ContainsKey(audio.Id),"второй интерфейс ещё подключён");
   int revision=model.batteryRevision;
   model.EndpointChanged(classic.Id,null);
-  check(rows()==0&&model.alerts.Count==0&&panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed,"удаление из списка, с панели и из предупреждений");
+  check(rows()==0&&model.PendingBatteryNotices(DateTime.UtcNow).Length==0&&panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed,"удаление из списка, с панели и из предупреждений");
   model.ApplyWindowsReadings(stored);model.Reading(le.Key,le.Name,7,false);
   check(!model.ApplyConnections(revision,false,new List<Accessory>{classic})&&model.devices.Count==0&&model.accessories.Count==0,
    "ответы PnP, BLE и поиска после отключения");
-  model.EndpointChanged(classic.Id,classic);audio.Percent=81;model.ApplyWindowsReadings(stored);
+  model.EndpointChanged(classic.Id,classic);
+  model.Reading(classic.Key,classic.Name,7,false);
+  check(model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"смена интерфейса после переподключения");
+  audio.Percent=81;model.ApplyWindowsReadings(stored);
   check(model.devices.Values.Single().Value==81,"повторное подключение");
   var child=new AuraSystemBattery.Reading{Id=@"HID\VID_0001&PID_1234\1",Percent=73,
    Link=new AuraSystemBattery.BluetoothLink{Path=@"BTHLEDEVICE\service",Container=classic.Container}};
@@ -54,6 +57,37 @@ internal sealed partial class Aura {
   mouse.Percent=null;model.ApplyHidReadings(true,new[]{mouse});
   check(!model.devices.ContainsKey(mouse.Id)&&model.devices.ContainsKey(usb.Id),"приёмник без ответа");
   model.ApplyWindowsReadings(new AuraSystemBattery.Reading[0]);
+  model.SetBadges();
+  var picture=panel.Find<Viewbox>("DevicePictureHost");
+  check(Equals(picture.Tag,"mouse")&&panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed,
+   "мышь спит, процент не подставляется");
+  Action<int?,bool> sample=(level,charging)=>{
+   mouse.Percent=level;mouse.Charging=charging;
+   model.ApplyHidReadings(true,new[]{mouse});model.SetBadges();
+   check(Equals(picture.Tag,"mouse"),"значок при опросе приёмника");
+  };
+  sample(15,false);
+  var pending=model.PendingBatteryNotices(DateTime.UtcNow);
+  check(pending.Length==1&&pending[0].Key==mouse.Id,"первое предупреждение о 15%");
+  model.RememberNotices(pending,null,true,DateTime.UtcNow);
+  sample(null,false);sample(15,false);
+  model.RememberNotices(model.PendingBatteryNotices(DateTime.UtcNow),null,false,DateTime.UtcNow);
+  check(model.agenda.History.Count==1,"нет дублей в истории до доставки");
+  model.AcknowledgeBattery(model.devices[mouse.Id]);
+  for(int i=0;i<4;i++){
+   sample(null,false);sample(15,false);sample(15,true);sample(16,false);sample(20,false);sample(15,false);
+   check(model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"повторное предупреждение при 15%");
+  }
+  model.ApplyHidReadings(true,new AuraBatteryHid.Reading[0]);model.SetBadges();
+  check(Equals(picture.Tag,"battery")&&model.devices.Count==0,"приёмник действительно отключён");
+  model.batteryRecords=ReadBatteryRecords(Profile.Json.Serialize(model.BatteryRecords),BatteryRecord.Minute(DateTime.UtcNow));
+  sample(15,false);
+  check(model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"защита от повтора после перезапуска");
+  sample(38,true);
+  model.BatteryInfo(mouse.Id).Recovery=DateTime.UtcNow.AddSeconds(-20);
+  sample(43,true);sample(14,false);
+  check(model.PendingBatteryNotices(DateTime.UtcNow).Length==1,"новый разряд после зарядки");
+  model.ApplyHidReadings(true,new AuraBatteryHid.Reading[0]);
   var receiver=new AuraBatteryHid.Reading{Source="GameSir",Id=@"hid\vid_3537&pid_1098\1",Name="GameSir",Percent=62};
   model.ApplyHidReadings(false,new[]{receiver});
   check(model.devices.Values.Single().Value==62,"геймпад подключён");

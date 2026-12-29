@@ -42,8 +42,8 @@ public static class AuraSystemBattery {
  public static bool Low(int percent,int threshold,bool plugged){
   return !plugged&&percent>=0&&percent<=threshold;
  }
- public static bool Rearm(int percent,int threshold,bool plugged){
-  return plugged||percent>=threshold+2;
+ public static bool Rearm(int percent,int threshold){
+  return percent>=threshold+2;
  }
  public sealed class Reading {
   public string Name,Id,Source,Status,Kind;
