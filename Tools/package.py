@@ -10,6 +10,8 @@ dist.mkdir(exist_ok=True)
 core = (source / "App/Core.cs").read_text(encoding="utf-8-sig")
 update = (source / "Updates/UpdatePackage.cs").read_text(encoding="utf-8-sig")
 version = re.search(r'const string CurrentVersion\s*=\s*"([0-9.]+)"', update)[1]
+if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.[0-9]\.[0-9]", version):
+    raise ValueError("Use one digit for minor and patch versions. After 1.3.9 use 1.4.0.")
 files = re.search(r'var files=new\[\]\{([^}]*)\}', core)[1]
 runtime = {name: (build / name).read_bytes() for name in re.findall(r'"([^"]+)"', files)}
 if version not in runtime["README.txt"].decode("utf-8-sig").splitlines()[0]:
