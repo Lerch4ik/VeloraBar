@@ -11,6 +11,27 @@
     </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- Keep the whole grid cell clickable. The hover surface stays square even
+      when a folder has two columns or the user changes the Start grid. -->
+ <Style x:Key="StartTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Setter Property="Height" Value="86"/>
+  <Setter Property="Padding" Value="4,10,4,4"/>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Grid Background="Transparent" SnapsToDevicePixels="True">
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+     <Border x:Name="Face" Width="82" Height="82" CornerRadius="6" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+     </Border>
+    </Viewbox>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#18FFFFFF"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#28000000"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".44"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style x:Key="SettingsSwitch" TargetType="CheckBox">
   <Setter Property="Foreground" Value="#F1F1FA"/><Setter Property="Margin" Value="0,1"/><Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">

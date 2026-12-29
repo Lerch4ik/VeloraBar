@@ -504,7 +504,8 @@ internal sealed partial class Aura {
    zoneTitle.Foreground=Paint(over?"#FFFFFF":Accent);
    zoneTitle.Text=over?"Отпустите для закрепления":folder!=""?"Вернуть в «Закреплено»":"Закрепить в «Пуске»";
   };
-  var marker=Child(overlay,new Border{CornerRadius=new CornerRadius(10),BorderBrush=Paint(Accent)});
+  var tileStyle=(Style)w.FindResource("StartTile");
+  var marker=Child(overlay,new Border{BorderBrush=Paint(Accent)});
   var note=new TextBlock{Foreground=Brushes.White,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=190};
   var ghost=Child(overlay,new Border{CornerRadius=new CornerRadius(10),Padding=new Thickness(9,6,9,6),Background=Paint("#202333",.96),BorderBrush=Paint(Accent,.65),BorderThickness=new Thickness(1)});
   var row=new StackPanel{Orientation=Orientation.Horizontal};ghost.Child=row;
@@ -554,7 +555,9 @@ internal sealed partial class Aura {
      double fraction=(pt.X-r.Left)/r.Width;
      bool center=folder==""&&moving.path!=null&&fraction>.25&&fraction<.75&&pt.Y>r.Top+8&&pt.Y<r.Bottom-10;
      if(center){
-      box=r;box.Inflate(-3,-3);
+      var face=pair.Key.Template.FindName("Face",pair.Key) as Border;
+      box=face==null?bounds(pair.Key):face.TransformToVisual(overlay).TransformBounds(new Rect(face.RenderSize));
+      marker.CornerRadius=face==null?new CornerRadius(6):face.CornerRadius;
       note.Text=destination.path==null?"В папку «"+destination.title+"»":"Создать папку";
      }else{
       side=fraction<.5?-1:1;
@@ -570,6 +573,7 @@ internal sealed partial class Aura {
     }
    }
    if(allowed){
+    if(side!=0)marker.CornerRadius=new CornerRadius(1.5);
     marker.Visibility=Visibility.Visible;marker.BorderThickness=new Thickness(side==0?1.5:0);
     marker.Background=Paint(Accent,side==0?.19:1);
     marker.Width=box.Width;marker.Height=box.Height;Canvas.SetLeft(marker,box.Left);Canvas.SetTop(marker,box.Top);
@@ -720,16 +724,19 @@ internal sealed partial class Aura {
    btn.ToolTip=doc?entry.path+(entry.missing?"\nФайл недоступен. Укажи новый путь через меню правой кнопки.":""):
     entry.missing?label+" · Ярлык недоступен. Нажми для обновления.":label;
    if(entry.missing)btn.Opacity=.55;
-   btn.Height=wide?54:86;btn.Padding=new Thickness(4);btn.Margin=new Thickness(3);
-   btn.Background=wide?Paint("#FFFFFF",.045):Brushes.Transparent;
-   btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-   // Reserve two caption lines even for short names. Otherwise centering a
-   // one-line tile puts its icon half a line below its neighbours.
-   var inside=new DockPanel{Height=wide?Double.NaN:78};btn.Content=inside;
-   var imageBox=Child(inside,new Grid{Height=wide?30:36,Width=wide?30:36,Margin=wide?new Thickness(9,0,11,0):new Thickness(0,3,0,7)});
+   if(wide){
+    btn.Height=54;btn.Padding=new Thickness(4);btn.Margin=new Thickness(3);
+    btn.Background=Paint("#FFFFFF",.045);
+    btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+   }else btn.Style=tileStyle;
+   // Center short captions within the same two-line area as wrapped titles.
+   var inside=new DockPanel();btn.Content=inside;
+   var imageBox=Child(inside,new Grid{Height=wide?30:36,Width=wide?30:36,Margin=wide?new Thickness(9,0,11,0):new Thickness(0,0,0,2)});
    DockPanel.SetDock(imageBox,wide?Dock.Left:Dock.Top);
    LaunchImage(imageBox,entry);
-   Child(inside,new TextBlock{Text=label,FontSize=wide?13:12,TextWrapping=wide?TextWrapping.NoWrap:TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,TextAlignment=wide?TextAlignment.Left:TextAlignment.Center,MaxHeight=33,VerticalAlignment=wide?VerticalAlignment.Center:VerticalAlignment.Top});
+   var titleBlock=Child(inside,new TextBlock{Text=label,FontSize=wide?13:12,TextWrapping=wide?TextWrapping.NoWrap:TextWrapping.Wrap,
+    TextTrimming=TextTrimming.CharacterEllipsis,TextAlignment=wide?TextAlignment.Left:TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+   if(!wide){titleBlock.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;titleBlock.LineHeight=15;titleBlock.MaxHeight=30;}
    if(choosing){
     var mark=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,Margin=new Thickness(6,0,8,0),VerticalAlignment=VerticalAlignment.Center};
     DockPanel.SetDock(mark,Dock.Right);inside.Children.Insert(1,mark);
@@ -885,6 +892,7 @@ internal sealed partial class Aura {
     if(folder=="")foreach(var name in folders){
      var members=visible.Where(x=>x.folder==name).ToList();
      Button tile=null;tile=ActionButton(grid,"",()=>expand(tile,name,true));
+     tile.Style=tileStyle;
      FolderTile(tile,name,members);
      var menu=LaunchMenu(w);
      LaunchAction(menu,"\uE8B7","Открыть",()=>expand(tile,name,true));

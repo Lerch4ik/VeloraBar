@@ -14,13 +14,13 @@ internal sealed partial class Aura {
   return Math.Min(Math.Max(4,Math.Min(8,preference)),Math.Max(3,(int)((width-46)/72)));
  }
  void FolderTile(Button tile,string name,List<Entry> members){
-  tile.Height=86;tile.Margin=new Thickness(3);tile.Padding=new Thickness(3);
-  tile.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-  tile.Background=Brushes.Transparent;tile.ToolTip=name+"  ·  "+members.Count;
-  var face=new StackPanel{Height=78};tile.Content=face;
-  var glass=Child(face,new Border{Width=44,Height=44,Margin=new Thickness(0,0,0,2),
+  tile.Padding=new Thickness(4,8,4,4);
+  tile.ToolTip=name+"  ·  "+members.Count;
+  var face=new DockPanel();tile.Content=face;
+  var glass=Child(face,new Border{Width=40,Height=40,
    CornerRadius=new CornerRadius(12),Background=Paint("#FFFFFF",.075),
    BorderBrush=Paint("#FFFFFF",.13),BorderThickness=new Thickness(1)});
+  DockPanel.SetDock(glass,Dock.Top);
   if(members.Count==0){
    glass.Child=new TextBlock{Text="\uE710",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,
     Foreground=Paint(Accent),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
@@ -28,7 +28,7 @@ internal sealed partial class Aura {
    var mini=new UniformGrid{Rows=2,Columns=2,Margin=new Thickness(4)};glass.Child=mini;
    foreach(var member in members.Take(4))LaunchImage(Child(mini,new Grid{Width=14,Height=14}),member);
   }
-  Child(face,new TextBlock{Text=name,FontSize=12,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
+  Child(face,new TextBlock{Text=name,FontSize=12,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
  }
  static void DocumentIcon(Grid box,string path){
   string type=Path.GetExtension(path).Substring(1).ToUpperInvariant();

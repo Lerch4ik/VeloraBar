@@ -23,9 +23,27 @@ internal sealed partial class Aura {
     PinEffect(DragDropEffects.Link|DragDropEffects.Copy,files)==DragDropEffects.Link&&PinEffect(DragDropEffects.Copy,new[]{@"C:\Never.cmd"})==DragDropEffects.None,"без переноса оригинала");
    pin(files.Take(3).ToArray(),"");pin(files.Skip(3).ToArray(),"Новая папка");
    check(SavedStart(p.Copy()).Count(x=>StartDocument(x.path))==6&&files.All(File.Exists),"сохранение и расположение");
+   Func<Button,Border> checkHighlight=button=>{
+    var face=button.Template.FindName("Face",button) as Border;
+    check(face!=null&&face.CornerRadius==new CornerRadius(6),"радиус подсветки");
+    var rect=face.TransformToVisual(button).TransformBounds(new Rect(face.RenderSize));
+    check(Math.Abs(rect.Width-rect.Height)<.5&&rect.Width<=82.5&&rect.Width>50&&
+     Math.Abs(rect.Left*2+rect.Width-button.ActualWidth)<2&&Math.Abs(rect.Top*2+rect.Height-button.ActualHeight)<2,
+     "квадратная подсветка в центре плитки");
+    var content=(DockPanel)button.Content;
+    var icon=(FrameworkElement)content.Children[0];
+    var title=(TextBlock)content.Children[1];
+    var start=icon.TranslatePoint(new Point(),face);
+    var end=title.TranslatePoint(new Point(0,title.ActualHeight),face);
+    check(Math.Abs(start.X*2+icon.ActualWidth-face.ActualWidth)<2&&end.Y<=face.ActualHeight,
+     "значок по центру и подпись внутри подсветки");
+    if(title.ActualHeight<=17)check(Math.Abs(start.Y-(face.ActualHeight-end.Y))<=3,"отступы над значком и под подписью");
+    return face;
+   };
    foreach(int count in new[]{4,8,6}){
     p.options["StartColumns"]=count;refreshLaunch();launcher.UpdateLayout();
     var grid=(UniformGrid)tiles().First().Key.Parent;
+    foreach(var item in tiles())checkHighlight(item.Key);
     check(grid.Columns==StartColumns(launcher.Width,count)&&tiles().Count==5,"применение размера "+count);
    }
    input.Text="тщеуы";launcher.UpdateLayout();
@@ -59,7 +77,13 @@ internal sealed partial class Aura {
    while(sheet!=null&&!(System.Windows.Media.VisualTreeHelper.GetParent(sheet) is Canvas))
     sheet=System.Windows.Media.VisualTreeHelper.GetParent(sheet);
    check(sheet!=null&&topRow.TranslatePoint(new Point(),(UIElement)sheet).Y>=64,"отступ под заголовком папки");
-   picture("start-folder");dismiss();
+   foreach(var item in tiles())checkHighlight(item.Key);
+   // Show one hover state in the CI preview without moving the system cursor.
+   var example=tiles()[1].Key;
+   var hover=example.Template.Triggers.OfType<Trigger>().Single(x=>x.Property==UIElement.IsMouseOverProperty);
+   example.Background=(Brush)((Setter)hover.Setters[0]).Value;
+   launcher.UpdateLayout();picture("start-folder");dismiss();
+   Console.WriteLine("PASS: centered square Start highlights, caption insets and corner radius at 4/6/8 columns");
    Console.WriteLine("PASS: Start document picker integration, layout, folder, search, drop effects and animated hit zones");
   }finally{
    if(existed)p.options["StartColumns"]=old;else p.options.Remove("StartColumns");
