@@ -304,6 +304,8 @@ internal sealed partial class Aura {
   // Windows returned the cached reading but before the task completed.
   if(wireless&&bt==null)return;
   if(!value.HasValue){
+   var lastKind=BatteryInfo(bt==null?id:bt.Key).LastKind;
+   if(BatteryKind(kind,name)=="battery"&&lastKind!=null)kind=lastKind;
    chargingOnly[id]=new Device{Key=id,Provider=provider,Endpoint=bt==null?null:bt.Key,Source=source,Kind=kind,
     Name=bt!=null?bt.Name:String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Charging=true,ChargingNow=true,Updated=DateTime.UtcNow};
    return;
@@ -373,7 +375,7 @@ internal sealed partial class Aura {
     if(usb.Pending>0&&usb.Pending<3){publishUsb();DrawDevices();SetBadges();}
    },true);
    Sensor("USB",async ()=>{
-    try{usb.Power=await Task.Run(UsbBatteries);}
+    try{usb.Power=await Task.Run(new Func<Task<AuraSystemBattery.Reading[]>>(UsbBatteries));}
     finally{if(--usb.Pending==0)publishUsb();}
    });
    Sensor("Gamepad",async ()=>{

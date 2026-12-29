@@ -134,7 +134,7 @@ internal sealed partial class Aura {
    model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"разные интерфейсы USB и отсутствие ложной тревоги");
   keyboard.Percent=null;batch.Pnp=new AuraSystemBattery.Reading[0];
   model.ApplyUsb(batch);model.DrawDevices();model.SetBadges();
-  check(rows()==1&&model.devices.Count==0&&model.BatteryInfo(port).Points.Single().Level==8&&
+  check(rows()==1&&model.devices.Count==0&&Equals(picture.Tag,"keyboard")&&model.BatteryInfo(port).Points.Single().Level==8&&
    panel.Txt("DeviceChargeText").Visibility==Visibility.Collapsed&&model.ChargingWithoutLevel().Single().Key==port,
    "зарядка без нулевого замера");
   model.BatteryInfo(port).Hidden=true;model.DrawDevices();check(rows()==0,"скрытая клавиатура при зарядке");
