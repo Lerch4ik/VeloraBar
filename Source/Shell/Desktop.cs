@@ -540,15 +540,14 @@ public static class AuraDesk {
   if(delta<=3||delta>Math.Min(256,h/5)||width!=w||height!=h||left!=x)return -1;
   return delta;
  }
- [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
- internal static bool AlignShiftedClient(IntPtr window,uint owner,Display d,int delta){
+ internal static bool AlignShiftedClient(IntPtr window,uint owner,Display d,int delta,IntPtr foreground){
   // Recheck the live monitor and window after Explorer has recalculated the work area.
   Rect box;var info=new MonitorInfo();info.size=Marshal.SizeOf(typeof(MonitorInfo));
-  if(owner==0||delta<=3||!GetMonitorInfo(MonitorFromWindow(window,0),ref info)||
+  if(window!=foreground||owner==0||delta<=3||!GetMonitorInfo(MonitorFromWindow(window,0),ref info)||
      info.bounds.l!=d.Left||info.bounds.t!=d.Top||info.bounds.r!=d.Right||info.bounds.b!=d.Bottom||
      FullscreenOffset(window,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top)!=delta||
      !GetWindowRect(window,out box)||box.l!=d.Left||box.t!=d.Top-delta||
-     box.r!=d.Right||box.b!=d.Bottom-delta||Owner(window)!=owner||GetForegroundWindow()!=window)return false;
+     box.r!=d.Right||box.b!=d.Bottom-delta||Owner(window)!=owner)return false;
   // SWP_ASYNCWINDOWPOS | NOOWNERZORDER | NOACTIVATE | NOZORDER | NOSIZE
   return SetWindowPos(window,IntPtr.Zero,box.l,d.Top,0,0,0x4215);
  }

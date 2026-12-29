@@ -62,7 +62,7 @@ internal sealed partial class Aura {
        offset!=shift||recoveryAttempted||AuraNative.GetForegroundWindow()!=window)return;
     recoveryAttempted=true;
     if(!DotaWindow(window))return;
-    if(AuraDesk.AlignShiftedClient(window,owner,display,offset)){
+    if(AuraDesk.AlignShiftedClient(window,owner,display,offset,AuraNative.GetForegroundWindow())){
      a.SwitchNote("Полный экран · Dota 2 · сдвиг вверх на "+offset+" пкс, запрошен возврат к краю экрана");
      a.Defer("Проверка положения игры "+key,120,a.UpdateActive,true);
     }

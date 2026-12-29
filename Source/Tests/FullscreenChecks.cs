@@ -33,11 +33,19 @@ internal sealed partial class Aura {
      throw new InvalidDataException("Сдвиг на высоту панели");
     a.UpdateForeground(lastGame,true);
     if(!hidden||!CoverStillValid()||!a.FullscreenInUse()||
-       AuraDesk.AlignShiftedClient(lastGame,lastGamePid+1,d,60)||
-       AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,48))
+       AuraDesk.AlignShiftedClient(lastGame,lastGamePid+1,d,60,lastGame)||
+       AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,60,h)||
+       AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,48,lastGame))
      throw new InvalidDataException("Проверка окна, владельца и величины сдвига");
-    if(!AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,60)||
-       !AuraDesk.Full(lastGame,d.Left,d.Top,width,height)||AuraNative.GetForegroundWindow()!=lastGame)
+    // A non-interactive Windows runner need not grant activation. Supply the
+    // simulated foreground event, but verify the actual input focus stays put.
+    var before=AuraNative.GetForegroundWindow();
+    bool aligned=AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,60,lastGame);
+    int offset=AuraDesk.FullscreenOffset(lastGame,d.Left,d.Top,width,height);
+    var after=AuraNative.GetForegroundWindow();
+    Console.WriteLine("Fullscreen probe: foreground matched={0}, focus stable={1}, placement={2}, offset={3}",
+      before==lastGame,before==after,aligned,offset);
+    if(!aligned||offset!=0||before!=after)
      throw new InvalidDataException("Восстановление позиции без изменения размера и фокуса");
     a.UpdateForeground(lastGame,true);
     if(!hidden||!CoverStillValid()||!AuraDesk.Place(lastGame,d.Left,d.Top,width,height-60)||
