@@ -325,7 +325,9 @@ internal sealed partial class Aura {
    });
    foreach(bool special in new[]{true,false}){
     Sensor(special?"VXE":"HID",async ()=>{
-     var results=await AuraBatteryHid.ScanAsync(special);
+     string receiver=special?devices.Values.Where(x=>x.Provider==BatteryProvider.Vxe).Select(x=>x.Key).FirstOrDefault():null;
+     if(special&&receiver==null&&waitingMouse!=null)receiver=waitingMouse.Key;
+     var results=await AuraBatteryHid.ScanAsync(special,receiver);
      if(!ending&&revision==batteryRevision)ApplyHidReadings(special,results);
     });
    }

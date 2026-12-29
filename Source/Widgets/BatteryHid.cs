@@ -172,18 +172,20 @@ public static class AuraBatteryHid {
   return new List<string>(rows).ToArray();
  }
  // The UI polls completion. A slow driver must never queue unlimited retries.
- public static System.Threading.Tasks.Task<Reading[]> ScanAsync(bool vxe) {
+ public static System.Threading.Tasks.Task<Reading[]> ScanAsync(bool vxe,string receiver=null) {
   return System.Threading.Tasks.Task.Factory.StartNew<Reading[]>(
-   delegate { return Scan(vxe,!vxe); }, System.Threading.CancellationToken.None,
+   delegate { return Scan(vxe,!vxe,receiver); }, System.Threading.CancellationToken.None,
    System.Threading.Tasks.TaskCreationOptions.None,System.Threading.Tasks.TaskScheduler.Default);
  }
  public static Reading[] Scan() { return Scan(true,true); }
- public static Reading[] Scan(bool includeVxe,bool includeStandard) {
+ public static Reading[] Scan(bool includeVxe,bool includeStandard,string receiver=null) {
+  bool receiverPresent=false;
   var result=new List<Reading>();var seen=new HashSet<string>();int standardChecks=0;
   foreach(string path in Paths()) {
    if(path==null)continue;string id=InstanceKey(path);
    bool vxe=IsVxe(id);
    if((vxe && !includeVxe) || (!vxe && !includeStandard))continue;
+   if(vxe&&String.Equals(id,receiver,StringComparison.OrdinalIgnoreCase))receiverPresent=true;
    IntPtr h=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);if(h==Invalid)continue;
    IntPtr pp=IntPtr.Zero;
    try {
@@ -211,6 +213,10 @@ public static class AuraBatteryHid {
    } catch(Exception ex){if(vxe)result.Add(new Reading{Name="VXE",Id=id,Source="USB HID",Status=ex.Message});}
    finally {if(pp!=IntPtr.Zero)HidD_FreePreparsedData(pp);CloseHandle(h);}
   }
+  // Another utility may have opened this interface exclusively. Don't drop
+  // its identity while SetupAPI still enumerates the exact same receiver.
+  if(receiverPresent&&!result.Exists(x=>x.Id==receiver))
+   result.Add(new Reading{Id=receiver,Name="VXE",Kind="mouse",Source="USB HID"});
   foreach(var row in result)if(row.Percent.HasValue&&!includeVxe&&row.Source!="GameSir")
    row.Link=AuraSystemBattery.BluetoothParent(row.Id);
   return result.ToArray();

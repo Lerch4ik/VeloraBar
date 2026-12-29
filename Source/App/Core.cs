@@ -226,6 +226,7 @@ internal sealed partial class Aura {
   try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged-=NetworkUpdated;}catch(Exception e){Log(e);}
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();
+  if(jobs.ContainsKey("История заряда"))WriteBatteryRecords();
   DiscordOverflow(true);
   StopWatchingBatteries();StopStartObservers();StopPrivacy();
   try{Unhook();}catch(Exception ex){Log(ex);}

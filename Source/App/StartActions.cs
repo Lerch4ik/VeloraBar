@@ -49,6 +49,7 @@ internal sealed partial class Aura {
   menu.Items.Add(list);
   LaunchAction(list,"\uE8F4","Создать папку…",create);
   if(!String.IsNullOrEmpty(current))LaunchAction(list,"\uE74A","Вернуть в «Закреплено»",()=>assign(""));
-  foreach(string name in names)if(name!=current)LaunchAction(list,"\uE8B7",name,()=>assign(name));
+  list.ItemContainerStyle=(Style)SharedStyles["LaunchDestination"];
+  foreach(string name in names)if(name!=current)LaunchAction(list,null,name,()=>assign(name));
  }
 }

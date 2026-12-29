@@ -154,12 +154,32 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key="StartFolderIcon" TargetType="Path">
+  <Setter Property="Width" Value="17"/><Setter Property="Height" Value="15"/>
+  <Setter Property="Margin" Value="0,0,10,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+  <Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="StrokeThickness" Value="1.25"/>
+  <Setter Property="StrokeLineJoin" Value="Round"/>
+  <Setter Property="Data" Value="M 1,4 Q 1,1.5 3,1.5 L 6,1.5 8.5,4 14,4 Q 16,4 16,6 L 16,11.5 Q 16,13.5 14,13.5 L 3,13.5 Q 1,13.5 1,11.5 Z"/>
+ </Style>
+ <Style x:Key="LaunchDestination" TargetType="MenuItem" BasedOn="{StaticResource LaunchAction}">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+   <Border x:Name="Row" Background="Transparent" CornerRadius="8" Padding="11,6" MinHeight="32">
+    <DockPanel>
+     <Path Style="{StaticResource StartFolderIcon}" Opacity=".8"/>
+     <TextBlock Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style x:Key="LaunchFolders" TargetType="MenuItem" BasedOn="{StaticResource LaunchAction}">
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
    <Grid>
     <Border x:Name="MenuFace" Background="Transparent" CornerRadius="9" Margin="0,1" MinHeight="34" Padding="11,7">
      <DockPanel>
-      <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="15" Width="27" VerticalAlignment="Center"/>
+      <Path Style="{StaticResource StartFolderIcon}"/>
       <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="16,0,0,0" VerticalAlignment="Center"/>
       <TextBlock Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
      </DockPanel>
@@ -167,7 +187,7 @@
     <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" Placement="Right"
            IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent},Mode=OneWay}">
      <Border Background="{DynamicResource Surface}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="14" Padding="6" MinWidth="204" MaxWidth="330">
-      <ScrollViewer MaxHeight="332" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <ScrollViewer Template="{StaticResource SettingsScroll}" MaxHeight="292" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
       </ScrollViewer>
      </Border>

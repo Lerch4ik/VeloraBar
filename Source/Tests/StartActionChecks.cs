@@ -28,6 +28,11 @@ internal sealed partial class Aura {
    check(popup!=null&&popup.IsOpen&&popup.Child!=null,"вложенное меню открыто");
    var child=(FrameworkElement)popup.Child;child.UpdateLayout();
    check(dest.IsVisible&&dest.ActualWidth>100&&child.ActualHeight<=348&&child.ActualHeight>90,"вложенное меню и прокрутка");
+   var scroller=(ScrollViewer)((Border)child).Child;
+   check(scroller.ScrollableHeight>0,"прокрутка длинного списка");
+   scroller.ScrollToBottom();child.UpdateLayout();
+   check(scroller.VerticalOffset>0,"доступна последняя папка");
+   scroller.ScrollToTop();child.UpdateLayout();
    if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
     double width=menu.ActualWidth+child.ActualWidth+8;
     var image=new RenderTargetBitmap((int)Math.Ceiling(width*2),(int)Math.Ceiling(Math.Max(child.ActualHeight,menu.ActualHeight)*2),192,192,PixelFormats.Pbgra32);
