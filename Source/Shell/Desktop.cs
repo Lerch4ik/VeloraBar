@@ -118,16 +118,27 @@ public static class AuraDesk {
   return false;
  }
  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
- internal static bool SolidPanel(IntPtr panel,IntPtr foreground,uint pid,int tolerance){
-  var monitor=MonitorFromWindow(panel,0);
+ [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(ClientPoint point,uint flags);
+ internal static bool SolidPanel(Display display,IntPtr foreground,uint pid,int tolerance,ref IntPtr recent){
+  // Use the display assigned to this bar, even while its HWND is hidden or moving.
+  var monitor=MonitorFromPoint(new ClientPoint{x=display.Left+(display.Right-display.Left)/2,
+    y=display.Top+(display.Bottom-display.Top)/2},0);
   var info=new MonitorInfo();info.size=Marshal.SizeOf(typeof(MonitorInfo));
   if(monitor==IntPtr.Zero||!GetMonitorInfo(monitor,ref info))return false;
   bool? solid=WindowShape(foreground,monitor,info,tolerance);
-  if(solid.HasValue)return solid.Value;
-  // Focus may be on another display, a popup, or the taskbar itself.
+  if(solid.HasValue){recent=foreground;return solid.Value;}
+  // Keep the last active app on this display while the other one has focus.
+  // Recheck its current bounds, visibility and monitor on every refresh.
+  if(recent!=IntPtr.Zero&&recent!=foreground){
+   solid=WindowShape(recent,monitor,info,tolerance);
+   if(solid.HasValue)return solid.Value;
+  }
+  recent=IntPtr.Zero;
   EnumWindows(delegate(IntPtr window,IntPtr unused){
    if(window==foreground||Owner(window)==pid||!IsWindowVisible(window)||IsIconic(window))return true;
    solid=WindowShape(window,monitor,info,tolerance);
+   // Floating always-on-top controls must not mask a maximized app below them.
+   if(solid==false&&(GetWindowLongW(window,-20)&8)!=0)solid=null;
    return !solid.HasValue;
   },IntPtr.Zero);
   return solid==true;

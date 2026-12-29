@@ -90,6 +90,29 @@ internal sealed partial class Aura {
    check(d.Left,d.Top,w,h,true);
    check(d.Left,d.Top,w/2,h/2,false);
    Console.WriteLine("PASS: adaptive panel islands, work area, normal window, fullscreen and restore");
+   // Exercise the secondary bar path on a single-monitor runner. The active
+   // handle is cleared to model focus leaving this display.
+   try{
+    bar.d.Flags=0;bar.d.Name="aux";
+    var source=active;
+    check(d.Left,d.Top,w,h,true);
+    active=IntPtr.Zero;
+    Action<int,int,bool> resize=(width,height,solid)=>{
+     if(!AuraDesk.Place(source,d.Left,d.Top,width,height))throw new InvalidDataException("Позиция второго окна");
+     RefreshWindowStyles();
+     if(bar.skin!=5||bar.Separate==solid||bar.E("CenterPlate").IsVisible==solid)
+      throw new InvalidDataException("Вторая панель при смене фокуса");
+    };
+    resize(w,h,true);resize(w/2,h,false);resize(w,h,true);
+    C.studio["aux:independent"]=true;C.InitializeScreen("aux");
+    C.options["Skin"]=1;
+    resize(w/2,h,false);resize(w,h,true);
+    probe.Hide();RefreshWindowStyles();
+    AuraDesk.SolidPanel(d,IntPtr.Zero,Pid,8,ref source);
+    if(source!=IntPtr.Zero)
+     throw new InvalidDataException("Скрытое окно осталось активным");
+    Console.WriteLine("PASS: secondary panel linked and independent, unfocused resize and restore");
+   }finally{bar.d=d;}
   }finally{active=old;p=saved;probe.Close();bar.Style();}
  }
 

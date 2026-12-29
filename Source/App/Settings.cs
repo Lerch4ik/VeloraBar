@@ -259,6 +259,16 @@ internal sealed partial class Aura {
      "Скруглённые блоки с акцентным контуром. При наведении двигаются и соседние значки, если включена анимация.",
      "Панель становится сплошной, когда окно занимает рабочую область или весь экран. Каждый монитор учитывается отдельно."
     }[look.Skin]);
+    if(main&&look.Skin==5&&bars.Any(b=>!b.primary&&b.skin!=5)){
+     Hint("На дополнительных мониторах выбран отдельный стиль. Можно включить «По окну» и сохранить их размеры.");
+     ActionButton(content,"Включить «По окну» на всех мониторах",()=>{
+      foreach(var bar in bars.Where(b=>!b.primary)){
+       var other=C.Look(bar.key);
+       if(other.Prefix!="")other.Values[other.Prefix+"Skin"]=5;
+      }
+      RefreshPage();Changed();
+     });
+    }
     if(look.Skin==2){
      Choice(new[]{"Градиент","Акрил","Слюда · Mica"},look.Material,n=>{look.Values[look.Prefix+"Material"]=n;RefreshPage();});
      if(look.Material!=0){

@@ -377,6 +377,9 @@ internal sealed partial class Aura {
    var mode=a.demo?"демо":a.windowsPanel?"виджеты":primary?"замена":placedAtEdge?"у края":"над панелью Windows";
    return (primary?"Основной":"Дополнительный")+" · "+mode+" · "+(hidden?"скрыта":
     "до края окна панели "+AuraShell.BottomDistance(h,d.Bottom)+" · отступ блоков "+gap+" ед.")+
+    " · "+(look.Prefix==""?"общий стиль":"свой стиль")+" · "+
+    (skin==5?"По окну · "+(merged?"объединение из-за ширины":solidByWindow?"сплошная":"островки"):
+     new[]{"Сплошной","Плавающий","Стекло","Компактный","Док"}[skin])+
     " · резерв "+reserved+" пкс"+(pendingArea?" (отложен)":"")+
     (shift>0&&GameCoversMonitor()?" · сдвиг игры вверх на "+shift+" пкс":"");
   }
@@ -568,8 +571,9 @@ internal sealed partial class Aura {
    UpdateBackdrops();
   }
   bool solidByWindow;
+  IntPtr recentWindow;
   bool WindowIsExpanded(){
-   return AuraDesk.SolidPanel(h,a.active,Pid,(int)Math.Ceiling(8*scale));
+   return AuraDesk.SolidPanel(d,a.active,Pid,(int)Math.Ceiling(8*scale),ref recentWindow);
   }
   internal void RefreshWindowStyle(){
    if(closed||skin!=5||WindowIsExpanded()==solidByWindow)return;
