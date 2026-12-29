@@ -10,7 +10,7 @@ internal sealed partial class Aura {
  void CheckNotices(){
   var probe=new Aura{p=new Profile("{}")};
   var current=new Version(UpdatePackage.CurrentVersion);
-  var next=new Version(current.Major,current.Minor,current.Build+1);
+  var next=NextTestRelease(current);
   var release=new UpdatePackage{Version=next};
   probe.ScheduleUpdates();
   if(probe.jobs[UpdateJob].Interval!=TimeSpan.FromSeconds(15))throw new InvalidDataException("First update check");

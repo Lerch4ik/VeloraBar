@@ -19,6 +19,11 @@ internal sealed partial class Aura {
   using(var sha=SHA256.Create())
    return "sha256:"+BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
  }
+ static Version NextTestRelease(Version current){
+  if(current.Build<9)return new Version(current.Major,current.Minor,current.Build+1);
+  if(current.Minor<9)return new Version(current.Major,current.Minor+1,0);
+  return new Version(current.Major+1,0,0);
+ }
  void CheckUpdatePackages(){
   Action<bool,string> check=(ok,name)=>{if(!ok)throw new InvalidDataException("Обновления · "+name);};
   Action<Action,string> reject=(run,name)=>{
@@ -26,7 +31,9 @@ internal sealed partial class Aura {
    throw new InvalidDataException("Принято некорректное обновление · "+name);
   };
   var current=new Version(UpdatePackage.CurrentVersion);
-  var next=new Version(current.Major,current.Minor,current.Build+1);
+  var next=NextTestRelease(current);
+  check(NextTestRelease(new Version(1,3,9))==new Version(1,4,0)&&
+    NextTestRelease(new Version(1,9,9))==new Version(2,0,0),"перенос разряда версии");
   const string setup="VeloraBar-Setup.exe",portable="VeloraBar-Portable.zip";
   var files=RuntimeFiles();
   var data=SampleUpdate(files.Concat(new[]{"extra.txt"}).ToArray());

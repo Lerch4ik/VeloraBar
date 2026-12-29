@@ -126,7 +126,9 @@ internal sealed partial class Aura {
    var record=BatteryInfo(device);
    string estimate=record.Estimate(BatteryRecord.Minute(DateTime.UtcNow));
    if(!stale&&!charging&&estimate!="")detail=estimate+"  ·  "+detail;
-   DeviceRow(record,device.Name,kind,detail,device.Value+"%",stale?"#BDC1D4":low?"#FF929D":charging?"#70DFBC":Accent,device.Value);
+   if(device.Approximate)detail="От мыши "+device.Value+"%  ·  "+(charging?"Заряжается":low?"Низкий заряд":device.Millivolts+" мВ");
+   DeviceRow(record,device.Name,kind,detail,device.LevelText,stale?"#BDC1D4":low?"#FF929D":charging?"#70DFBC":Accent,
+    device.Approximate?device.Estimated.Value:device.Value);
    names.Add(device.Name);
   }
   foreach(var device in ChargingWithoutLevel()){
@@ -218,18 +220,31 @@ internal sealed partial class Aura {
   DevicePageTitle(original);
   var status=Single(deviceList,"",12,true);
   status.Foreground=Paint(Accent);status.Margin=new Thickness(6,0,6,6);
+  var report=Single(deviceList,"",12);
+  report.Opacity=.8;report.Margin=new Thickness(6,0,6,6);
   var chart=Child(deviceList,new StackPanel());
   batteryPage=delegate{
    var current=devices.Values.FirstOrDefault(x=>BatteryInfo(x)==record);
    int now=BatteryRecord.Minute(DateTime.UtcNow);
    string estimate=record.Estimate(now);
    bool charging=ChargingWithoutLevel().Any(x=>BatteryInfo(x)==record);
+   report.Visibility=V(current!=null&&current.Millivolts>0);
+   report.Text=current!=null&&current.Millivolts>0?current.MouseReport:"";
    status.Text=current==null?(charging?"Заряжается  ·  "+LastMeasurement(record,"Уровень не передаётся"):LastMeasurement(record,"Нет текущего показания")):
-    current.Value+"%  ·  "+(current.ChargingNow||current.Endpoint!=null&&IsCharging(current)?"Заряжается":current.Charging?"Питание подключено":
+    current.LevelText+"  ·  "+(current.ChargingNow||current.Endpoint!=null&&IsCharging(current)?"Заряжается":current.Charging?"Питание подключено":
     (DateTime.UtcNow-current.Updated).TotalMinutes>3?"Показание устарело":estimate!=""?"Осталось "+estimate:"Оценка появится по мере разряда");
    DrawBatteryChart(chart,record,now);
   };
   batteryPage();
+  if(record.Gauge!=null){
+   var estimateSwitch=Child(deviceList,new CheckBox{Content="Оценка заряда с шагом 1%",IsChecked=!record.ExactOnly,
+    Margin=new Thickness(5,6,5,0),Style=(Style)card.FindResource("SettingsSwitch"),
+    ToolTip="≈ означает оценку по напряжению. График и уведомления используют процент от мыши."});
+   estimateSwitch.Click+=delegate{
+    record.ExactOnly=estimateSwitch.IsChecked!=true;
+    WriteBatteryRecords();SetBadges();DrawDevices();
+   };
+  }
   Label(deviceList,"Название и значок",12,true).Margin=new Thickness(5,5,5,1);
   var input=Child(deviceList,new TextBox{MaxLength=40,Text=record.Title(original),Padding=new Thickness(8,5,8,5),
    ToolTip="Очисти поле, чтобы вернуть исходное название"});

@@ -14,7 +14,8 @@ internal sealed partial class Aura {
  }
  sealed class BatteryRecord {
   public string Alias="",Icon="",HiddenName="";
-  public bool Hidden,Alerted;
+  public bool Hidden,Alerted,ExactOnly;
+  internal VxeGauge Gauge;
   // A low-charge episode belongs to the physical device, not a particular
   // scan or Windows interface. Only the delivered latch survives a restart.
   internal bool Noted;
@@ -39,7 +40,7 @@ internal sealed partial class Aura {
   internal static int Minute(DateTime utc){return (int)(utc.Ticks/TimeSpan.TicksPerMinute);}
   internal string Title(string fallback){return String.IsNullOrEmpty(Alias)?fallback:Alias;}
   internal string Shape(string original){return String.IsNullOrEmpty(Icon)?original:Icon;}
-  internal bool Custom{get{return Hidden||!String.IsNullOrEmpty(Alias)||!String.IsNullOrEmpty(Icon);}}
+  internal bool Custom{get{return Hidden||ExactOnly||!String.IsNullOrEmpty(Alias)||!String.IsNullOrEmpty(Icon);}}
   internal void Trim(int now){
    Points.RemoveAll(pt=>pt==null||pt.Minute<now-Day||pt.Minute>now||pt.Level<0||pt.Level>100);
    if(Points.Count>Limit)Points.RemoveRange(0,Points.Count-Limit);
@@ -137,6 +138,10 @@ internal sealed partial class Aura {
   string kind=BatteryKind(device.Kind,device.Name);
   if(kind!="battery")record.LastKind=kind;
   else if(record.LastKind!=null)device.Kind=record.LastKind;
+  if(device.Provider==BatteryProvider.Vxe&&device.Millivolts>0&&!record.Hidden){
+   if(record.Gauge==null)record.Gauge=new VxeGauge();
+   device.Estimated=record.Gauge.Update(device.Value,device.Millivolts,device.ChargingNow,device.Updated,record.Interrupted);
+  }
   bool recovered=record.CheckRecovery(device.Value,Profile.Threshold(p.studio,device.Key),device.Updated);
   if((record.Observe(BatteryRecord.Minute(device.Updated),device.Value,IsCharging(device))||recovered)&&!checking&&!demo)
    Defer("История заряда",1800,WriteBatteryRecords);

@@ -172,7 +172,12 @@ internal sealed partial class Aura {
   parent.Children.Add(results);
  }
  enum BatteryProvider { Direct,Windows,Hid,Vxe,Usb }
- sealed class Device {internal BatteryRecord Record;public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value;public bool Charging,ChargingNow,UsbPower;public DateTime Updated;}
+ sealed class Device {internal BatteryRecord Record;public BatteryProvider Provider;public string Name,Key,Source,Kind,Endpoint;public int Value,Millivolts;public bool Charging,ChargingNow,UsbPower;public DateTime Updated;
+  internal int? Estimated;
+  internal bool Approximate{get{return Estimated.HasValue&&Record!=null&&!Record.ExactOnly&&(DateTime.UtcNow-Updated).TotalMinutes<=2.5;}}
+  internal string LevelText{get{return Approximate?"≈"+Estimated.Value+"%":Value+"%";}}
+  internal string MouseReport{get{return "Мышь передаёт "+Value+"%  ·  "+Millivolts+" мВ";}}
+ }
  readonly Dictionary<string,Device> devices=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
  // A charging flag alone must never become a zero in the graph or trigger a low-battery alert.
  readonly Dictionary<string,Device> chargingOnly=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
@@ -274,7 +279,7 @@ internal sealed partial class Aura {
   ReplaceReadings(provider,()=>{
    foreach(var r in results){
     if(r.Source=="Gamepad HID"||r.Source=="GameSir"||GenericUsb(r.UsbId))continue;
-    Reading(r.Id,r.Name,r.Percent,r.Charging,special?"USB":"HID",special?"mouse":r.Kind,r.Link,provider);
+    Reading(r.Id,r.Name,r.Percent,r.Charging,special?"USB":"HID",special?"mouse":r.Kind,r.Link,provider,millivolts:r.Millivolts);
    }
   });
  }
@@ -296,7 +301,7 @@ internal sealed partial class Aura {
   if(controllers.Any(x=>AuraBatteryHid.NovaCable(x.Hardware)))ApplyControllers(controllers);
  }
  Window toast;
- void Reading(string id,string name,int? value,bool charging,string source=null,string kind=null,AuraSystemBattery.BluetoothLink link=null,BatteryProvider provider=BatteryProvider.Direct,bool usbPower=false){
+ void Reading(string id,string name,int? value,bool charging,string source=null,string kind=null,AuraSystemBattery.BluetoothLink link=null,BatteryProvider provider=BatteryProvider.Direct,bool usbPower=false,int millivolts=0){
   if(ending||string.IsNullOrEmpty(id)||(!value.HasValue&&!charging)||value<0||value>100)return;
   bool wireless=link!=null||id.StartsWith("BTH",StringComparison.OrdinalIgnoreCase)||id.StartsWith("bt:",StringComparison.OrdinalIgnoreCase);
   var bt=wireless?Wireless(id,link):null;
@@ -322,7 +327,7 @@ internal sealed partial class Aura {
    if(!String.IsNullOrWhiteSpace(bt.Name))name=bt.Name;
    source=bt.Ble?"Bluetooth LE":"Bluetooth";
   }
-  devices[id]=new Device{Key=id,Provider=provider,Endpoint=bt==null?null:bt.Key,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Charging=charging||usbPower,ChargingNow=charging,UsbPower=usbPower,Updated=DateTime.UtcNow};
+  devices[id]=new Device{Key=id,Provider=provider,Endpoint=bt==null?null:bt.Key,Source=source,Kind=kind,Name=String.IsNullOrWhiteSpace(name)?"Устройство":name.Trim(),Value=value.Value,Millivolts=millivolts,Charging=charging||usbPower,ChargingNow=charging,UsbPower=usbPower,Updated=DateTime.UtcNow};
   charging=IsCharging(devices[id]);
   RecordBattery(devices[id]);
   if(BatteryInfo(devices[id]).Hidden)return;
@@ -335,8 +340,25 @@ internal sealed partial class Aura {
  async void Sensor(string key,Func<Task> read){
   if(!workers.Add(key))return;
   try{await read();}catch(Exception e){scanFailed=true;Log(e);}finally{
-   workers.Remove(key);if(!ending){CompleteScan();DrawDevices();SetBadges();}
+   workers.Remove(key);if(!ending){if(scanning||pendingScan)CompleteScan();DrawDevices();SetBadges();}
   }
+ }
+ bool FastMousePoll(){
+  return !ending&&!checking&&!demo&&deviceList==null&&!game&&!idleSavings&&!C.On("Economy",false)&&
+   bars.Any(b=>!b.closed&&C.Widget(b.primary,"Devices"))&&
+   devices.Values.Any(d=>d.Provider==BatteryProvider.Vxe&&d.ChargingNow&&d.Value<100&&!BatteryInfo(d).Hidden);
+ }
+ async Task ReadMouse(int revision){
+  string receiver=devices.Values.Where(x=>x.Provider==BatteryProvider.Vxe).Select(x=>x.Key).FirstOrDefault();
+  if(receiver==null&&waitingMouse!=null)receiver=waitingMouse.Key;
+  var results=await AuraBatteryHid.ScanAsync(true,receiver);
+  if(ending||revision!=batteryRevision)return;
+  ApplyHidReadings(true,results);
+  // Only the mouse needs the shorter charging interval. Leave the USB,
+  // Bluetooth, controller and full device scan schedules alone.
+  if(FastMousePoll())Defer("Заряд мыши",15000,()=>{
+   if(!scanning&&FastMousePoll())Sensor("VXE",()=>ReadMouse(batteryRevision));
+  },true);
  }
  void ScanDevices(){
   if(ending)return;
@@ -382,17 +404,13 @@ internal sealed partial class Aura {
     var pads=await Task.Run(()=>ControllerBattery.Scan());
     if(!ending&&revision==batteryRevision)ApplyControllers(pads);
    });
-   foreach(bool special in new[]{true,false}){
-    Sensor(special?"VXE":"HID",async ()=>{
-     string receiver=special?devices.Values.Where(x=>x.Provider==BatteryProvider.Vxe).Select(x=>x.Key).FirstOrDefault():null;
-     if(special&&receiver==null&&waitingMouse!=null)receiver=waitingMouse.Key;
-     try{
-      var results=await AuraBatteryHid.ScanAsync(special,receiver);
-      if(!special)usb.Hid=results;
-      if(!ending&&revision==batteryRevision)ApplyHidReadings(special,results);
-     }finally{if(!special&&--usb.Pending==0)publishUsb();}
-    });
-   }
+   Sensor("VXE",()=>ReadMouse(revision));
+   Sensor("HID",async ()=>{
+    try{
+     usb.Hid=await AuraBatteryHid.ScanAsync(false);
+     if(!ending&&revision==batteryRevision)ApplyHidReadings(false,usb.Hid);
+    }finally{if(--usb.Pending==0)publishUsb();}
+   });
    Sensor("Windows",async ()=>{
     try{
      usb.Pnp=await AuraSystemBattery.ScanAsync(true);
@@ -432,7 +450,7 @@ internal sealed partial class Aura {
    var pad=hidPads.FirstOrDefault(x=>x.Source=="GameSir"&&(x.Charging||AuraBatteryHid.NovaCable(x.Id))&&!BatteryInfo(PadKey(x)).Hidden);
    if(pad!=null)standby=new Device{Key=PadKey(pad),Name=pad.Name,Kind="pad",Charging=pad.Charging};
   }
-  charge=badge==null?"—":badge.Value+"%";
+  charge=badge==null?"—":badge.LevelText;
   foreach(var b in bars){
    if(b.closed)continue;
    b.Txt("Temperature").Text=temperature;
@@ -442,7 +460,8 @@ internal sealed partial class Aura {
    b.Txt("DeviceChargeText").Text=charge;
    double desired=duplicate||badge==null?36:72;
    if(b.Btn("Devices").Width!=desired){b.Btn("Devices").Width=desired;b.Fit();}
-   b.Btn("Devices").ToolTip=badge!=null?DeviceName(badge)+"   ·   "+charge:
+   b.Btn("Devices").ToolTip=badge!=null?DeviceName(badge)+"   ·   "+charge+
+    (badge.Millivolts>0?"\n"+badge.MouseReport:""):
     standby!=null?DeviceName(standby)+(standby.Charging?" · Заряжается":" · Жду данные о заряде"):"Заряд устройств";
    var host=b.Find<Viewbox>("DevicePictureHost");
    string kind=badge!=null?DeviceIcon(badge):standby!=null?DeviceIcon(standby):"battery";

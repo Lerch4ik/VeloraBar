@@ -7,8 +7,66 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 internal sealed partial class Aura {
+ void CheckMouseLevel(Bar panel,Action<bool,string> check){
+  var frame=new byte[]{8,4,0,0,0,2,95,0,16,0,0,0,0,0,0,0,216};
+  int mv;
+  check(AuraBatteryHid.Decode(frame,out mv)==95&&mv==4096,"данные VXE");
+  frame[6]=94;frame[16]++;
+  check(AuraBatteryHid.Decode(frame,out mv)==94&&mv==4096,"процент без округления");
+  frame[8]++;
+  bool rejected=false;
+  try{AuraBatteryHid.Decode(frame);}catch(FormatException){rejected=true;}
+  check(rejected,"искажённое напряжение");
+  var gauge=new VxeGauge();
+  var time=DateTime.UtcNow;
+  Func<int,int,bool,int?> sample=(value,voltage,powered)=>{
+   time=time.AddSeconds(15);return gauge.Update(value,voltage,powered,time,false);
+  };
+  for(int i=0;i<3;i++)check(sample(70,3800,true)==null,"начало зарядки");
+  check(sample(70,3900,true)==null&&sample(70,3800,true)==null,"одиночный скачок напряжения");
+  for(int i=1;i<=4;i++){
+   sample(70,3800+i*9,true);
+   check(sample(70,3800+i*9,true)==70+i,"шаг оценки при зарядке");
+  }
+  check(sample(70,3860,true)==74&&sample(70,3860,true)==74&&sample(75,3860,true)==null,"граница отчёта VXE");
+  check(sample(75,3790,false)==null,"смена питания");
+  for(int i=0;i<3;i++)sample(75,3790,false);
+  sample(75,3772,false);check(sample(75,3772,false)==73,"разряд");
+  time=time.AddMinutes(6);check(sample(75,3760,false)==null,"долгий сон");
+  sample(74,3750,false);
+  for(int i=0;i<8;i++)check(sample(70,3700-8*i,false)==null,"точные показания прошивки имеют приоритет");
+
+  var model=new Aura{demo=true,checking=true,p=new Profile("{}")};
+  model.bars.Add(panel);
+  var mouse=new AuraBatteryHid.Reading{Id=@"hid\vid_3554&pid_f58a\sample",Name="VXE R1",Percent=75};
+  Action<int> measure=voltage=>{
+   mouse.Millivolts=voltage;model.ApplyHidReadings(true,new[]{mouse});model.SetBadges();
+  };
+  measure(3900);measure(3900);measure(3900);measure(3882);measure(3882);
+  var record=model.BatteryInfo(mouse.Id);
+  check(model.charge=="≈73%"&&record.Points.All(x=>x.Level==75)&&model.devices[mouse.Id].Value==75&&
+   panel.Btn("Devices").ToolTip.ToString().Contains("75%"),"исходное значение и оценка на панели");
+  model.BatteryCard(panel.Btn("Devices"));
+  var host=model.card;
+  try{
+   host.Show();host.UpdateLayout();
+   var button=Inspect<Button>(host).Single(x=>Equals(x.ToolTip,"VXE R1 · История и настройки"));
+   button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));host.UpdateLayout();
+   check(Inspect<TextBlock>(host).Any(x=>x.Text.Contains("75%")&&x.Text.Contains("3882 мВ")),"показание и напряжение в карточке");
+   var toggle=Inspect<CheckBox>(host).Single(x=>Equals(x.Content,"Оценка заряда с шагом 1%"));
+   toggle.IsChecked=false;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   check(model.charge=="75%"&&ReadBatteryRecords(Profile.Json.Serialize(model.BatteryRecords),
+    BatteryRecord.Minute(DateTime.UtcNow))[BatteryId(mouse.Id)].ExactOnly,"отключение и сохранение режима");
+   toggle.IsChecked=true;toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   check(model.charge=="≈73%","возврат оценки");
+   model.ApplyHidReadings(true,new AuraBatteryHid.Reading[0]);measure(3864);
+   check(model.charge=="75%","повторное подключение");
+  }finally{model.CloseCard();model.ending=true;SetBadges();}
+  Console.WriteLine("PASS: VXE voltage, one-percent estimates, raw history, switch, reconnect, native precision");
+ }
  void CheckBatteryHistory(Bar panel){
   Action<bool,string> check=(ok,message)=>{if(!ok)throw new InvalidDataException("История заряда · "+message);};
+  CheckMouseLevel(panel,check);
   var test=new BatteryRecord();
   int now=BatteryRecord.Minute(DateTime.UtcNow);
   for(int n=0;n<=4;n++)test.Observe(now-20+n*5,80-n,false);

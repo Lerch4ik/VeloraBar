@@ -6,7 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 public static class AuraBatteryHid {
- public class Reading { internal AuraSystemBattery.BluetoothLink Link; internal string PadToken,UsbId; public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
+ public class Reading { internal AuraSystemBattery.BluetoothLink Link; internal string PadToken,UsbId; public string Name,Id,Source,Status,Kind; public int? Percent; public int Millivolts; public bool Charging; }
  [StructLayout(LayoutKind.Sequential)] struct InterfaceData { public int Size; public Guid Guid; public uint Flags; public IntPtr Reserved; }
  [StructLayout(LayoutKind.Sequential)] struct Caps {
   public ushort Usage,Page,Input,Output,Feature;
@@ -54,8 +54,11 @@ public static class AuraBatteryHid {
  }
  public static byte[] Request() {var report=new byte[17];report[0]=8;report[1]=4;report[16]=0x49;return report;}
  public static int Decode(byte[] report) {
+  int mv;return Decode(report,out mv);
+ }
+ internal static int Decode(byte[] report,out int millivolts) {
   if(report==null || report.Length!=17 || report[0]!=8 || report[1]!=4 || report[6]>100 || report[7]>1)throw new FormatException("Invalid VXE battery response");
-  int millivolts=(report[8]<<8)|report[9];if(millivolts<2000 || millivolts>5000)throw new FormatException("Missing or implausible battery voltage");
+  millivolts=(report[8]<<8)|report[9];if(millivolts<2000 || millivolts>5000)throw new FormatException("Missing or implausible battery voltage");
   int sum=0;foreach(byte b in report)sum=(sum+b)&255;if(sum!=0x55)throw new FormatException("VXE checksum mismatch");return report[6];
  }
  static uint Transfer(IntPtr h,byte[] bytes,bool write,int timeout) {
@@ -155,7 +158,7 @@ public static class AuraBatteryHid {
     var reply=new byte[17];uint count=Transfer(h,reply,false,(int)Math.Max(1,1600-watch.ElapsedMilliseconds));
     if(count!=17 || reply[0]!=8 || reply[1]!=4)continue;
     // Discard an echo or malformed packet without losing a valid following reply.
-    try{result.Percent=Decode(reply);}catch(FormatException){continue;}
+    try{int mv;result.Percent=Decode(reply,out mv);result.Millivolts=mv;}catch(FormatException){continue;}
     result.Charging=reply[7]==1;result.Status=result.Charging?"Заряжается":"От батареи";return result;
    }
    result.Status="Нет ответа. Разбуди мышь и обнови.";
