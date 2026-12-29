@@ -98,6 +98,13 @@ internal sealed partial class Aura {
   }
   var sub=Single(info,detail,11.5);sub.Opacity=.78;sub.ToolTip=detail;
  }
+ static string LastMeasurement(BatteryRecord record,string fallback){
+  var last=record.Points.LastOrDefault();
+  int now=BatteryRecord.Minute(DateTime.UtcNow);
+  if(last==null||last.Minute>now||now-last.Minute>BatteryRecord.Day)return fallback;
+  var time=new DateTime((long)last.Minute*TimeSpan.TicksPerMinute,DateTimeKind.Utc).ToLocalTime();
+  return "Последний замер · "+last.Level+"% в "+time.ToString("HH:mm");
+ }
  void DrawDevices(){
   if(deviceList==null)return;
   if(hiddenDevices!=null)hiddenDevices.Visibility=V(BatteryRecords.Values.Any(x=>x.Hidden));
@@ -111,7 +118,9 @@ internal sealed partial class Aura {
    bool stale=(DateTime.UtcNow-device.Updated).TotalMinutes>2.5;
    string detail=computer?(device.Charging?"От сети":"От батареи"):device.Source??"Устройство";
    if(low)detail+="  ·  Низкий заряд";
-   if(device.ChargingNow||(!computer&&device.Charging))detail+="  ·  Заряжается";
+   if(device.UsbPower&&device.Value==100)detail+="  ·  Полный заряд";
+   else if(device.ChargingNow||(!computer&&!device.UsbPower&&device.Charging))detail+="  ·  Заряжается";
+   else if(device.UsbPower)detail+="  ·  Питание подключено";
    if(stale)detail+="  ·  Данные на "+device.Updated.ToLocalTime().ToShortTimeString();
    var record=BatteryInfo(device);
    string estimate=record.Estimate(BatteryRecord.Minute(DateTime.UtcNow));
@@ -119,11 +128,19 @@ internal sealed partial class Aura {
    DeviceRow(record,device.Name,kind,detail,device.Value+"%",stale?"#BDC1D4":low?"#FF929D":device.Charging?"#70DFBC":Accent,device.Value);
    names.Add(device.Name);
   }
-  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&x.Charging&&!x.Percent.HasValue))
-   if(names.Add(receiver.Name))DeviceRow(BatteryInfo(receiver.Id),receiver.Name,"pad","Питание подключено","Заряжается",Accent,null);
+  foreach(var receiver in hidPads.Where(x=>x.Source=="GameSir"&&!x.Percent.HasValue)){
+   if(!receiver.Charging&&!AuraBatteryHid.NovaCable(receiver.Id))continue;
+   if(!names.Add(receiver.Name))continue;
+   var record=BatteryInfo(PadKey(receiver));
+   DeviceRow(record,receiver.Name,"pad",LastMeasurement(record,receiver.Charging?"Уровень не передаётся":receiver.Status),
+    receiver.Charging?"Заряжается":"Нет данных",receiver.Charging?"#70DFBC":Accent,null);
+  }
   foreach(var pad in controllers){
-   if(pad.Percent.HasValue||HasHidReading(pad)||(!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level)))continue;
-   if(names.Add(pad.Name))DeviceRow(BatteryInfo(pad.Key),pad.Name,"pad","Геймпад",pad.Charging?"Заряжается":pad.Level,Accent,null);
+   if(pad.Percent.HasValue||HasHidReading(pad)||(!AuraBatteryHid.NovaCable(pad.Hardware)&&!pad.Charging&&String.IsNullOrWhiteSpace(pad.Level)))continue;
+   if(!names.Add(pad.Name))continue;
+   var record=BatteryInfo(pad.Key);
+   DeviceRow(record,pad.Name,"pad",LastMeasurement(record,pad.Wired?"USB · Уровень не передаётся":"Геймпад"),
+    pad.Charging?"Заряжается":pad.Level??"Нет данных",pad.Charging?"#70DFBC":Accent,null);
   }
   foreach(var bt in accessories.Values.Where(x=>!String.IsNullOrWhiteSpace(x.Name))
    .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.OrderByDescending(x=>x.Ble).First()).OrderBy(x=>x.Name)){
@@ -178,6 +195,14 @@ internal sealed partial class Aura {
   foreach(var device in visible)SliderRow(DeviceName(device),C.studio,"alert:"+device.Key,5,50,15,"%");
   if(visible.Count==0)Hint("Пока нет данных о заряде. Подключи устройство и открой раздел ещё раз.");
   Hint("Нажми на устройство в окне заряда, чтобы посмотреть график за сутки, изменить имя или значок.");
+  if(controllers.Any(x=>!String.IsNullOrEmpty(x.Hardware))||hidPads.Any(x=>x.Source=="GameSir")){
+   Heading("Подключённые геймпады");
+   foreach(var gamepad in hidPads.Where(x=>x.Source=="GameSir"))
+    Hint(gamepad.Name+" · "+(AuraBatteryHid.NovaCable(gamepad.Id)?"3537:100F":"3537:1098")+" · "+
+     (gamepad.Percent.HasValue?gamepad.Percent+"%":gamepad.Status));
+   foreach(var pad in controllers.Where(x=>!String.IsNullOrEmpty(x.Hardware)&&!hidPads.Any(h=>h.Source=="GameSir"&&x.Matches(h.Id))))
+    Hint(pad.Name+" · "+pad.Details);
+  }
   if(BatteryRecords.Values.Any(x=>x.Hidden)){
    Label(content,"Скрытые устройства",15,true);
    RestoreDevices(content,true);
@@ -192,7 +217,7 @@ internal sealed partial class Aura {
    var current=devices.Values.FirstOrDefault(x=>BatteryInfo(x)==record);
    int now=BatteryRecord.Minute(DateTime.UtcNow);
    string estimate=record.Estimate(now);
-   status.Text=current==null?"Нет текущего показания":current.Value+"%  ·  "+(current.Charging?"Питание подключено":
+   status.Text=current==null?LastMeasurement(record,"Нет текущего показания"):current.Value+"%  ·  "+(current.Charging?"Питание подключено":
     (DateTime.UtcNow-current.Updated).TotalMinutes>3?"Показание устарело":estimate!=""?"Осталось "+estimate:"Оценка появится по мере разряда");
    DrawBatteryChart(chart,record,now);
   };

@@ -97,6 +97,30 @@ internal sealed partial class Aura {
   check(rows()==1,"подтверждённая зарядка без процентов");
   model.ApplyHidReadings(false,new AuraBatteryHid.Reading[0]);model.DrawDevices();
   check(rows()==0,"приёмник отключён");
+  receiver.PadToken="one";receiver.Percent=62;receiver.Charging=false;
+  model.ApplyHidReadings(false,new[]{receiver});
+  var cable=new AuraBatteryHid.Reading{Source="GameSir",Id=@"hid\vid_3537&pid_100f\1",PadToken="one",
+   Name="GameSir · USB",Charging=true};
+  var rawPad=new ControllerBattery.Pad{Key="pad:raw:one",Hardware="VID_3537&PID_100F",Name=cable.Name,Wired=true};
+  model.ApplyControllers(new List<ControllerBattery.Pad>{rawPad});
+  model.ApplyHidReadings(false,new[]{receiver,cable});model.DrawDevices();model.SetBadges();
+  model.deviceList.Measure(new Size(360,Double.PositiveInfinity));
+  model.deviceList.Arrange(new Rect(model.deviceList.DesiredSize));
+  model.deviceList.UpdateLayout();
+  check(rows()==1&&model.devices.Count==0&&Equals(picture.Tag,"pad")&&
+   Inspect<TextBlock>(model.deviceList).Any(x=>x.Text.Contains("Последний замер · 62%")),"история при зарядке без ложного процента");
+  cable.Percent=9;
+  model.ApplyHidReadings(false,new[]{receiver,cable});model.DrawDevices();model.SetBadges();
+  check(rows()==1&&model.devices.Values.Single().UsbPower&&panel.Txt("DeviceChargeText").Text=="9%"&&
+   model.PendingBatteryNotices(DateTime.UtcNow).Length==0,"USB в приоритете, без уведомления при зарядке");
+  cable.Percent=82;model.ApplyHidReadings(false,new[]{cable});model.DrawDevices();
+  check(rows()==1&&model.devices.Values.Single().Value==82,"обновление процента по USB");
+  model.ApplyControllers(new List<ControllerBattery.Pad>());
+  model.ApplyHidReadings(false,new[]{receiver});model.DrawDevices();
+  check(rows()==1&&model.devices.Values.Single().Value==62&&!model.devices.Values.Single().Charging,"возврат на приёмник");
+  model.ApplyHidReadings(false,new AuraBatteryHid.Reading[0]);model.DrawDevices();
+  check(rows()==0,"отключение геймпада");
+  Console.WriteLine("PASS: GameSir USB, last measurement, live charging, no duplicate receiver, unplug");
   SetBadges();
   Console.WriteLine("PASS: live Bluetooth presence, late results, reconnection, battery rows, badge, alerts and USB receivers");
  }

@@ -80,8 +80,11 @@ internal static class ControllerBattery {
   // Xbox 360 emulation can expose a synthetic full battery even on a USB receiver.
   // Leave native HID readings intact. XInput only reports four discrete levels.
   var xbox=raw.Where(x=>x.Xbox360).ToList();
-  foreach(var pad in xbox){
-   pad.Percent=null;pad.Charging=false;
+  foreach(var pad in raw){
+   if(AuraBatteryHid.NovaCable(pad.Hardware)){
+    pad.Wired=true;pad.Name="GameSir · USB";
+   }
+   if((pad.Xbox360||pad.Wired)&&pad.Percent==100)pad.Percent=null;
   }
   if(raw.Count==0)return slots;
   if(slots.Count==0)return raw;
@@ -89,8 +92,9 @@ internal static class ControllerBattery {
    var pad=xbox.Count==1?xbox[0]:raw[0];
    var slot=slots[0];
    if(slot.Wired&&pad.Percent==100&&!pad.Charging)pad.Percent=null;
+   pad.Wired|=slot.Wired;
    if(!pad.Percent.HasValue){
-    pad.Level=slot.Level;pad.Wired=slot.Wired;
+    pad.Level=slot.Level;
     pad.Details+=" · "+slot.Details;
    }
    return raw;

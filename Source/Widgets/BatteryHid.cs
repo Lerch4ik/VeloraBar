@@ -6,7 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 public static class AuraBatteryHid {
- public class Reading { internal AuraSystemBattery.BluetoothLink Link; public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
+ public class Reading { internal AuraSystemBattery.BluetoothLink Link; internal string PadToken; public string Name,Id,Source,Status,Kind; public int? Percent; public bool Charging; }
  [StructLayout(LayoutKind.Sequential)] struct InterfaceData { public int Size; public Guid Guid; public uint Flags; public IntPtr Reserved; }
  [StructLayout(LayoutKind.Sequential)] struct Caps {
   public ushort Usage,Page,Input,Output,Feature;
@@ -20,8 +20,10 @@ public static class AuraBatteryHid {
  [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data,out Caps caps);
  [DllImport("hid.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
  static extern bool HidD_GetProductString(IntPtr handle,System.Text.StringBuilder text,int bytes);
+ [DllImport("hid.dll")] static extern bool HidD_GetInputReport(IntPtr h,byte[] buffer,int count);
  [DllImport("hid.dll")] static extern bool HidD_GetFeature(IntPtr h,byte[] buffer,int count);
  [DllImport("hid.dll")] static extern int HidP_GetSpecificValueCaps(int type,ushort page,ushort link,ushort usage,IntPtr caps,ref ushort count,IntPtr data);
+ [DllImport("hid.dll")] static extern int HidP_GetUsages(int type,ushort page,ushort link,[Out] ushort[] usages,ref uint count,IntPtr data,byte[] report,uint length);
  [DllImport("hid.dll")] static extern int HidP_GetUsageValue(int type,ushort page,ushort link,ushort usage,out uint value,IntPtr data,byte[] report,uint count);
  [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid guid,string enumerator,IntPtr window,uint flags);
  [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr set,IntPtr device,ref Guid guid,uint index,ref InterfaceData data);
@@ -78,39 +80,63 @@ public static class AuraBatteryHid {
   string[] parts=path.ToLowerInvariant().Split('#');
   return parts.Length>=3 ? @"hid\"+parts[1]+@"\"+parts[2] : path.ToLowerInvariant();
  }
- // GameSir 2.4 GHz receiver. Protocol and captures:
+ // Nova 2 Lite: same FF7A collection on the receiver (1098) and USB cable (100F).
  // https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/826
+ // https://github.com/Magniswerfer/padsquire/blob/main/PROTOCOL.md (USB host info)
+ internal static bool NovaCable(string id){
+  return System.Text.RegularExpressions.Regex.IsMatch(id??"", @"^(?:(?:hid|usb)\\)?vid_3537&pid_100f(&|\\|$)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+ }
  internal static bool GameSirInterface(string id,int page,int usage,int input,int output){
   return page==0xff7a&&usage==1&&input==65&&output==65&&
-   System.Text.RegularExpressions.Regex.IsMatch(id??"", @"^hid\\vid_3537&pid_1098(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+   System.Text.RegularExpressions.Regex.IsMatch(id??"", @"^hid\\vid_3537&pid_(1098|100f)(&|\\)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
  }
  internal static bool DecodeGameSir(byte[] frame,Reading result){
   if(frame==null||frame.Length!=65||frame[0]!=0||frame[1]!=1)return false;
-  // Reject an echoed request or empty device identity. Do not retain the address.
   if((frame[2]|frame[3]|frame[4]|frame[5]|frame[6])<=1)return false;
   int level=frame[19];
   if(level>100&&level!=255)return false;
+  // Match two transports in memory without saving an address in diagnostics or history.
+  using(var hash=System.Security.Cryptography.SHA256.Create())
+   result.PadToken=Convert.ToBase64String(hash.ComputeHash(frame,1,6));
   result.Percent=level==255?(int?)null:level;
   result.Charging=level==255||frame[20]!=0;
-  result.Status=result.Charging?"Заряжается":"От батареи";
+  result.Status=result.Charging?"Заряжается":"Уровень заряда";
   return true;
  }
+ internal static bool DecodeGameSirHost(byte[] frame,Reading result){
+  // Windows prepends report ID 0. Only accept a fresh five-byte host-info
+  // reply, never the four-byte echo, an input event or a charge sentinel.
+  if(frame==null||frame.Length!=65||frame[0]!=0||frame[1]!=0x24||frame[2]!=1||
+     frame[3]!=5||frame[4]>100||frame[5]!=0x24+1+5+frame[4])return false;
+  result.Percent=frame[4];
+  result.Status="USB · Уровень заряда";
+  return true;
+ }
+ static void QueryGameSir(IntPtr handle,Reading result,bool host){
+  var request=new byte[65];
+  if(host){request[1]=0x24;request[2]=1;request[3]=4;request[4]=0x29;}
+  else request[1]=request[2]=1;
+  if(Transfer(handle,request,true,600)!=65)return;
+  var timer=Stopwatch.StartNew();
+  var frame=new byte[65];
+  int budget=host?650:1500;
+  while(timer.ElapsedMilliseconds<budget){
+   uint n=Transfer(handle,frame,false,(int)Math.Max(1,budget-timer.ElapsedMilliseconds));
+   if(n==0||n==65&&(host?DecodeGameSirHost(frame,result):DecodeGameSir(frame,result)))break;
+  }
+ }
  static Reading GameSir(string path,string id){
-  var result=new Reading{Id=id,Name="GameSir · 2,4 ГГц",Source="GameSir",Status="Разбуди геймпад и повтори поиск."};
+  bool cable=NovaCable(id);
+  var result=new Reading{Id=id,Name=cable?"GameSir · USB":"GameSir · 2,4 ГГц",Source="GameSir",
+   Status=cable?"USB · Нет данных о заряде":"Разбуди геймпад и повтори поиск."};
   IntPtr handle=CreateFile(path,0xC0000000,3,IntPtr.Zero,3,0x40000000,IntPtr.Zero);
-  if(handle==Invalid){result.Status="Приёмник недоступен. Закрой утилиту GameSir и повтори поиск.";return result;}
+  if(handle==Invalid){result.Status="Закрой утилиту GameSir и повтори поиск.";return result;}
   try{
-   var request=new byte[65];request[1]=request[2]=1;
-   if(Transfer(handle,request,true,600)!=65)return result;
-   var timer=Stopwatch.StartNew();
-   var frame=new byte[65];
-   // Input state frames are interleaved with replies on this collection.
-   while(timer.ElapsedMilliseconds<1500){
-    int remaining=(int)Math.Max(1,1500-timer.ElapsedMilliseconds);
-    uint n=Transfer(handle,frame,false,remaining);
-    if(n==0||n==65&&DecodeGameSir(frame,result))break;
-   }
-  }catch(TimeoutException){}catch(Win32Exception){result.Status="Нет ответа от приёмника. Повтори поиск.";}
+   try{QueryGameSir(handle,result,false);}catch(TimeoutException){}
+   // Basic info can be FF throughout charging. The cable can still report
+   // a numeric host level. Preserve the charging flag if that query times out.
+   if(cable&&!result.Percent.HasValue)QueryGameSir(handle,result,true);
+  }catch(TimeoutException){}catch(Win32Exception){if(!result.Charging)result.Status="Нет ответа. Повтори поиск.";}
   finally{CloseHandle(handle);}
   return result;
  }
@@ -136,18 +162,36 @@ public static class AuraBatteryHid {
   finally {CloseHandle(h);}return result;
  }
  static Reading Standard(IntPtr h,IntPtr pp,Caps caps,string id) {
-  if(caps.Feature<2 || caps.Feature>4096)return null;
+  // Only request descriptor-declared percentage fields. No unsolicited reads
+  // from the normal keyboard, mouse or gamepad input stream.
+  foreach(int type in new[]{2,0}){
+   int length=type==2?caps.Feature:caps.Input;
+   if(length<2||length>4096)continue;
+   var result=StandardLevel(h,pp,id,type,length,6,0x20)??StandardLevel(h,pp,id,type,length,0x85,0x64);
+   if(result!=null)return result;
+  }
+  return null;
+ }
+ static bool ChargingFlag(IntPtr pp,int type,byte[] report){
+  // HID Battery System, Charging (0x44) in the same report as the level.
+  uint value;
+  if(HidP_GetUsageValue(type,0x85,0,0x44,out value,pp,report,(uint)report.Length)==0x110000)return value==1;
+  var flags=new ushort[32];uint count=(uint)flags.Length;
+  return HidP_GetUsages(type,0x85,0,flags,ref count,pp,report,(uint)report.Length)==0x110000&&
+   Array.IndexOf(flags,(ushort)0x44)>=0;
+ }
+ static Reading StandardLevel(IntPtr h,IntPtr pp,string id,int type,int length,ushort page,ushort usage){
   IntPtr valueCaps=Marshal.AllocHGlobal(72*32);
   try {
-   ushort count=32;if(HidP_GetSpecificValueCaps(2,6,0,0x20,valueCaps,ref count,pp)!=0x110000)return null;
+   ushort count=32;if(HidP_GetSpecificValueCaps(type,page,0,usage,valueCaps,ref count,pp)!=0x110000)return null;
    for(int i=0;i<Math.Min((int)count,32);i++) {
     IntPtr cap=IntPtr.Add(valueCaps,i*72);
     // Accept only an actual standard 0..100 battery-strength feature, not arbitrary vendor bytes.
     if(Marshal.ReadInt32(cap,40)!=0 || Marshal.ReadInt32(cap,44)!=100)continue;
-    ushort link=(ushort)Marshal.ReadInt16(cap,6);var report=new byte[caps.Feature];report[0]=Marshal.ReadByte(cap,2);
-    if(!HidD_GetFeature(h,report,report.Length))continue;
-    uint value;if(HidP_GetUsageValue(2,6,link,0x20,out value,pp,report,(uint)report.Length)==0x110000 && value<=100)
-     return new Reading{Name="HID-устройство",Id=id,Source="Standard HID battery",Percent=(int)value,Status="Заряд устройства"};
+    ushort link=(ushort)Marshal.ReadInt16(cap,6);var report=new byte[length];report[0]=Marshal.ReadByte(cap,2);
+    if(!(type==2?HidD_GetFeature(h,report,length):HidD_GetInputReport(h,report,length)))continue;
+    uint value;if(HidP_GetUsageValue(type,page,link,usage,out value,pp,report,(uint)report.Length)==0x110000 && value<=100)
+     return new Reading{Name="HID-устройство",Id=id,Source="Standard HID battery",Charging=ChargingFlag(pp,type,report),Percent=(int)value,Status="Заряд устройства"};
    }
   } finally {Marshal.FreeHGlobal(valueCaps);}return null;
  }
@@ -200,7 +244,7 @@ public static class AuraBatteryHid {
      pad.Source="Gamepad HID";
      pad.Name=HidD_GetProductString(h,name,256)&&name.Length>0?name.ToString():"Геймпад HID";
      result.Add(pad);
-    } else if(!vxe && caps.Feature>0 && standardChecks++<32) {
+    } else if(!vxe && (caps.Feature>0||caps.Input>0) && standardChecks++<64) {
      var reading=Standard(h,pp,caps,id);
      if(reading!=null){
       if(caps.Page==1 && caps.Usage==2){reading.Name="Мышь";reading.Kind="mouse";}

@@ -81,6 +81,24 @@ internal static class LogicTests {
   Check(AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading)&&gameSirReading.Percent==22&&!gameSirReading.Charging,"GameSir 22 percent");
   gameSirFrame[19]=255;gameSirFrame[11]=0x31;
   Check(AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading)&&gameSirReading.Charging&&gameSirReading.Percent==null,"GameSir charge sentinel");
+  string cable=receiver.Replace("1098","100F");
+  Check(AuraBatteryHid.GameSirInterface(cable,0xff7a,1,65,65)&&
+   !AuraBatteryHid.GameSirInterface(cable,1,5,65,65)&&!AuraBatteryHid.NovaCable(receiver)&&
+   !AuraBatteryHid.NovaCable(cable.Replace("100F","100FF")),"Nova USB interface guard");
+  var hostFrame=new byte[65];
+  Array.Copy(new byte[]{0,0x24,1,5,0x52,0x7c},hostFrame,6);
+  Check(AuraBatteryHid.DecodeGameSirHost(hostFrame,gameSirReading)&&gameSirReading.Percent==82&&
+   gameSirReading.Charging,"USB host info after charge sentinel");
+  hostFrame[5]++;
+  Check(!AuraBatteryHid.DecodeGameSirHost(hostFrame,gameSirReading),"bad USB checksum");
+  hostFrame[4]=101;hostFrame[5]=143;
+  Check(!AuraBatteryHid.DecodeGameSirHost(hostFrame,gameSirReading),"USB invalid level");
+  hostFrame[3]=4;hostFrame[4]=0x29;
+  Check(!AuraBatteryHid.DecodeGameSirHost(hostFrame,gameSirReading)&&
+   !AuraBatteryHid.DecodeGameSirHost(new byte[5],gameSirReading),"USB echo and short reply");
+  var usbPad=new ControllerBattery.Pad{Hardware="VID_3537&PID_100F",Name="Xbox 360",Percent=100};
+  ControllerBattery.Merge(new List<ControllerBattery.Pad>{usbPad},wired);
+  Check(usbPad.Wired&&!usbPad.Percent.HasValue&&usbPad.Name.Contains("GameSir"),"synthetic wired 100");
   gameSirFrame[19]=101;
   Check(!AuraBatteryHid.DecodeGameSir(gameSirFrame,gameSirReading),"GameSir invalid");
   gameSirFrame[19]=0;gameSirFrame[0]=0xf4;
