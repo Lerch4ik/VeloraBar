@@ -9,6 +9,8 @@ internal sealed partial class Aura {
    // Test the production decision without registering an AppBar on the test desktop.
    if(registered||a.armed)throw new InvalidOperationException();
    try{
+    if(UpdateReservation(60,"screen")||!pendingArea||!Positioned||registered||reserved!=0||
+       !a.FullscreenInUse())throw new InvalidDataException("Первый запуск поверх игры");
     reserved=60;placement="screen";rect.Top=d.WorkBottom;
     if(UpdateReservation(78,placement)||!pendingArea||
        UpdateReservation(2,placement)||!pendingArea||
@@ -21,7 +23,24 @@ internal sealed partial class Aura {
     if(!stale||pendingArea)throw new InvalidDataException("Проверка владельца окна игры");
     UpdateReservation(78,placement);
     if(!pendingArea)throw new InvalidDataException("Ожидание выхода из игры");
-    if(!AuraDesk.Place(lastGame,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top-60)||
+    int width=d.Right-d.Left,height=d.Bottom-d.Top;
+    // The test window has the size of the monitor but its top is above the screen.
+    if(!AuraDesk.Place(lastGame,d.Left,d.Top-60,width,height)||
+       AuraDesk.FullscreenOffset(lastGame,d.Left,d.Top,width,height)!=60)
+     throw new InvalidDataException("Измерение сдвига полноэкранного окна вверх");
+    rect.Top=d.Bottom-60;
+    if(FullscreenOffset(lastGame)!=60||CoverStillValid())
+     throw new InvalidDataException("Сдвиг на высоту панели");
+    a.UpdateForeground(lastGame,true);
+    if(!hidden||!CoverStillValid()||!a.FullscreenInUse()||
+       AuraDesk.AlignShiftedClient(lastGame,lastGamePid+1,d,60)||
+       AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,48))
+     throw new InvalidDataException("Проверка окна, владельца и величины сдвига");
+    if(!AuraDesk.AlignShiftedClient(lastGame,lastGamePid,d,60)||
+       !AuraDesk.Full(lastGame,d.Left,d.Top,width,height)||AuraNative.GetForegroundWindow()!=lastGame)
+     throw new InvalidDataException("Восстановление позиции без изменения размера и фокуса");
+    a.UpdateForeground(lastGame,true);
+    if(!hidden||!CoverStillValid()||!AuraDesk.Place(lastGame,d.Left,d.Top,width,height-60)||
        !UpdateReservation(78,placement)||pendingArea)
      throw new InvalidDataException("Возврат рабочей области после игры");
    }finally{
@@ -84,7 +103,9 @@ internal sealed partial class Aura {
    check(bar.NeedsFullscreenRefresh(hwnd),"повторная проверка видимой панели");
    UpdateForeground(hwnd,true);
    check(bar.hidden&&bar.GameCoversMonitor(),"повторное скрытие");
+   probe.Activate();
    bar.CheckReservation();
+   Console.WriteLine("PASS: first AppBar reservation deferred, 60px upward shift restored, owner and focus guarded");
    UpdateForeground(hwnd,true);
    check(!bar.hidden&&bar.w.Topmost&&bar.w.IsHitTestVisible&&bar.w.Opacity==1,
     "обычное окно с местом под панель");

@@ -71,8 +71,8 @@ internal sealed partial class Aura {
    if(!b.hidden&&b.w.WindowState==WindowState.Minimized)b.w.WindowState=WindowState.Normal;
    if(!b.hidden&&!AuraNative.IsWindowVisible(b.h))AuraNative.ShowWindowAsync(b.h,8);
    if(!positioning)b.CheckEdge();
-   if(b.hidden&&(b.cover==IntPtr.Zero||!AuraDesk.StillCovered(b.cover,b.d.Left,b.d.Top,
-      b.d.Right-b.d.Left,b.d.Bottom-b.d.Top,!b.primary)||b.primary&&foreground!=IntPtr.Zero&&b.cover!=foreground))refresh=true;
+   if(b.hidden&&(b.cover==IntPtr.Zero||!b.CoverStillValid()||
+      b.primary&&foreground!=IntPtr.Zero&&b.cover!=foreground))refresh=true;
    // Focus and capture notifications can be missed while a game takes back the mouse.
    if(external&&!b.hidden&&b.NeedsFullscreenRefresh(foreground))refresh=true;
    if(b.pendingArea&&!b.GameCoversMonitor())resize=true;
@@ -242,17 +242,19 @@ internal sealed partial class Aura {
    settings.WindowState=WindowState.Minimized;
   foreach(var b in bars){
    var d=b.d;
-   bool full=external&&!launcher&&b.CoveredBy(fg);
+   int offset=external&&!launcher?b.FullscreenOffset(fg):-1;
+   bool full=offset>=0;
    // A null foreground is common for one event during Alt+Tab.
    if(fg==IntPtr.Zero&&b.hidden&&!SettingsVisible&&b.GameCoversMonitor())full=true;
    gaming|=full;
-   if(full&&external){b.lastGame=fg;b.lastGamePid=activeOwner;}
+   if(full&&external)b.RememberGame(fg,activeOwner,offset);
    b.cover=full?b.lastGame:b.primary||!C.On("ExtFullHide")?IntPtr.Zero:AuraDesk.SecondaryCover(d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top,Pid,fg);
    bool hide=b.cover!=IntPtr.Zero&&b.FullHide&&!SettingsVisible;
    if(hide&&(b==launchBar||b==traySource||b.HoldForSwitch()))hide=false;
    if(hide&&launcher&&AuraShell.SameScreen(b.h,fg))hide=false;
    if(hide&&peek!=null&&peek.Owner==b.w)CloseCard();
    if(hide!=b.hidden){visibilityChanged=true;b.SetHidden(hide);}
+   if(hide&&offset>0)b.RecoverShift(fg,activeOwner,offset);
    if(active!=previousActive)b.Mark();b.Lang();
    if(prev!=scene||b.skin==5)b.Style();else b.DynamicChanged();
    b.Align();
@@ -365,7 +367,9 @@ internal sealed partial class Aura {
   internal string PanelStatus(){
    var mode=a.demo?"демо":a.windowsPanel?"виджеты":primary?"замена":placedAtEdge?"у края":"над панелью Windows";
    return (primary?"Основной":"Дополнительный")+" · "+mode+" · "+(hidden?"скрыта":
-    "до края окна панели "+AuraShell.BottomDistance(h,d.Bottom)+" · отступ блоков "+gap+" ед.");
+    "до края окна панели "+AuraShell.BottomDistance(h,d.Bottom)+" · отступ блоков "+gap+" ед.")+
+    " · резерв "+reserved+" пкс"+(pendingArea?" (отложен)":"")+
+    (shift>0&&GameCoversMonitor()?" · сдвиг игры вверх на "+shift+" пкс":"");
   }
   double placedScale;
   int placedHeight;
@@ -383,7 +387,7 @@ internal sealed partial class Aura {
    if(!registered)registered=AuraShell.Taskbar()!=IntPtr.Zero&&AuraShell.Register(h,AppBar);
    return registered;
   }
-  internal bool Positioned{get{return registered&&reserved>0&&placementFailure<0;}}
+  internal bool Positioned{get{return (registered&&reserved>0||pendingArea)&&placementFailure<0;}}
   long placementFailure=-1;
   internal void Position(){
    if(closed)return;
@@ -399,7 +403,7 @@ internal sealed partial class Aura {
   // to that area even when the editor only previews a different bar height.
   bool UpdateReservation(int reserve,string signature){
    bool change=reserved!=reserve||placement!=signature||d.WorkBottom!=rect.Top;
-   pendingArea=change&&reserved>0&&placement==signature&&GameCoversMonitor();
+   pendingArea=change&&(reserved==0||placement==signature)&&GameCoversMonitor();
    return change&&!pendingArea;
   }
   void PlacePanel(){
@@ -408,18 +412,22 @@ internal sealed partial class Aura {
    int size=(int)Math.Round((height+gap)*dpi),cap=(int)Math.Round(20*dpi);
    int top=d.Bottom-size,left=d.Left,width=d.Right-left;
    if(a.armed){
-    if(!RegisterArea())throw new IOException("Windows не зарезервировала место для панели.");
+    if(reserved==0)CheckFirstPlacement();
     if(!primary&&a.Replacing)AuraShell.Secondary(h,c.On("ExtHideNative"));
     int reserve=c.On("AutoHide",false)?2:size;
     bool atEdge=placedAtEdge=OwnEdge;
     var signature=String.Join("/",new[]{d.Left,d.Right,d.Top,d.Bottom,atEdge?1:0});
     if(UpdateReservation(reserve,signature)){
+     if(!RegisterArea())throw new IOException("Windows не зарезервировала место для панели.");
      var box=AuraShell.ReserveSecondary(h,d.Left,d.Top,d.Right,d.Bottom,reserve,atEdge);
      if(box.Right<=box.Left||box.Bottom<=box.Top)throw new IOException("Недоступна рабочая область "+d.Name);
      rect=box;reserved=reserve;placement=signature;
     }
-    top=AuraDesk.PanelTop(d.Bottom,rect.Bottom,size,atEdge);
-    if(!atEdge){left=rect.Left;width=rect.Right-left;}
+    // Win and the editor may reveal the bar temporarily before its first reservation.
+    if(reserved>0){
+     top=AuraDesk.PanelTop(d.Bottom,rect.Bottom,size,atEdge);
+     if(!atEdge){left=rect.Left;width=rect.Right-left;}
+    }
    }else top=Math.Min(d.Bottom,d.WorkBottom)-size-8;
    if(!hidden){w.Width=width/dpi;w.Height=(size+cap)/dpi;}
    if(!hidden&&!AuraDesk.Place(h,left,top-cap,width,size+cap))throw new IOException("Не удалось расположить панель.");
@@ -448,8 +456,10 @@ internal sealed partial class Aura {
   internal IntPtr lastGame;
   internal uint lastGamePid;
   internal bool FullHide{get{return c.On(primary?"FullHide":"ExtFullHide");}}
-  internal bool CoveredBy(IntPtr window){
-   return AuraDesk.Full(window,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top);
+  internal bool CoveredBy(IntPtr window){return FullscreenOffset(window)>=0;}
+  internal bool CoverStillValid(){
+   if(cover==lastGame)return lastGamePid!=0&&AuraNative.ProcessId(cover)==lastGamePid&&shift==FullscreenOffset(cover);
+   return !primary&&AuraDesk.StillCovered(cover,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top,true);
   }
   internal bool GameCoversMonitor(){
    return lastGame!=IntPtr.Zero&&lastGamePid!=0&&AuraNative.ProcessId(lastGame)==lastGamePid&&CoveredBy(lastGame);

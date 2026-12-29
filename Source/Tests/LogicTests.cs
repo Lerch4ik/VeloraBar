@@ -301,6 +301,15 @@ internal static class LogicTests {
   Check(AuraNative.DiscordThumbCommand(3,"Mic")!=0&&AuraNative.DiscordThumbCommand(3,"Camera")==0,"voice controls");
   Check(AuraDesk.MapAxis(10,0,1920,500,-1920,1920)==-1910,"negative display origin");
   Check(AuraDesk.CoversMonitor(0,0,1920,1080,0,0,1920,1080)&&!AuraDesk.CoversMonitor(0,0,1920,1032,0,0,1920,1080),"monitor coverage");
+  Check(AuraDesk.ShiftedClient(0,-62,1920,1080,0,0,1920,1080)==62&&
+        AuraDesk.ShiftedClient(-2560,-430,2560,1440,-2560,-340,2560,1440)==90,
+        "shifted full-size game on primary or negative-origin monitor");
+  Check(AuraDesk.ShiftedClient(0,0,1920,1018,0,0,1920,1080)<0&&
+        AuraDesk.ShiftedClient(0,-62,1920,1018,0,0,1920,1080)<0&&
+        AuraDesk.ShiftedClient(0,62,1920,1080,0,0,1920,1080)<0&&
+        AuraDesk.ShiftedClient(-20,-62,1920,1080,0,0,1920,1080)<0&&
+        AuraDesk.ShiftedClient(0,-480,1920,1080,0,0,1920,1080)<0,
+        "ordinary, resized, translated and spanning windows are not shifted games");
   var t=new Timing();t.Add(2);t.Add(6);Check(t.Count==2&&t.Average==4&&t.Max==6,"diagnostics");
   Console.WriteLine("PASS: profile, pin identity, zones, scenarios, audio timeline, monitors and timing");
  }

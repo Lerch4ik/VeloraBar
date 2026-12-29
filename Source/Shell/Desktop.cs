@@ -510,22 +510,47 @@ public static class AuraDesk {
   return MonitorCoverage(r.l,r.t,r.r,r.b,x,y,w,h)==1;
  }
  public static bool Full(IntPtr window,int x,int y,int w,int h){
+  return FullscreenOffset(window,x,y,w,h)==0;
+ }
+ // 0 = full, positive = a monitor-sized client shifted upwards, -1 = neither.
+ // A shifted client still needs an app/owner check before treating it as fullscreen.
+ public static int FullscreenOffset(IntPtr window,int x,int y,int w,int h){
   var name=new System.Text.StringBuilder(100);GetClassName(window,name,100);
   switch(name.ToString()){
    case "WorkerW":case "Progman":case "Shell_TrayWnd":case "Shell_SecondaryTrayWnd":
-   case "Windows.UI.Core.CoreWindow":case "Windows.UI.Composition.DesktopWindowContentBridge":return false;
+   case "Windows.UI.Core.CoreWindow":case "Windows.UI.Composition.DesktopWindowContentBridge":return -1;
   }
-  if(window==IntPtr.Zero || window==GetShellWindow() || window==GetDesktopWindow() || IsIconic(window)||!IsWindowVisible(window))return false;
+  if(window==IntPtr.Zero || window==GetShellWindow() || window==GetDesktopWindow() || IsIconic(window)||!IsWindowVisible(window))return -1;
   int cloaked;
-  if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return false;
+  if(ReadCloaked(window,14,out cloaked,4)==0&&cloaked!=0)return -1;
   int caption=GetWindowLongW(window,-16)&0x00C00000;
-  if(IsZoomed(window)&&caption==0x00C00000)return false;
+  if(IsZoomed(window)&&caption==0x00C00000)return -1;
   Rect r;var origin=new ClientPoint();
-  if(!GetClientRect(window,out r)||!ClientToScreen(window,ref origin))return false;
+  if(!GetClientRect(window,out r)||!ClientToScreen(window,ref origin))return -1;
   int width=r.r-r.l,height=r.b-r.t;
-  if(CoversMonitor(origin.x,origin.y,width,height,x,y,w,h))return true;
+  if(CoversMonitor(origin.x,origin.y,width,height,x,y,w,h))return 0;
   // Only borderless clients get the same rounding tolerance as secondary displays.
-  return caption==0&&MonitorCoverage(origin.x,origin.y,origin.x+width,origin.y+height,x,y,w,h)==1;
+  if(caption!=0)return -1;
+  if(MonitorCoverage(origin.x,origin.y,origin.x+width,origin.y+height,x,y,w,h)==1)return 0;
+  if(IsZoomed(window)||(GetWindowLongW(window,-20)&0x08000080)!=0)return -1;
+  return ShiftedClient(origin.x,origin.y,width,height,x,y,w,h);
+ }
+ internal static int ShiftedClient(int left,int top,int width,int height,int x,int y,int w,int h){
+  int delta=y-top;
+  if(delta<=3||delta>Math.Min(256,h/5)||width!=w||height!=h||left!=x)return -1;
+  return delta;
+ }
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ internal static bool AlignShiftedClient(IntPtr window,uint owner,Display d,int delta){
+  // Recheck the live monitor and window after Explorer has recalculated the work area.
+  Rect box;var info=new MonitorInfo();info.size=Marshal.SizeOf(typeof(MonitorInfo));
+  if(owner==0||delta<=3||!GetMonitorInfo(MonitorFromWindow(window,0),ref info)||
+     info.bounds.l!=d.Left||info.bounds.t!=d.Top||info.bounds.r!=d.Right||info.bounds.b!=d.Bottom||
+     FullscreenOffset(window,d.Left,d.Top,d.Right-d.Left,d.Bottom-d.Top)!=delta||
+     !GetWindowRect(window,out box)||box.l!=d.Left||box.t!=d.Top-delta||
+     box.r!=d.Right||box.b!=d.Bottom-delta||Owner(window)!=owner||GetForegroundWindow()!=window)return false;
+  // SWP_ASYNCWINDOWPOS | NOOWNERZORDER | NOACTIVATE | NOZORDER | NOSIZE
+  return SetWindowPos(window,IntPtr.Zero,box.l,d.Top,0,0,0x4215);
  }
  [StructLayout(LayoutKind.Sequential)] class Memory {
   public uint size=64,load; public ulong total,free,page,available,virt,unused,extended;

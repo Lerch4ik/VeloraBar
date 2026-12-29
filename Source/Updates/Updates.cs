@@ -200,12 +200,24 @@ internal sealed partial class Aura {
   button.Click+=delegate{run(false);};
  }
  Window news;
+ void ShowUpdateNotes(){
+  try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}
+ }
+ bool FullscreenInUse(){
+  var foreground=AuraNative.GetForegroundWindow();
+  bool external=foreground!=IntPtr.Zero&&AuraNative.ProcessId(foreground)!=Pid;
+  return bars.Any(b=>!b.closed&&(b.GameCoversMonitor()||external&&b.CoveredBy(foreground)));
+ }
  void ReleaseNotes(bool automatic){
-  if(news!=null){news.Activate();return;}
+  if(news!=null){if(!automatic)news.Activate();return;}
   string marker=Path.Combine(Profile.Home,"seen-beta"+UpdatePackage.Build+".txt");
   if(automatic&&File.Exists(marker))return;
   if(automatic&&previousBuild==0&&!Directory.GetFiles(Profile.Home,"settings*.json").Any(x=>x!=Profile.FileName)){
    File.WriteAllText(marker,"first install");return;
+  }
+  if(automatic&&FullscreenInUse()){
+   Defer("Что нового",2500,ShowUpdateNotes);
+   return;
   }
   var w=news=Frame("Что нового в VeloraBar",436);
   w.WindowStartupLocation=WindowStartupLocation.CenterScreen;

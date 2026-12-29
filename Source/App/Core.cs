@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.9.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -186,7 +186,10 @@ internal sealed partial class Aura {
    exitWait=ThreadPool.RegisterWaitForSingleObject(exit,(o,t)=>Post(Quit),null,-1,true);
    armed=true;
    if(windowsPanel)AuraShell.ShowPrimary();
-   else{AuraShell.SetState(saved|1);AuraShell.HidePrimary();}
+   else{
+    DetectRunningGame(main);
+    AuraShell.SetState(saved|1);AuraShell.HidePrimary();
+   }
   }
   ready=true;
   AuraNative.IconsReady=()=>Post(CollectIcons);
@@ -217,7 +220,7 @@ internal sealed partial class Aura {
   if(loginLaunch)ConfirmLogin();
   ScheduleCleanup();
   if(!demo&&!checking){
-   Defer("Что нового",450,()=>{try{Directory.CreateDirectory(Profile.Home);ReleaseNotes(true);}catch(Exception e){Log(e);}});
+   Defer("Что нового",450,ShowUpdateNotes);
   }
  }
  void Quit(){
