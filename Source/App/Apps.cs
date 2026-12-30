@@ -4,7 +4,6 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Input;
@@ -155,10 +154,9 @@ internal sealed partial class Aura {
   while((r=AuraNative.NextIcon())!=null)using(r){
    pending.Remove(r.Key);
    try{
-    var size=BitmapSizeOptions.FromWidthAndHeight(48,48);
-    var bmp=r.Bitmap!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHBitmap(r.Bitmap,IntPtr.Zero,Int32Rect.Empty,size):r.Icon!=IntPtr.Zero?Imaging.CreateBitmapSourceFromHIcon(r.Icon,Int32Rect.Empty,size):null;
+    var bmp=r.TaskbarImage??ReadArtwork(r,BitmapSizeOptions.FromWidthAndHeight(48,48));
     if(bmp==null){ArtworkUnavailable(r.Key);continue;}
-    bmp.Freeze();
+    if(!bmp.IsFrozen)bmp.Freeze();
     if(r.Key.StartsWith("launch:")){LaunchIcon(r.Key,bmp);continue;}
     icons[r.Key]=bmp;
     Action<BitmapSource> render;
@@ -273,7 +271,11 @@ internal sealed partial class Aura {
    Button button;if(!tiles.TryGetValue(id,out button))return;
    var size=IconSize;
    var image=button.Content as Image;
-   if(image==null){image=new Image{Stretch=Stretch.Uniform};button.Content=image;}
+   if(image==null){
+    image=new Image{Stretch=Stretch.Uniform};
+    RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+    button.Content=image;
+   }
    if(image.Source!=bmp)image.Source=bmp;
    if(image.Width!=size||image.Height!=size){image.Width=size;image.Height=size;}
   }

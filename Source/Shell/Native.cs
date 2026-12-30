@@ -251,6 +251,7 @@ public class AuraNative {
  public sealed class IconResult : IDisposable {
   public string Key;
   public IntPtr Bitmap,Icon;
+  internal System.Windows.Media.Imaging.BitmapSource TaskbarImage;
   public void Dispose(){
    if(Bitmap!=IntPtr.Zero){DeleteObject(Bitmap);Bitmap=IntPtr.Zero;}
    if(Icon!=IntPtr.Zero){DestroyIcon(Icon);Icon=IntPtr.Zero;}
@@ -308,7 +309,7 @@ public class AuraNative {
      if(app.Contains("!"))result.Bitmap=FileBitmap(@"shell:AppsFolder\"+app,48);
     }catch{}
    }
-   if(!audio)try{Aura.LoadArtwork(result,job.Path,launch?48:128);}catch{}
+   if(!audio)try{Aura.LoadArtwork(result,job.Path,48);}catch{}
    if(result.Icon==IntPtr.Zero && result.Bitmap==IntPtr.Zero && job.Owner!=0){
     try{
      if(ProcessId(job.Window)==job.Owner){
@@ -321,6 +322,9 @@ public class AuraNative {
     try{result.Icon=TrayIcon(job.Path);}catch{}
     if(result.Icon==IntPtr.Zero)try{result.Bitmap=FileBitmap(job.Path,48);}catch{}
    }
+   if(!launch&&!audio)try{
+    result.TaskbarImage=Aura.TaskbarArtwork(result);
+   }catch{ /* Keep the native handle for the usual WPF conversion on failure. */ }
    lock(pendingIcons){if(stopIcons)result.Dispose();else readyIcons.Enqueue(result);}
    var notify=IconsReady;if(notify!=null)try{notify();}catch{}
   }
