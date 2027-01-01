@@ -22,6 +22,7 @@ internal sealed partial class Aura {
   TextBlock digits;
   internal AgendaPanel(Aura owner,Window w,StackPanel body){
    app=owner;host=w;root=body;
+   if(data.TimerEnd!=0||data.TimerPaused!=0||data.TimerDraft!=null)tab=2;
    pulse=new DispatcherTimer(DispatcherPriority.Background,app.ui);
    pulse.Tick+=delegate{TickDisplay();};
    app.agendaRefresh=Refresh;
@@ -212,19 +213,29 @@ internal sealed partial class Aura {
   void Countdown(){
    bool running=data.TimerEnd!=0,active=running||data.TimerPaused!=0;
    TextBox field=null;
+   if(data.TimerFinished){
+    LargeTime();
+    var done=Label(root,"Время вышло  ·  "+AgendaDuration(TimeSpan.FromSeconds(data.Duration)),15,true);
+    done.TextAlignment=TextAlignment.Center;
+    var repeat=Child(root,new UniformGrid{Columns=2,Margin=new Thickness(0,12,0,4)});
+    Small(repeat,"Изменить",()=>{data.ResetTimer();Save();});
+    Small(repeat,"Повторить",()=>{data.Resume(DateTime.UtcNow);Save();},true);
+    return;
+   }
    if(active){
     LargeTime();
     if(running){pulse.Interval=TimeSpan.FromMilliseconds(250);pulse.Start();}
    }else{
     Hint("Часы, минуты и секунды");
-    field=Field(root,"Длительность таймера",AgendaDuration(TimeSpan.FromSeconds(data.Duration)),8);
+    field=Field(root,"Длительность таймера",data.TimerDraft??AgendaDuration(TimeSpan.FromSeconds(data.Duration)),8);
+    field.TextChanged+=delegate{data.TimerDraft=field.Text;};
     field.Height=66;field.FontSize=30;field.TextAlignment=TextAlignment.Center;
     var presets=Child(root,new UniformGrid{Columns=4});
     foreach(int mins in new[]{5,15,30,60})Small(presets,mins==60?"1 час":mins+" мин",()=>field.Text=AgendaDuration(TimeSpan.FromMinutes(mins)));
    }
    var actions=Child(root,new UniformGrid{Columns=2,Margin=new Thickness(0,12,0,4)});
-   Small(actions,"Сбросить",()=>{data.TimerPaused=data.TimerEnd=0;Save();}).IsEnabled=active;
-   var status=Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Таймер работает при закрытом календаре, пока запущена VeloraBar.");
+   Small(actions,"Сбросить",()=>{data.ResetTimer();Save();}).IsEnabled=active;
+   var status=Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Таймер работает при закрытом календаре. В игре прозвучит сигнал без всплывающего окна.");
    Small(actions,running?"Пауза":active?"Продолжить":"Запустить",()=>{
     if(!active){
      TimeSpan duration;
@@ -232,11 +243,10 @@ internal sealed partial class Aura {
      data.Duration=(int)duration.TotalSeconds;
     }
     if(running){
-     if(data.TimerEnd<=DateTime.UtcNow.Ticks){app.AgendaTick();return;}
-     data.Pause(DateTime.UtcNow);
+     if(!data.Pause(DateTime.UtcNow)){app.AgendaTick();return;}
     }else data.Resume(DateTime.UtcNow);
     Save();
-   },true);
+   },true).IsDefault=!active;
   }
   void StopwatchPage(){
    var watch=app.elapsedWatch;
@@ -269,7 +279,10 @@ internal sealed partial class Aura {
     data.Silent=quiet.IsChecked==true;
     if(data.Silent){
      if(app.toast!=null)app.toast.Close();
-     while(app.agendaQueue.Count>0)app.agendaQueue.Dequeue().Missed=true;
+     while(app.agendaQueue.Count>0){
+      var pending=app.agendaQueue.Dequeue();
+      if(!pending.Countdown)pending.Missed=true;
+     }
     }
     Save();
    };

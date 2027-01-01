@@ -24,6 +24,20 @@ internal sealed partial class Aura {
   state.Resume(now.AddMinutes(2));
   check(state.Collect(now.AddSeconds(182),false).Count==0&&state.Collect(now.AddSeconds(183),false).Single().Title=="Время вышло"&&
    state.Collect(now.AddSeconds(184),false).Count==0,"окончание таймера один раз");
+  check(state.TimerFinished&&state.Left(now.AddSeconds(184))==0,"завершённый таймер остаётся на нуле");
+  var countdown=new AgendaState{Duration=90};
+  countdown.Resume(now);
+  check(!countdown.Collect(now.AddSeconds(45),true).Any()&&countdown.Left(now.AddSeconds(45))==TimeSpan.FromSeconds(45).Ticks&&
+   !countdown.Collect(now.AddSeconds(89),false).Any(),"отсчёт при переключении в игру и обратно");
+  check(!countdown.Pause(now.AddSeconds(90))&&!countdown.Collect(now.AddSeconds(90),true).Single().Missed,"пауза в момент окончания");
+  countdown.Resume(now);
+  check(countdown.NextUtc()==now.AddSeconds(90)&&!countdown.TimerFinished,"повтор на полную длительность");
+  countdown.Silent=true;
+  check(countdown.Collect(now.AddSeconds(90),true).Single().Missed,"явная тишина в игре");
+  countdown.Silent=false;countdown.Resume(now);
+  check(countdown.Collect(now.AddHours(1),true).Single().Missed,"без запоздалого сигнала после сна");
+  countdown.ResetTimer();
+  check(!countdown.TimerFinished&&countdown.NextUtc()==DateTime.MaxValue&&countdown.Left(now)==TimeSpan.FromSeconds(90).Ticks,"сброс по кнопке");
   var recurring=new AgendaItem{Title="Каждый день",Alarm=true,Daily=true,LocalTicks=local.Ticks};
   state.Items.Add(recurring);
   state.Items.Add(new AgendaItem{Title="Встреча",LocalTicks=local.AddMinutes(15).Ticks,Lead=15});
@@ -48,6 +62,22 @@ internal sealed partial class Aura {
    check(AgendaState.Read(file+".bak").History.Count==0,"очистка истории в резервной копии");
   }finally{foreach(string suffix in new[]{"",".new",".bak"})if(File.Exists(file+suffix))File.Delete(file+suffix);}
   var original=agenda;
+  var probe=new Aura();
+  probe.agenda.Duration=3;
+  probe.agenda.Resume(now);
+  int rings=0;
+  Action ring=()=>rings++;
+  check(probe.DeliverAgenda(now.AddSeconds(3),true,ring)&&!probe.DeliverAgenda(now.AddSeconds(4),false,ring)&&
+   rings==1&&probe.agendaQueue.Count==0&&probe.agenda.History.Count==1&&!probe.agenda.History[0].Missed,"один сигнал в игре без всплывающего окна");
+  probe.agenda.Resume(now);
+  probe.DeliverAgenda(now.AddSeconds(3),false,ring);
+  check(rings==2&&probe.agendaQueue.Count==1&&probe.agendaQueue.Dequeue().Countdown,"на рабочем столе сигнал и уведомление");
+  probe.agenda.Resume(now);
+  probe.DeliverAgenda(now.AddSeconds(3),true,ring,true);
+  check(rings==2&&probe.agendaQueue.Count==0&&probe.agenda.History.First().Missed,"режим презентации Windows");
+  probe.agenda.Silent=true;probe.agenda.Resume(now);
+  probe.DeliverAgenda(now.AddSeconds(3),true,ring);
+  check(rings==2&&probe.agendaQueue.Count==0,"тихий режим без звука и окна");
   try{
    agenda=new AgendaState();
    var device=new Device{Key="demo",Name="Наушники",Value=12};
@@ -81,19 +111,37 @@ internal sealed partial class Aura {
    click("Удалить · Встреча с командой дизайна");click("Будильник");click("+  Будильник");
    Inspect<CheckBox>(host).Single().IsChecked=true;
    click("Сохранить");check(agenda.Items.Single().Daily,"ежедневный сигнал");
-   click("Таймер");click("15 мин");click("Запустить");click("Пауза");
+   Action reopen=()=>{
+    CloseCard();
+    check(agendaRefresh==null,"закрытие окна таймера");
+    Calendar(panel.Btn("CalendarButton"));host=card;host.Show();host.UpdateLayout();
+   };
+   click("Таймер");click("15 мин");reopen();
+   check(field("Длительность таймера").Text=="00:15:00","сохранение ввода до запуска");
+   click("Запустить");
+   var deadline=agenda.TimerEnd;
+   reopen();
+   check(deadline>DateTime.UtcNow.Ticks&&agenda.TimerEnd==deadline&&agenda.TimerDraft==null,"повторное открытие без сброса времени окончания");
+   click("Пауза");reopen();
    check(agenda.Duration==900&&agenda.TimerPaused>0,"таймер в интерфейсе");
-   click("Продолжить");click("Сбросить");click("Секундомер");click("Старт");click("Круг");click("Пауза");
+   click("Продолжить");click("Сбросить");
+   field("Длительность таймера").Text="00:00:02";click("Запустить");
+   var finished=agenda.Collect(new DateTime(agenda.TimerEnd,DateTimeKind.Utc),true).Single(x=>x.Countdown);
+   agendaRefresh();host.UpdateLayout();
+   check(!finished.Missed&&Inspect<TextBlock>(host).Any(x=>x.Text=="00:00:00"),"окончание на нуле в интерфейсе");
+   click("Повторить");check(agenda.TimerEnd>0&&!agenda.TimerFinished,"повтор в интерфейсе");
+   click("Сбросить");click("Секундомер");click("Старт");click("Круг");click("Пауза");
    check(watchLaps.Count==1&&!elapsedWatch.IsRunning,"круг секундомера");
    click("Сбросить");click("История");
    var quiet=Inspect<CheckBox>(host).Single();quiet.IsChecked=true;
    quiet.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));host.UpdateLayout();
-   click("Очистить");check(agenda.History.Count==2,"подтверждение очистки");
+   click("Очистить");check(agenda.History.Count==3,"подтверждение очистки");
    click("Подтвердить");check(agenda.History.Count==0&&agenda.Silent,"тихий режим и очистка");
   }finally{
    CloseCard();elapsedWatch.Reset();watchLaps.Clear();notedUpdate=null;agenda=original;
   }
   check(agendaRefresh==null,"закрытие календаря");
+  Console.WriteLine("PASS: countdown draft, reopen, pause, fullscreen sound once, silent mode, finish and repeat");
   Console.WriteLine("PASS: calendar editing, alarms, timer, stopwatch, persistence and quiet notification history");
  }
 }

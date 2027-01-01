@@ -23,13 +23,16 @@ internal sealed partial class Aura {
   public string Title,Detail;
   public long UtcTicks;
   public bool Missed;
+  // Only live notices can ring. History is never replayed.
+  internal bool Countdown;
  }
  sealed class AgendaState {
   public List<AgendaItem> Items=new List<AgendaItem>();
   public List<AgendaNotice> History=new List<AgendaNotice>();
   public long TimerEnd,TimerPaused;
   public int Duration=300;
-  public bool Silent;
+  public bool Silent,TimerFinished;
+  internal string TimerDraft;
   internal const int Limit=80;
   internal static AgendaState Read(string file){
    var state=Profile.Json.Deserialize<AgendaState>(File.ReadAllText(file));
@@ -41,6 +44,7 @@ internal sealed partial class Aura {
    if(state.Duration<1||state.Duration>=86400)state.Duration=300;
    if(state.TimerEnd<0||state.TimerEnd>DateTime.MaxValue.Ticks)state.TimerEnd=0;
    if(state.TimerEnd!=0||state.TimerPaused<0||state.TimerPaused>=TimeSpan.TicksPerDay)state.TimerPaused=0;
+   if(state.TimerEnd!=0||state.TimerPaused!=0)state.TimerFinished=false;
    return state;
   }
   bool purgeBackup;
@@ -62,13 +66,19 @@ internal sealed partial class Aura {
    return notice;
   }
   internal long Left(DateTime now){
+   if(TimerFinished)return 0;
    return TimerEnd>0?Math.Max(0,TimerEnd-now.Ticks):TimerPaused>0?TimerPaused:Duration*TimeSpan.TicksPerSecond;
   }
   internal void Resume(DateTime now){
+   TimerFinished=false;TimerDraft=null;
    TimerEnd=now.Ticks+Left(now);TimerPaused=0;
   }
-  internal void Pause(DateTime now){
-   TimerPaused=Left(now);TimerEnd=0;
+  internal void ResetTimer(){
+   TimerEnd=TimerPaused=0;TimerFinished=false;TimerDraft=null;
+  }
+  internal bool Pause(DateTime now){
+   if(TimerEnd<=now.Ticks)return false;
+   TimerPaused=Left(now);TimerEnd=0;return true;
   }
   internal DateTime NextUtc(){
    var next=TimerEnd>0?new DateTime(TimerEnd,DateTimeKind.Utc):DateTime.MaxValue;
@@ -76,12 +86,14 @@ internal sealed partial class Aura {
     if(!item.Fired&&item.Lead>=0&&item.DueUtc<next)next=item.DueUtc;
    return next;
   }
-  internal List<AgendaNotice> Collect(DateTime utc,bool muted){
+  internal List<AgendaNotice> Collect(DateTime utc,bool fullscreen,bool presenting=false){
    var due=new List<AgendaNotice>();
    if(TimerEnd!=0&&TimerEnd<=utc.Ticks){
     var end=new DateTime(TimerEnd,DateTimeKind.Utc);
-    due.Add(Record("Время вышло","Таймер  ·  "+AgendaDuration(TimeSpan.FromSeconds(Duration)),end,muted||utc-end>TimeSpan.FromMinutes(5)));
-    TimerEnd=0;
+    var timer=Record("Время вышло","Таймер  ·  "+AgendaDuration(TimeSpan.FromSeconds(Duration)),end,Silent||presenting||utc-end>TimeSpan.FromMinutes(5));
+    timer.Countdown=true;
+    due.Add(timer);
+    TimerEnd=0;TimerFinished=true;
    }
    foreach(var item in Items.Where(x=>!x.Fired&&x.Lead>=0&&x.DueUtc<=utc).OrderBy(x=>x.LocalTicks)){
     var at=item.Local;
@@ -95,7 +107,7 @@ internal sealed partial class Aura {
     var when=at.ToUniversalTime().AddMinutes(-item.Lead);
     string title=item.Alarm?"Будильник":"Напоминание";
     var detail=at.ToString("HH:mm")+"  ·  "+item.Title;
-    due.Add(Record(title,detail,when,muted||utc-when>TimeSpan.FromMinutes(5)));
+    due.Add(Record(title,detail,when,Silent||fullscreen||utc-when>TimeSpan.FromMinutes(5)));
    }
    Items.RemoveAll(x=>x.Alarm&&x.Fired);
    due.Sort((a,b)=>a.UtcTicks.CompareTo(b.UtcTicks));
@@ -129,17 +141,25 @@ internal sealed partial class Aura {
   try{Directory.CreateDirectory(Profile.Home);agenda.Write(AgendaFile);agendaSaveFailed=false;}
   catch(Exception e){Log(e);agendaSaveFailed=true;}
  }
+ // The countdown rings at its deadline, independently of popup availability.
+ // Never take focus from a game or replay the sound when returning to the desktop.
+ bool DeliverAgenda(DateTime utc,bool fullscreen,Action ring,bool presenting=false){
+  var due=agenda.Collect(utc,fullscreen,presenting);
+  foreach(var entry in due){
+   if(entry.Missed)continue;
+   if(entry.Countdown)ring();
+   if(!fullscreen)agendaQueue.Enqueue(entry);
+  }
+  return due.Count!=0;
+ }
+ static void RingAgenda(){
+  try{System.Media.SystemSounds.Exclamation.Play();}catch(Exception ex){Log(ex);}
+ }
  void AgendaTick(){
   if(ending||demo||checking)return;
   var utc=DateTime.UtcNow;
-  bool fired=false;
-  if(agenda.NextUtc()<=utc){
-   foreach(var entry in agenda.Collect(utc,agenda.Silent||game||AuraDesk.QuietMode())){
-    fired=true;
-    if(!entry.Missed)agendaQueue.Enqueue(entry);
-   }
-  }
-  if(fired){
+  bool presenting;
+  if(agenda.NextUtc()<=utc&&DeliverAgenda(utc,AuraDesk.QuietMode(out presenting)||game,RingAgenda,presenting)){
    PersistAgenda();
    if(agendaRefresh!=null)agendaRefresh();
    DispatchNotices();

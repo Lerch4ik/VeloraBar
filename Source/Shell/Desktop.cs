@@ -7,7 +7,13 @@ using System.Collections.Generic;
 
 public static class AuraDesk {
  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
- public static bool QuietMode(){int s;return SHQueryUserNotificationState(out s)==0 && (s==2 || s==3 || s==4);}
+ public static bool QuietMode(){bool presenting;return QuietMode(out presenting);}
+ public static bool QuietMode(out bool presenting){
+  int state;
+  if(SHQueryUserNotificationState(out state)!=0)state=0;
+  presenting=state==4; // QUNS_PRESENTATION_MODE
+  return state==2||state==3||presenting;
+ }
  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h,int index);
  [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h,int index,int value);
  public static void PanelStyle(IntPtr h){

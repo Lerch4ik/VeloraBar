@@ -39,7 +39,8 @@ internal sealed partial class Aura {
   bool update=PendingUpdate();
   bool expired=false;
   while(agendaQueue.Count>0&&utc.Ticks-agendaQueue.Peek().UtcTicks>TimeSpan.FromMinutes(5).Ticks){
-   agendaQueue.Dequeue().Missed=true;expired=true;
+   var stale=agendaQueue.Dequeue();
+   if(!stale.Countdown){stale.Missed=true;expired=true;}
   }
   if(expired){PersistAgenda();if(agendaRefresh!=null)agendaRefresh();}
   var reminder=agendaQueue.Count>0?agendaQueue.Peek():null;
@@ -61,7 +62,7 @@ internal sealed partial class Aura {
    }
    if(reminder!=null){
     agendaQueue.Dequeue();
-    System.Media.SystemSounds.Exclamation.Play();
+    if(!reminder.Countdown)RingAgenda();
    }else if(item!=null)AcknowledgeBattery(item);
    else announced=available.Version;
   }catch(Exception e){Log(e);}
