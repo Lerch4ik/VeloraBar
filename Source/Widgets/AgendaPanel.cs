@@ -26,7 +26,10 @@ internal sealed partial class Aura {
    pulse=new DispatcherTimer(DispatcherPriority.Background,app.ui);
    pulse.Tick+=delegate{TickDisplay();};
    app.agendaRefresh=Refresh;
-   host.Closed+=delegate{pulse.Stop();if(app.agendaRefresh==Refresh)app.agendaRefresh=null;};
+   host.Closed+=delegate{
+    pulse.Stop();
+    if(app.agendaRefresh==Refresh){LeaveSoundControls();app.agendaRefresh=null;}
+   };
    host.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&editing){e.Handled=true;Draw();}};
    Draw();
   }
@@ -52,6 +55,7 @@ internal sealed partial class Aura {
    return content;
   }
   void Draw(){
+   LeaveSoundControls();
    pulse.Stop();digits=null;editing=false;root.Children.Clear();
    var tabs=Child(root,new UniformGrid{Columns=5,Margin=new Thickness(0,0,0,8)});
    // Keep the five clock tools distinct even if a Windows build lacks a symbol.
@@ -79,7 +83,7 @@ internal sealed partial class Aura {
    if(app.agendaSaveFailed)Hint("Не удалось записать календарь. Изменения доступны до выхода из программы.").Foreground=Paint("#FFAC9B");
    if(tab==0)Month();
    else if(tab==1)Entries(true);
-   else if(tab==2)Countdown();
+   else if(tab==2){Countdown();SoundControls();}
    else if(tab==3)StopwatchPage();
    else History();
   }
@@ -210,6 +214,50 @@ internal sealed partial class Aura {
     digits.Text=AgendaDuration(elapsed)+elapsed.ToString(@"\.ff");
    }
   }
+  void LeaveSoundControls(){
+   app.timerPlaybackChanged=null;
+   if(app.previewingTimer)app.StopTimerSound();
+  }
+  void SoundControls(){
+   var card=Child(root,new Border{CornerRadius=new CornerRadius(14),Background=Paint("#FFFFFF",.045),
+    Padding=new Thickness(10,6,10,9),Margin=new Thickness(2,8,2,2)});
+   var body=new StackPanel();card.Child=body;
+   var head=Child(body,new DockPanel());
+   var preview=Child(head,new Button{Content="Прослушать",Padding=new Thickness(9,5,9,5),FontSize=13});
+   DockPanel.SetDock(preview,Dock.Right);
+   preview.Foreground=Paint(app.Accent);preview.Background=Brushes.Transparent;
+   Label(head,"Сигнал таймера",14,true);
+   var tones=Child(body,new UniformGrid{Columns=TimerSound.Names.Length,Margin=new Thickness(0,2,0,6)});
+   var row=Child(body,new DockPanel{Margin=new Thickness(4,4,4,2)});
+   var percent=Single(row,"",13,true);
+   percent.Width=49;percent.TextAlignment=TextAlignment.Right;
+   DockPanel.SetDock(percent,Dock.Right);
+   var slider=MediaSlider(row,host,"Громкость таймера",100);
+   slider.Height=24;slider.IsSnapToTickEnabled=true;slider.TickFrequency=1;slider.Value=data.TimerVolume;
+   Action update=()=>{
+    preview.Content=app.timerWave.IsAllocated?"Остановить":"Прослушать";
+    preview.IsEnabled=!data.Silent&&data.TimerVolume>0;
+    percent.Text=data.TimerVolume+"%";
+    slider.ToolTip=data.TimerVolume==0?"Звук выключен":"Громкость таймера · "+percent.Text;
+    for(int i=0;i<tones.Children.Count;i++)app.MarkChoice((Button)tones.Children[i],data.TimerTone==i);
+   };
+   app.timerPlaybackChanged=update;
+   preview.Click+=delegate{
+    if(app.timerWave.IsAllocated)app.StopTimerSound();
+    else if(!app.PlayTimerSound(true))preview.Content="Нет звука";
+   };
+   for(int i=0;i<TimerSound.Names.Length;i++){
+    int tone=i;
+    Small(tones,TimerSound.Names[i],()=>{
+     app.StopTimerSound();data.TimerTone=tone;update();app.PersistAgenda();
+    }).Margin=new Thickness(2);
+   }
+   slider.ValueChanged+=delegate{
+    app.StopTimerSound();data.TimerVolume=(int)Math.Round(slider.Value);update();
+    app.Defer(TimerVolumeJob,300,app.PersistAgenda,true);
+   };
+   update();
+  }
   void Countdown(){
    bool running=data.TimerEnd!=0,active=running||data.TimerPaused!=0;
    TextBox field=null;
@@ -219,7 +267,7 @@ internal sealed partial class Aura {
     done.TextAlignment=TextAlignment.Center;
     var repeat=Child(root,new UniformGrid{Columns=2,Margin=new Thickness(0,12,0,4)});
     Small(repeat,"Изменить",()=>{data.ResetTimer();Save();});
-    Small(repeat,"Повторить",()=>{data.Resume(DateTime.UtcNow);Save();},true);
+    Small(repeat,"Повторить",()=>{app.StopTimerSound();data.Resume(DateTime.UtcNow);Save();},true);
     return;
    }
    if(active){
@@ -235,12 +283,12 @@ internal sealed partial class Aura {
    }
    var actions=Child(root,new UniformGrid{Columns=2,Margin=new Thickness(0,12,0,4)});
    Small(actions,"Сбросить",()=>{data.ResetTimer();Save();}).IsEnabled=active;
-   var status=Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Таймер работает при закрытом календаре. В игре прозвучит сигнал без всплывающего окна.");
+   var status=Hint(data.Silent?"Тихий режим включён. Сигнал останется в истории без звука.":"Таймер продолжит отсчёт, даже если закрыть календарь.");
    Small(actions,running?"Пауза":active?"Продолжить":"Запустить",()=>{
     if(!active){
      TimeSpan duration;
      if(!ParseAgendaTime(field.Text,true,out duration)){status.Text="Укажи длительность от 00:00:01 до 23:59:59.";status.Foreground=Paint("#FFAEA2");return;}
-     data.Duration=(int)duration.TotalSeconds;
+     app.StopTimerSound();data.Duration=(int)duration.TotalSeconds;
     }
     if(running){
      if(!data.Pause(DateTime.UtcNow)){app.AgendaTick();return;}
@@ -278,6 +326,7 @@ internal sealed partial class Aura {
    quiet.Click+=delegate{
     data.Silent=quiet.IsChecked==true;
     if(data.Silent){
+     app.StopTimerSound();
      if(app.toast!=null)app.toast.Close();
      while(app.agendaQueue.Count>0){
       var pending=app.agendaQueue.Dequeue();

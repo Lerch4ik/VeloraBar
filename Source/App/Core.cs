@@ -14,8 +14,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.5.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion(UpdatePackage.CurrentVersion)]
 
 internal sealed partial class Aura {
@@ -225,7 +225,8 @@ internal sealed partial class Aura {
  }
  void Quit(){
   if(ending)return;
-  ending=true;ready=false;if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
+  if(jobs.ContainsKey(TimerVolumeJob))PersistAgenda();
+  ending=true;ready=false;StopTimerSound();if(toast!=null)toast.Close();CloseLauncher();if(trayCancel!=null)trayCancel.Cancel();
   try{Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged-=NetworkUpdated;}catch(Exception e){Log(e);}
   try{System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=NetworkForWeather;}catch(Exception e){Log(e);}
   foreach(var timer in jobs.Values)timer.Stop();

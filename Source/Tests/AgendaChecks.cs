@@ -10,6 +10,22 @@ using System.Windows.Media.Imaging;
 internal sealed partial class Aura {
  void CheckAgenda(Bar panel){
   Action<bool,string> check=(ok,message)=>{if(!ok)throw new InvalidDataException("Календарь · "+message);};
+  byte[] previous=null;
+  for(int tone=0;tone<TimerSound.Names.Length;tone++){
+   var wave=TimerSound.Render(tone,100);
+   var soft=TimerSound.Render(tone,35);
+   var silent=TimerSound.Render(tone,0);
+   int peak=0;
+   for(int i=44;i<wave.Length;i+=2){
+    int sample=BitConverter.ToInt16(wave,i);
+    peak=Math.Max(peak,Math.Abs(sample));
+    check(BitConverter.ToInt16(silent,i)==0&&Math.Abs(BitConverter.ToInt16(soft,i)-sample*.35)<2,"уровень сигнала");
+   }
+   check(peak>8000&&peak<24000&&BitConverter.ToInt32(wave,0)==0x46464952&&BitConverter.ToInt32(wave,40)==wave.Length-44&&
+    wave.Length==44+22050*2*TimerSound.Milliseconds/1000&&BitConverter.ToInt16(wave,44)==0&&BitConverter.ToInt16(wave,wave.Length-2)==0&&
+    (previous==null||!wave.SequenceEqual(previous)),"форма и уровень сигнала "+TimerSound.Names[tone]);
+   previous=wave;
+  }
   TimeSpan time;
   check(ParseAgendaTime("7:05",false,out time)&&time==TimeSpan.FromMinutes(425)&&
    ParseAgendaTime("01:30",true,out time)&&time==TimeSpan.FromSeconds(90)&&
@@ -52,10 +68,17 @@ internal sealed partial class Aura {
   state.Silent=true;state.Resume(now);
   var file=Path.Combine(Path.GetTempPath(),"velora-agenda-"+Guid.NewGuid().ToString("N")+".json");
   try{
+   File.WriteAllText(file,"{}");
+   var defaults=AgendaState.Read(file);
+   check(defaults.TimerVolume==35&&defaults.TimerTone==0,"громкость старого профиля");
+   defaults.TimerVolume=170;defaults.TimerTone=-1;defaults.Write(file);
+   var bounded=AgendaState.Read(file);
+   check(bounded.TimerVolume==100&&bounded.TimerTone==0,"границы громкости и выбор звука");
+   state.TimerVolume=24;state.TimerTone=2;
    state.Write(file);
    var loaded=AgendaState.Read(file);
    check(loaded.Items.Count==3&&loaded.History.Count==5&&loaded.Items.Single(x=>x.Alarm).Local==local.AddDays(8)&&
-    loaded.Silent&&loaded.TimerEnd==state.TimerEnd,"восстановление событий, сигналов и истории");
+    loaded.TimerVolume==24&&loaded.TimerTone==2&&loaded.Silent&&loaded.TimerEnd==state.TimerEnd,"восстановление событий, сигналов и истории");
    for(int i=0;i<100;i++)loaded.Record("Напоминание",i.ToString(),now,false);
    check(loaded.History.Count==AgendaState.Limit&&loaded.History.First().Detail=="99","ограничение истории");
    loaded.ClearHistory();loaded.Write(file);
@@ -75,6 +98,10 @@ internal sealed partial class Aura {
   probe.agenda.Resume(now);
   probe.DeliverAgenda(now.AddSeconds(3),true,ring,true);
   check(rings==2&&probe.agendaQueue.Count==0&&probe.agenda.History.First().Missed,"режим презентации Windows");
+  probe.agenda.TimerVolume=0;probe.agenda.Resume(now);
+  probe.DeliverAgenda(now.AddSeconds(3),false,ring);
+  check(rings==2&&probe.agendaQueue.Dequeue().Countdown,"на нуле уведомление сохраняется без звука");
+  probe.agenda.TimerVolume=35;
   probe.agenda.Silent=true;probe.agenda.Resume(now);
   probe.DeliverAgenda(now.AddSeconds(3),true,ring);
   check(rings==2&&probe.agendaQueue.Count==0,"тихий режим без звука и окна");
@@ -100,14 +127,16 @@ internal sealed partial class Aura {
    check(agenda.Items.Count==1&&agenda.Items[0].Lead==-1,"добавление события");
    click("Изменить · Встреча с командой");field("Название").Text="Встреча с командой дизайна";click("Сохранить");
    check(agenda.Items.Single().Title=="Встреча с командой дизайна","правка события");
-   if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")=="1"){
+   Action<string> capture=fileName=>{
+    if(Environment.GetEnvironmentVariable("VELORA_PREVIEW")!="1")return;
     var image=new RenderTargetBitmap((int)Math.Ceiling(host.ActualWidth*2),(int)Math.Ceiling(host.ActualHeight*2),192,192,PixelFormats.Pbgra32);
     var backdrop=new DrawingVisual();
     using(var drawing=backdrop.RenderOpen())drawing.DrawRoundedRectangle(host.Background,null,new Rect(0,0,host.ActualWidth,host.ActualHeight),12,12);
     image.Render(backdrop);image.Render((FrameworkElement)host.Content);
     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
-    using(var output=File.Create(Path.Combine(Dir,"agenda.png")))png.Save(output);
-   }
+    using(var output=File.Create(Path.Combine(Dir,fileName)))png.Save(output);
+   };
+   capture("agenda.png");
    click("Удалить · Встреча с командой дизайна");click("Будильник");click("+  Будильник");
    Inspect<CheckBox>(host).Single().IsChecked=true;
    click("Сохранить");check(agenda.Items.Single().Daily,"ежедневный сигнал");
@@ -116,10 +145,20 @@ internal sealed partial class Aura {
     check(agendaRefresh==null,"закрытие окна таймера");
     Calendar(panel.Btn("CalendarButton"));host=card;host.Show();host.UpdateLayout();
    };
-   click("Таймер");click("15 мин");reopen();
+   click("Таймер");
+   Func<Slider> volume=()=>Inspect<Slider>(host).Single(x=>AutomationProperties.GetName(x)=="Громкость таймера");
+   Func<Button> listen=()=>Inspect<Button>(host).Single(x=>Equals(x.Content,"Прослушать"));
+   check(volume().Value==35&&listen().IsEnabled,"громкость и прослушивание");
+   volume().Value=0;
+   check(!listen().IsEnabled&&agenda.TimerVolume==0,"выключение звука");
+   volume().Value=28;click("Стекло");click("15 мин");reopen();
+   check(agenda.TimerTone==1&&volume().Value==28&&listen().IsEnabled,"выбор сигнала после закрытия");
+   capture("timer.png");
    check(field("Длительность таймера").Text=="00:15:00","сохранение ввода до запуска");
    click("Запустить");
    var deadline=agenda.TimerEnd;
+   click("Импульс");volume().Value=41;
+   check(agenda.TimerTone==2&&agenda.TimerVolume==41&&agenda.TimerEnd==deadline,"настройка без перезапуска отсчёта");
    reopen();
    check(deadline>DateTime.UtcNow.Ticks&&agenda.TimerEnd==deadline&&agenda.TimerDraft==null,"повторное открытие без сброса времени окончания");
    click("Пауза");reopen();
@@ -140,7 +179,8 @@ internal sealed partial class Aura {
   }finally{
    CloseCard();elapsedWatch.Reset();watchLaps.Clear();notedUpdate=null;agenda=original;
   }
-  check(agendaRefresh==null,"закрытие календаря");
+  check(agendaRefresh==null&&timerPlaybackChanged==null,"закрытие календаря");
+  Console.WriteLine("PASS: timer tones, PCM levels, volume zero, saved settings and live countdown controls");
   Console.WriteLine("PASS: countdown draft, reopen, pause, fullscreen sound once, silent mode, finish and repeat");
   Console.WriteLine("PASS: calendar editing, alarms, timer, stopwatch, persistence and quiet notification history");
  }

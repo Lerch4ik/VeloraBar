@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    branches: ['release/v1.3.4']
+    branches: ['release/v1.3.5']
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
             bin/task-icons.png
             bin/appearance.png
             bin/agenda.png
+            bin/timer.png
             bin/battery.png
             bin/controls.png
             bin/privacy.png

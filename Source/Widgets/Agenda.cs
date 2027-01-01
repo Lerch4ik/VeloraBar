@@ -7,6 +7,7 @@ using System.Linq;
 using System.Windows.Threading;
 
 internal sealed partial class Aura {
+ const string TimerVolumeJob="Громкость таймера";
  const string AgendaToastKey="velora:agenda",AgendaJob="Напоминания календаря";
  static readonly CultureInfo agendaCulture=CultureInfo.GetCultureInfo("ru-RU");
  // Use wall time for events and daily alarms, UTC for a running countdown.
@@ -31,6 +32,7 @@ internal sealed partial class Aura {
   public List<AgendaNotice> History=new List<AgendaNotice>();
   public long TimerEnd,TimerPaused;
   public int Duration=300;
+  public int TimerTone=0,TimerVolume=35;
   public bool Silent,TimerFinished;
   internal string TimerDraft;
   internal const int Limit=80;
@@ -42,6 +44,8 @@ internal sealed partial class Aura {
    state.History.RemoveAll(x=>x==null||x.UtcTicks<0||x.UtcTicks>DateTime.MaxValue.Ticks||String.IsNullOrEmpty(x.Title));
    if(state.History.Count>Limit)state.History.RemoveRange(Limit,state.History.Count-Limit);
    if(state.Duration<1||state.Duration>=86400)state.Duration=300;
+   if(state.TimerTone<0||state.TimerTone>=TimerSound.Names.Length)state.TimerTone=0;
+   state.TimerVolume=Math.Max(0,Math.Min(100,state.TimerVolume));
    if(state.TimerEnd<0||state.TimerEnd>DateTime.MaxValue.Ticks)state.TimerEnd=0;
    if(state.TimerEnd!=0||state.TimerPaused<0||state.TimerPaused>=TimeSpan.TicksPerDay)state.TimerPaused=0;
    if(state.TimerEnd!=0||state.TimerPaused!=0)state.TimerFinished=false;
@@ -147,7 +151,7 @@ internal sealed partial class Aura {
   var due=agenda.Collect(utc,fullscreen,presenting);
   foreach(var entry in due){
    if(entry.Missed)continue;
-   if(entry.Countdown)ring();
+   if(entry.Countdown&&agenda.TimerVolume>0)ring();
    if(!fullscreen)agendaQueue.Enqueue(entry);
   }
   return due.Count!=0;
@@ -159,7 +163,7 @@ internal sealed partial class Aura {
   if(ending||demo||checking)return;
   var utc=DateTime.UtcNow;
   bool presenting;
-  if(agenda.NextUtc()<=utc&&DeliverAgenda(utc,AuraDesk.QuietMode(out presenting)||game,RingAgenda,presenting)){
+  if(agenda.NextUtc()<=utc&&DeliverAgenda(utc,AuraDesk.QuietMode(out presenting)||game,RingTimer,presenting)){
    PersistAgenda();
    if(agendaRefresh!=null)agendaRefresh();
    DispatchNotices();
