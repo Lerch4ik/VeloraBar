@@ -375,12 +375,15 @@ internal sealed partial class Aura {
     CloseLauncher();Open(entry.path);return;
    }
    CloseLauncher();
+   var tool=WindowsTool.Find(entry.path);
    if(entry.handle!=IntPtr.Zero){
     if(AuraNative.ProcessId(entry.handle)==entry.pid)Focus(entry.handle,false,b,IntPtr.Zero);
    }else if(GameLink(entry.path)){
     string address=GameAddress(entry.path);
     if(address==null)Error("Ярлык игры недоступен. Обнови список клавишей F5.");
     else if(Open(address))RememberApp(entry.path);
+   }else if(tool!=null){
+    if(Open(tool.Host??tool.FilePath,tool.Arguments))RememberApp(tool.FilePath);
    }else if(Profile.SafePin(entry.path)){
     if(entry.path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)?Open("explorer.exe",entry.path):Open(entry.path))RememberApp(entry.path);
    }
@@ -704,7 +707,7 @@ internal sealed partial class Aura {
     if(ReadStartDocument(entry.path)==null){rescan();return;}
     CloseLauncher();Open("explorer.exe","/select,\""+entry.path+"\"");
    });
-   if(!entry.missing&&Profile.SafePin(entry.path))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
+   if(!entry.missing&&(Profile.SafePin(entry.path)||WindowsTool.Find(entry.path)!=null))LaunchAction(ctx,"\uE838","Открыть расположение",()=>{CloseLauncher();Reveal(entry.path);});
    LaunchAction(ctx,pin!=null?"\uE77A":"\uE718",pin!=null?"Открепить от «Пуска»":"Закрепить в «Пуске»",()=>{
     if(pin!=null)saved.Remove(pin);else AssignFolder(saved,app,"");
     commit();if(doc)IndexLaunch(true);
@@ -1053,6 +1056,15 @@ internal sealed partial class Aura {
     if(tiles.Count(t=>t.Value.target==ExplorerTarget)!=1||Inspect<TextBlock>(flow).Count(t=>t.Text=="Проводник")!=1)
      throw new InvalidDataException("Проводник в поиске · "+query);
    }
+   var originalCatalog=catalog;
+   try{
+    var utilities=new StartIndex();
+    WindowsTool.Index(utilities);
+    catalog=utilities.apps;
+    input.Text="диспетчер устр";w.UpdateLayout();
+    if(first==null||first.title!="Диспетчер устройств"||!tiles.Any(t=>t.Value==first))
+     throw new InvalidDataException("Диспетчер устройств в поиске «Пуска»");
+   }finally{catalog=originalCatalog;}
    input.Clear();w.UpdateLayout();
    CheckSearchDrag(input,layers,homeScroll,()=>tiles,bounds,beginDrag,dropTile);
    CheckStartLayout(input,homeScroll,()=>tiles,pinFiles,dismiss);

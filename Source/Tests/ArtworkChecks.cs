@@ -96,6 +96,10 @@ internal sealed partial class Aura {
     AuraNative.DestroyIcon(handle);
    }
    paths.Add(paths[2]);
+   foreach(string file in new[]{"devmgmt.msc","ncpa.cpl"}){
+    string systemPath=Path.Combine(Environment.SystemDirectory,file);
+    if(File.Exists(systemPath))paths.Add(systemPath);
+   }
    var boxes=new List<Grid>();
    foreach(string path in paths){
     var grid=new Grid{Width=36,Height=36};boxes.Add(grid);

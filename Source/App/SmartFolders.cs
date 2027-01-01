@@ -49,7 +49,7 @@ internal sealed partial class Aura {
    return null;
   }
   internal static AppCategory For(Entry entry){
-   if(entry.target==ExplorerTarget)return system;
+   if(entry.target==ExplorerTarget||WindowsTool.Find(entry.path)!=null)return system;
    string path=entry.path??"";
    return Lookup(entry.title)??Lookup(path.Substring(path.LastIndexOf('\\')+1))??other;
   }

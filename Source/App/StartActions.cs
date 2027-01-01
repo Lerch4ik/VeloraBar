@@ -13,7 +13,13 @@ internal sealed partial class Aura {
  // shell text. Documents, URL handlers and virtual shell items cannot elevate.
  static ProcessStartInfo AdminCommand(Entry entry){
   string file=entry.path,arguments="",directory="";
-  if(entry.missing||!Profile.SafePin(file)||file.StartsWith("shell:",StringComparison.OrdinalIgnoreCase))return null;
+  if(entry.missing)return null;
+  var tool=WindowsTool.Find(file);
+  if(tool!=null&&tool.Host!=null){
+   if(!File.Exists(tool.FilePath)||!File.Exists(tool.Host))return null;
+   return new ProcessStartInfo(tool.Host,tool.Arguments){UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory};
+  }
+  if(!Profile.SafePin(file)||file.StartsWith("shell:",StringComparison.OrdinalIgnoreCase))return null;
   try{
    if(file.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)){
     var working=new StringBuilder(32768);

@@ -33,6 +33,11 @@ internal sealed partial class Aura {
    int best=NoMatch;
    foreach(var app in group){
     best=Math.Min(best,Rank(app.title));
+    var tool=WindowsTool.Find(app.path);
+    if(tool!=null){
+     if(app.title!=tool.Title)best=Math.Min(best,Rank(tool.Title));
+     foreach(var alias in tool.Aliases)best=Math.Min(best,Rank(alias));
+    }
     if(best==0)return best;
    }
    if(group.Key==ExplorerTarget)foreach(string name in ExplorerNames)best=Math.Min(best,Rank(name));

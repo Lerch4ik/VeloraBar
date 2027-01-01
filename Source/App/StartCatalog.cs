@@ -31,7 +31,7 @@ internal sealed partial class Aura {
  static bool GameLink(string path){
   return !String.IsNullOrEmpty(path)&&path.Length<1024&&Regex.IsMatch(path,@"\A[a-z]:\\[^""\r\n:]+\.url\z",RegexOptions.IgnoreCase);
  }
- static bool StartPath(string path){return Profile.SafePin(path)||GameLink(path);}
+ static bool StartPath(string path){return Profile.SafePin(path)||GameLink(path)||WindowsTool.Find(path)!=null;}
  // Only launch a validated game URI. Never pass an arbitrary Internet shortcut to the shell.
  static string GameAddress(string path){
   try{
@@ -242,6 +242,7 @@ internal sealed partial class Aura {
    var index=new StartIndex();
    var watch=new List<KeyValuePair<string,bool>>();
    try{
+    WindowsTool.Index(index);
     foreach(var root in StartRoots()){
      watch.Add(root);
      ScanStartFolder(index,root.Key,root.Value,true,previous);
@@ -250,7 +251,7 @@ internal sealed partial class Aura {
     var extra=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var scanned=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach(var path in tracked){
-     if(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||index.files.ContainsKey(path))continue;
+     if(path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||index.files.ContainsKey(path)||WindowsTool.Find(path)!=null)continue;
      try{
       var dir=Path.GetDirectoryName(path);
       index.checkedPaths.Add(path);

@@ -79,7 +79,7 @@ internal sealed partial class Aura {
    else Error("Windows не сообщает, где лежит это приложение.");
   }catch(Exception e){Log(e);Error("Не удалось открыть расположение приложения.");}
  }
- string PinKey(string path){return GameLink(path)?Profile.Id(path):Profile.SafePin(path)?Profile.PinId(path,Link(path)):"";}
+ string PinKey(string path){return GameLink(path)||WindowsTool.Find(path)!=null?Profile.Id(path):Profile.SafePin(path)?Profile.PinId(path,Link(path)):"";}
  void Tasks(bool force){
   if(drag!=null)return;
   var changed=AuraNative.ChangedWindows(force);

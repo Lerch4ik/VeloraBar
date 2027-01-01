@@ -29,6 +29,8 @@ internal sealed partial class Aura {
   string shell=AppParsingPath(dest);
   if(shell!="")dest=shell;
   args=(args??"").Trim();
+  var toolPath=WindowsTool.WrappedPath(dest,args);
+  if(toolPath!=null){dest=toolPath;args="";}
   // Only an exact AppsFolder activation is a wrapper. Folder paths, /select
   // and command lines with extra switches must remain separate launches.
   if(ExplorerProgram(dest)&&args.Length!=0){
